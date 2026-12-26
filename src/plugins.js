@@ -1,0 +1,160 @@
+'use strict';
+// Descobre, valida e executa plugins. Cada um roda em uma janela oculta e
+// isolada: sem Node, sem arquivos, sem internet, só com a API "aqw".
+const fs = require('node:fs');
+const path = require('node:path');
+const { EventEmitter } = require('node:events');
+
+const PERMISSIONS = {
+  drops: 'Ver e aceitar drops',
+  quests: 'Ver e completar quests',
+  chat: 'Ler o chat',
+};
+const EVENT_PERMISSION = {
+  drop: 'drops', 'drop:result': 'drops',
+  'quest:accepted': 'quests', 'quest:ready': 'quests', 'quest:result': 'quests',
+  chat: 'chat', map: null,
+};
+const SETTING_DEFAULTS = { boolean: false, text: '', list: [] };
+
+function fail(message) { throw new Error(message); }
+
+function cleanSetting(def, value) {
+  if (def.type === 'boolean') return value === true;
+  if (def.type === 'text') return String(value ?? '').slice(0, 500);
+  return (Array.isArray(value) ? value : []).map((v) => String(v).trim().slice(0, 200)).filter(Boolean).slice(0, 1000);
+}
+
+function readManifest(dir) {
+  const raw = JSON.parse(fs.readFileSync(path.join(dir, 'plugin.json'), 'utf8').replace(/^\uFEFF/, ''));
+  const id = path.basename(dir);
+  if (!/^[a-z0-9][a-z0-9-]{0,40}$/.test(id)) fail('O nome da pasta só pode ter letras minúsculas, números e hífen.');
+  if (typeof raw.name !== 'string' || !raw.name.trim()) fail('Falta "name" no plugin.json.');
+  const permissions = raw.permissions ?? [];
+  if (!Array.isArray(permissions)) fail('"permissions" precisa ser uma lista.');
+  for (const p of permissions) if (!Object.hasOwn(PERMISSIONS, p)) fail(`Permissão desconhecida: ${p}`);
+
+  let main = null;
+  if (raw.main != null) {
+    main = path.resolve(dir, String(raw.main));
+    if (!main.startsWith(dir + path.sep) || !fs.existsSync(main)) fail(`Arquivo não encontrado: ${raw.main}`);
+    if (!fs.realpathSync(main).startsWith(fs.realpathSync(dir) + path.sep)) fail('"main" precisa ficar dentro da pasta do plugin.');
+  }
+  const settings = Object.entries(raw.settings ?? {}).map(([key, def]) => {
+    if (!Object.hasOwn(SETTING_DEFAULTS, def?.type)) fail(`Tipo inválido na opção "${key}".`);
+    return {
+      key, type: def.type, label: String(def.label ?? key), help: String(def.help ?? ''),
+      default: cleanSetting(def, def.default ?? SETTING_DEFAULTS[def.type]),
+    };
+  });
+  if (!main) fail('Falta "main" no plugin.json.');
+  return {
+    id, main, settings, permissions,
+    name: raw.name.trim().slice(0, 60),
+    description: String(raw.description ?? '').slice(0, 300),
+    author: String(raw.author ?? '').slice(0, 60),
+    version: String(raw.version ?? '').slice(0, 20),
+  };
+}
+
+class PluginManager extends EventEmitter {
+  /** createHost(plugin) abre o ambiente isolado e devolve { send(event, data), close() }. */
+  constructor({ dir, config, bridge, state, createHost }) {
+    super();
+    Object.assign(this, { dir, config, bridge, state, createHost });
+    this.plugins = new Map();
+    this.hosts = new Map();
+    state.on('event', (name, data) => this.#broadcast(name, data));
+  }
+
+  scan() {
+    this.stopAll();
+    this.plugins.clear();
+    fs.mkdirSync(this.dir, { recursive: true });
+    for (const entry of fs.readdirSync(this.dir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const dir = path.join(this.dir, entry.name);
+      if (!fs.existsSync(path.join(dir, 'plugin.json'))) continue;
+      try {
+        this.plugins.set(entry.name, readManifest(dir));
+      } catch (error) {
+        this.plugins.set(entry.name, { id: entry.name, name: entry.name, error: error.message });
+      }
+    }
+    for (const plugin of this.plugins.values()) if (this.isEnabled(plugin.id)) this.#start(plugin);
+    this.emit('change');
+  }
+
+  isEnabled(id) {
+    const plugin = this.plugins.get(id);
+    return !!plugin && !plugin.error && this.config.get(id).enabled === true;
+  }
+
+  settings(id) {
+    const saved = this.config.get(id).settings ?? {};
+    return Object.fromEntries((this.plugins.get(id)?.settings ?? []).map((def) =>
+      [def.key, Object.hasOwn(saved, def.key) ? cleanSetting(def, saved[def.key]) : def.default]));
+  }
+
+  setEnabled(id, enabled) {
+    const plugin = this.plugins.get(id);
+    if (!plugin || plugin.error) return;
+    this.config.set(id, { ...this.config.get(id), enabled: !!enabled });
+    if (enabled) this.#start(plugin); else this.#stop(id);
+    this.emit('change');
+  }
+
+  setSetting(id, key, value) {
+    const def = this.plugins.get(id)?.settings?.find((s) => s.key === key);
+    if (!def) return;
+    const settings = { ...this.settings(id), [key]: cleanSetting(def, value) };
+    this.config.set(id, { ...this.config.get(id), settings });
+    this.hosts.get(id)?.send('settings', settings);
+  }
+
+  list() {
+    return [...this.plugins.values()].map((p) => ({
+      id: p.id, name: p.name, error: p.error ?? null, description: p.description, author: p.author, version: p.version,
+      permissions: (p.permissions ?? []).map((key) => PERMISSIONS[key]),
+      enabled: this.isEnabled(p.id),
+      settings: (p.settings ?? []).map((def) => ({ ...def, value: this.settings(p.id)[def.key] })),
+    }));
+  }
+
+  /** Pedido vindo de um plugin. */
+  async call(id, method, arg) {
+    const plugin = this.plugins.get(id);
+    if (!plugin || !this.hosts.has(id)) fail('Plugin desligado.');
+    const need = (p) => plugin.permissions.includes(p) || fail(`O plugin não pediu a permissão "${p}".`);
+    switch (method) {
+      case 'settings': return this.settings(id);
+      case 'notify': this.emit('notify', { plugin: plugin.name, text: String(arg).slice(0, 200) }); return true;
+      case 'drops.list': need('drops'); return [...this.state.drops.values()];
+      case 'drops.accept': need('drops'); await this.bridge.acceptDrop(Number(arg)); return true;
+      case 'quests.list': need('quests'); return [...this.state.active].map((q) => this.state.quest(q)).filter(Boolean);
+      case 'quests.complete': need('quests'); await this.bridge.completeQuest(Number(arg)); return true;
+      default: return fail(`Função desconhecida: ${method}`);
+    }
+  }
+
+  #broadcast(name, data) {
+    if (!Object.hasOwn(EVENT_PERMISSION, name)) return;
+    const need = EVENT_PERMISSION[name];
+    for (const [id, host] of this.hosts) {
+      if (!need || this.plugins.get(id).permissions.includes(need)) host.send(name, data);
+    }
+  }
+
+  #start(plugin) {
+    if (plugin.main && !this.hosts.has(plugin.id)) this.hosts.set(plugin.id, this.createHost(plugin));
+  }
+
+  #stop(id) {
+    this.hosts.get(id)?.close();
+    this.hosts.delete(id);
+  }
+
+  stopAll() { for (const id of [...this.hosts.keys()]) this.#stop(id); }
+}
+
+module.exports = { PluginManager, readManifest };

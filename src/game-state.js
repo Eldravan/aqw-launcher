@@ -1,0 +1,253 @@
+'use strict';
+// Acompanha inventário, drops e quests a partir das mensagens do jogo.
+const { EventEmitter } = require('node:events');
+
+const int = (v) => Math.trunc(Number(v)) || 0;
+const values = (v) => Object.entries(v ?? {});
+const MAX_TURN_INS = 250; // limite do próprio jogo
+// Campo que marca as quests com prazo: diária, semanal ou mensal.
+const limitOf = ({ sField }) => (sField == null ? null : sField === 'iw0' ? 'weekly' : sField === 'im0' ? 'monthly' : 'daily');
+
+class GameState extends EventEmitter {
+  constructor() {
+    super();
+    this.reset();
+  }
+
+  reset() {
+    this.room = null;
+    this.items = new Map();  // ItemID -> { id, charId, name, qty, equipped, temp }
+    this.banked = new Map();
+    this.names = new Map();
+    this.quests = new Map(); // QuestID -> dados
+    this.active = new Set();
+    this.drops = new Map();
+    this.ready = new Set();
+  }
+
+  // ---- consultas -------------------------------------------------------
+  quest(id) {
+    const q = this.quests.get(id);
+    if (!q) return null;
+    return {
+      id,
+      name: q.sName ?? '',
+      active: this.active.has(id),
+      ready: this.isReady(id),
+      times: this.#times(id),
+      limit: limitOf(q),
+      once: int(q.bOnce) === 1,
+      member: int(q.bUpg) === 1,
+      needsRewardChoice: values(q.oRewards?.itemsC).length > 0,
+      requirements: this.#requirements(q).map(({ itemId, qty }) => ({
+        itemId, qty, have: this.items.get(itemId)?.qty ?? 0, name: this.names.get(itemId) ?? '',
+      })),
+    };
+  }
+
+  #requirements(q) {
+    return values(q?.turnin).map(([, t]) => ({ itemId: int(t.ItemID), qty: int(t.iQty) }));
+  }
+
+  isReady(id) {
+    if (!this.active.has(id)) return false;
+    const needs = this.#requirements(this.quests.get(id));
+    // Quests sem itens (só conversa) ou com tempo mínimo ficam com o jogador.
+    if (!needs.length || this.quests.get(id).iTime != null) return false;
+    return needs.every(({ itemId, qty }) => {
+      const item = this.items.get(itemId);
+      return item && item.qty >= qty && !item.equipped;
+    });
+  }
+
+  /** Quantas vezes dá para entregar de uma vez, pela mesma regra do jogo. */
+  #times(id) {
+    if (!this.isReady(id)) return 0;
+    const q = this.quests.get(id);
+    if (limitOf(q) || int(q.bOnce) !== 0) return 1;
+    const fits = this.#requirements(q).filter(({ qty }) => qty > 0)
+      .map(({ itemId, qty }) => Math.floor(this.items.get(itemId).qty / qty));
+    return Math.max(1, Math.min(MAX_TURN_INS, ...(fits.length ? fits : [1])));
+  }
+
+  #checkQuests() {
+    for (const id of this.active) {
+      const ready = this.isReady(id);
+      if (ready && !this.ready.has(id)) {
+        this.ready.add(id);
+        this.emit('event', 'quest:ready', this.quest(id));
+      } else if (!ready) {
+        this.ready.delete(id);
+      }
+    }
+  }
+
+  // ---- inventário ------------------------------------------------------
+  #learn(id, raw) {
+    if (raw?.sName) this.names.set(id, raw.sName);
+  }
+
+  #add(id, raw) {
+    this.#learn(id, raw);
+    if (int(raw.bBank)) return;
+    const item = this.items.get(id) ?? { id, qty: 0, equipped: false, temp: false };
+    item.qty = raw.iQtyNow != null ? int(raw.iQtyNow) : item.qty + int(raw.iQty ?? 1);
+    if (raw.CharItemID != null) item.charId = int(raw.CharItemID);
+    if (raw.bTemp != null) item.temp = !!int(raw.bTemp);
+    this.items.set(id, item);
+  }
+
+  #remove(id, qty, now) {
+    const item = this.items.get(id);
+    if (!item) return;
+    item.qty = now != null ? int(now) : item.qty - qty;
+    if (item.qty <= 0) this.items.delete(id);
+  }
+
+  #byCharId(charId) {
+    for (const item of this.items.values()) if (item.charId === charId) return item.id;
+    return null;
+  }
+
+  #toBank(id) {
+    const item = this.items.get(id);
+    if (item) { this.items.delete(id); this.banked.set(id, item); }
+  }
+
+  #fromBank(id) {
+    const item = this.banked.get(id);
+    if (item) { this.banked.delete(id); this.items.set(id, item); }
+  }
+
+  #loadItems(list) {
+    for (const [id, item] of this.items) if (!item.temp) this.items.delete(id);
+    for (const [, raw] of values(list)) {
+      if (!raw) continue;
+      const id = int(raw.ItemID);
+      this.#learn(id, raw);
+      this.items.set(id, {
+        id, charId: int(raw.CharItemID), qty: int(raw.iQty), equipped: !!int(raw.bEquip), temp: false,
+      });
+    }
+  }
+
+  // ---- mensagens -------------------------------------------------------
+  /** Comando enviado pelo jogo (ou pelo launcher). */
+  onClient({ cmd, args }) {
+    if (cmd === 'acceptQuest') {
+      const id = int(args[0]);
+      this.active.add(id);
+      this.ready.delete(id);
+      this.emit('event', 'quest:accepted', this.quest(id) ?? { id });
+      this.#checkQuests();
+    } else if (cmd === 'buyItem') {
+      this.buying = int(args[0]);
+    }
+  }
+
+  onServer({ cmd, data, args }) {
+    if (!data) {
+      if (cmd === 'chatm') this.#chat(args);
+      return;
+    }
+    switch (cmd) {
+      case 'moveToArea':
+        if (data.areaId != null) this.room = int(data.areaId);
+        this.emit('event', 'map', { name: String(data.areaName ?? '') });
+        return;
+      case 'loadInventoryBig':
+      case 'initInventory':
+        this.#loadItems(data.items);
+        break;
+      case 'loadBank':
+        for (const [, raw] of values(data.items)) {
+          if (!raw) continue;
+          const id = int(raw.ItemID);
+          this.#learn(id, raw);
+          this.banked.set(id, { id, charId: int(raw.CharItemID), qty: int(raw.iQty), equipped: false, temp: false });
+        }
+        return;
+      case 'getQuests':
+      case 'getQuests2':
+        for (const [key, q] of values(data.quests)) {
+          const id = int(q.QuestID ?? key);
+          this.quests.set(id, q);
+          for (const group of [q.oItems, q.oReqd, ...Object.values(q.oRewards ?? {})]) {
+            for (const [itemKey, raw] of values(group)) this.#learn(int(raw?.ItemID ?? itemKey), raw);
+          }
+        }
+        break;
+      case 'dropItem':
+        for (const [key, raw] of values(data.items)) {
+          const id = int(raw.ItemID ?? key);
+          this.#learn(id, raw);
+          const drop = { id, name: this.names.get(id) ?? '', qty: int(raw.iQty ?? 1) };
+          this.drops.set(id, drop);
+          this.emit('event', 'drop', drop);
+        }
+        return;
+      case 'getDrop': {
+        const id = int(data.ItemID);
+        const ok = int(data.bSuccess) === 1;
+        if (ok) { this.drops.delete(id); this.#add(id, data); }
+        this.emit('event', 'drop:result', { id, name: this.names.get(id) ?? '', ok });
+        break;
+      }
+      case 'addItems':
+      case 'forceAddItem':
+        for (const [key, raw] of values(data.items)) this.#add(int(raw.ItemID ?? key), raw);
+        break;
+      case 'buyItem':
+        if (int(data.bitSuccess) === 1 && this.buying) this.#add(this.buying, data);
+        break;
+      case 'sellItem':
+      case 'removeItem': {
+        const id = int(data.ItemID) || this.#byCharId(int(data.CharItemID));
+        if (id) this.#remove(id, int(data.iQty ?? 1), data.iQtyNow);
+        break;
+      }
+      case 'turnIn':
+        for (const pair of String(data.sItems ?? '').split(',')) {
+          const [id, qty] = pair.split(':').map(int);
+          if (id) this.#remove(id, qty);
+        }
+        break;
+      case 'bankFromInv':
+        if (data.bSuccess == null || int(data.bSuccess) === 1) this.#toBank(int(data.ItemID));
+        break;
+      case 'bankToInv':
+        this.#fromBank(int(data.ItemID));
+        break;
+      case 'bankSwapInv':
+        this.#toBank(int(data.invItemID));
+        this.#fromBank(int(data.bankItemID));
+        break;
+      case 'ccqr': {
+        const id = int(data.QuestID);
+        const ok = int(data.bSuccess) !== 0;
+        const quest = this.quest(id) ?? { id, name: '' };
+        if (ok) { this.active.delete(id); this.ready.delete(id); }
+        this.emit('event', 'quest:result', { id, name: quest.name, ok, message: String(data.msg ?? '') });
+        break;
+      }
+      case 'equipItem':
+      case 'unequipItem':
+        // Também chega para outros jogadores; só marcamos itens que temos.
+        if (this.userId != null && int(data.uid) !== this.userId) return;
+        { const item = this.items.get(int(data.ItemID)); if (item) item.equipped = cmd === 'equipItem'; }
+        break;
+      default:
+        return;
+    }
+    this.#checkQuests();
+  }
+
+  #chat(args) {
+    // args: [sala, "canal~texto", autor, ...]
+    const text = args[1] ?? '';
+    const cut = text.indexOf('~');
+    if (cut !== -1) this.emit('event', 'chat', { channel: text.slice(0, cut), text: text.slice(cut + 1), from: args[2] ?? '' });
+  }
+}
+
+module.exports = { GameState };

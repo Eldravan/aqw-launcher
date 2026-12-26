@@ -1,0 +1,50 @@
+{
+  "name": "aqw-launcher",
+  "productName": "AQW Launcher",
+  "version": "0.4.2",
+  "description": "Launcher não oficial de AdventureQuest Worlds com plugins",
+  "main": "src/main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test",
+    "dist:win": "electron-builder --win nsis --x64",
+    "dist:linux": "electron-builder --linux AppImage --x64"
+  },
+  "build": {
+    "appId": "launcher.aqw.plugins",
+    "files": [
+      "src/**",
+      "ui/**",
+      "assets/icon.png",
+      "!**/*.map",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "assets/icon.ico"
+    },
+    "linux": {
+      "target": "AppImage",
+      "category": "Game",
+      "icon": "assets/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "allowToChangeInstallationDirectory": true,
+      "installerLanguages": [
+        "pt_BR"
+      ],
+      "language": "1046",
+      "artifactName": "AQW-Launcher-${version}-instalador.${ext}",
+      "shortcutName": "AQW Launcher",
+      "deleteAppDataOnUninstall": false
+    }
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  }
+}

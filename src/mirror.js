@@ -1,0 +1,91 @@
+'use strict';
+// Servidor local que entrega os arquivos de game.aq.com ao motor do jogo. Muda
+// só o endereço dos servidores, que passa a apontar para a ponte.
+const http = require('node:http');
+const { EventEmitter } = require('node:events');
+
+const ORIGIN = 'https://game.aq.com';
+const MAX_BODY = 5 * 1024 * 1024;
+
+class Mirror extends EventEmitter {
+  constructor({ bridge, fetch }) {
+    super();
+    Object.assign(this, { bridge, fetch });
+  }
+
+  listen() {
+    return new Promise((resolve, reject) => {
+      this.server = http.createServer((req, res) => this.#handle(req, res).catch((error) => {
+        this.emit('problem', `${req.url.split('?')[0]}: ${error.message}`);
+        if (!res.headersSent) res.writeHead(502);
+        res.end();
+      }));
+      this.server.once('error', reject);
+      this.server.listen(0, '127.0.0.1', () => {
+        this.port = this.server.address().port;
+        resolve(this.port);
+      });
+    });
+  }
+
+  // Mesmo carregador do site e do launcher oficial. A versão do SWF inicial define as classes
+  // que o motor oferece: com o Loader3 (versão 15) falta flash.ui.GameInput, a montagem da
+  // interface para no meio e os dois chats do jogo aparecem sobrepostos.
+  get gameUrl() { return `http://127.0.0.1:${this.port}/game/gamefiles/Loader4.swf`; }
+
+  close() { this.server?.close(); this.server?.closeAllConnections(); }
+
+  async #handle(req, res) {
+    // Só o motor do jogo usa este endereço; páginas da web ficam de fora.
+    if (req.headers.host !== `127.0.0.1:${this.port}` || req.headers.origin?.startsWith('http') && req.headers.origin !== `http://127.0.0.1:${this.port}`) {
+      res.writeHead(403).end();
+      return;
+    }
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > MAX_BODY) throw new Error('Pedido grande demais');
+      chunks.push(chunk);
+    }
+    const headers = { referer: `${ORIGIN}/game/` };
+    for (const name of ['user-agent', 'content-type', 'accept']) if (req.headers[name]) headers[name] = req.headers[name];
+    const url = new URL(req.url, ORIGIN);
+    if (url.origin !== ORIGIN) { res.writeHead(403).end(); return; }
+    const upstream = await this.fetch(url.href, {
+      method: req.method, headers, body: size ? Buffer.concat(chunks) : undefined, credentials: 'include',
+    });
+    let body = Buffer.from(await upstream.arrayBuffer());
+    if (upstream.ok) body = await this.#rewrite(url.pathname, body);
+    const out = { 'content-length': body.length };
+    for (const name of ['content-type', 'last-modified']) if (upstream.headers.get(name)) out[name] = upstream.headers.get(name);
+    res.writeHead(upstream.status, out);
+    res.end(req.method === 'HEAD' ? undefined : body);
+  }
+
+  async #rewrite(pathname, body) {
+    if (/^\/game\/gamefiles\/game[^/]*\.swf$/i.test(pathname)) {
+      this.emit('game-loading');
+      return body;
+    }
+    if (pathname.startsWith('/game/api/') && body.includes('"sIP"')) {
+      const data = JSON.parse(body.toString('utf8'));
+      await this.#redirect(data);
+      return Buffer.from(JSON.stringify(data), 'utf8');
+    }
+    return body;
+  }
+
+  /** Troca o endereço de cada servidor da lista pelo da ponte. */
+  async #redirect(node) {
+    if (!node || typeof node !== 'object') return;
+    if (typeof node.sIP === 'string' && node.iPort != null) {
+      const port = await this.bridge.portFor(node.sIP, Number(node.iPort));
+      if (port) { node.sIP = '127.0.0.1'; node.iPort = typeof node.iPort === 'string' ? String(port) : port; }
+      return;
+    }
+    for (const value of Object.values(node)) await this.#redirect(value);
+  }
+}
+
+module.exports = { Mirror };
