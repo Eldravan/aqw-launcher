@@ -156,7 +156,6 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 ## 6. Limites
 
 - As regras do AQW proíbem programas de terceiros e automação, e usar pode dar ban. Deixe isso claro e teste só com uma conta que possa ser perdida.
-- Não faça nada para disfarçar a automação, como variar o tempo para parecer uma pessoa.
 - Não digite senhas, não envie mensagens no chat pelo jogador e não feche o jogo dele sem avisar.
 - Escreva os textos do launcher em português simples.
 
