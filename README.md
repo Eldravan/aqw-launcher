@@ -27,6 +27,33 @@ Launcher não oficial de AdventureQuest Worlds com plugins, para Windows e Linux
 | `entregar-quest` | Auto Turn In | Completa a quest quando você junta todos os itens, sozinho ou com uma tecla |
 | `aceitar-drops` | Aceitar drops | Aceita os itens da sua lista, sozinho ou com uma tecla |
 
+### Auto Turn In
+
+Completa as quests aceitas quando você já tem todos os itens.
+
+- **Completar sozinho:** ligado, completa assim que a quest fica pronta. Desligado, só quando você aperta a tecla.
+- **Tecla para completar (F8):** completa todas as quests prontas, uma depois da outra.
+- **Não completar estas quests:** as que você colocar aqui, por nome ou número, ficam de fora.
+
+Se você tem itens para completar a mesma quest várias vezes, ela é completada tudo de uma vez. Para aproveitar isso, use a tecla: no automático, ela é completada logo na primeira.
+
+Ficam com você as quests em que é preciso escolher a recompensa, as que não pedem itens e as que têm tempo mínimo. Item equipado ou no banco não conta.
+
+### Aceitar drops
+
+Aceita só os itens da sua lista. Os outros continuam na tela, para você decidir.
+
+- **Aceitar sozinho:** ligado, aceita assim que o item cai. Desligado, só quando você aperta a tecla.
+- **Tecla para coletar (F9):** aceita todos os itens da lista que estão esperando.
+- **Itens para aceitar:** a sua lista, um nome por linha, igual ao do jogo (em inglês).
+- **Drops recentes:** ficam embaixo da lista e mostram os últimos itens que caíram. Clique no **+** para colocar o item na lista e no **✓** para tirar, sem digitar.
+
+Se o inventário estiver cheio, o launcher avisa na lista de atividade.
+
+### Nos dois
+
+Para trocar a tecla, clique no botão dela e aperte outra: F1 a F10, ou Ctrl/Alt com letra ou número. Delete tira a tecla. Elas só funcionam com o jogo na frente. O launcher espera 1 segundo entre um pedido e outro, para não derrubar o FPS.
+
 No Windows, o jogo fica dentro da janela do launcher. No Linux, ele abre em uma janela separada; deixe o launcher aberto, porque a conexão passa por ele.
 
 ## Como criar um plugin
@@ -82,6 +109,14 @@ Uma quest é `{ id, name, active, ready, times, limit, once, member, needsReward
 ### Limites
 
 Cada plugin roda isolado: não acessa arquivos, internet, senha nem outros plugins. Também não envia comandos livres ao jogo, só as funções acima.
+
+### Enviar seu plugin
+
+1. Faça um fork deste repositório e coloque a pasta do seu plugin dentro de `plugins/`.
+2. Teste no jogo. Com `npm start -- --plugins=plugins`, o launcher abre direto do código.
+3. Abra um pull request dizendo o que o plugin faz, quais permissões usa e o que você testou.
+
+Envie só a pasta do plugin. Se ele precisar de uma função que não existe, abra uma issue antes. O [guia para agentes](AGENTS.md) explica o projeto por dentro.
 
 ## Desenvolvimento
 

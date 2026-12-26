@@ -1,6 +1,6 @@
 # AQW Launcher: guia para outro agente
 
-Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para o código atual; a opção `key` e os drops recentes ainda não estão no instalador 0.4.2. A lista completa de funções e eventos fica no [README](README.md).
+Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 0.5.0. A lista completa de funções e eventos fica no [README](README.md).
 
 ## 1. O que é
 
@@ -161,6 +161,6 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 
 ## 7. O que falta
 
-- Testar no jogo as teclas (F8 completa quests, F9 coleta drops) e a lista de drops recentes. Depois, publicar o instalador com elas.
+- Testar no jogo a tecla de coletar drops (F9) e a lista de drops recentes. A de completar quests (F8) já funcionou.
 - Testar completar a mesma quest várias vezes, quests diárias e de member, e drops com o inventário cheio.
 - Testar no Linux e no PC de outra pessoa.
