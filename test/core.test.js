@@ -150,19 +150,23 @@ test('ponte: repassa mensagens, aceita drop e entrega quest', async (t) => {
   assert.equal(seen.length, 4);
 });
 
-test('ponte: espera 500 ms entre os pedidos dos plugins', async () => {
+test('ponte: completa a mesma quest de uma vez e espera 1 segundo entre pedidos diferentes', async () => {
   const state = new GameState();
   const bridge = new Bridge(state);
   const sent = [];
-  bridge.current = { tcp: { readyState: 'open', write: () => sent.push(Date.now()) } };
+  bridge.current = { tcp: { readyState: 'open', write: (data) => sent.push({ at: Date.now(), text: data.toString() }) } };
   state.onServer({ cmd: 'moveToArea', data: { areaId: 7 } });
-  state.onServer({ cmd: 'dropItem', data: { items: { 1: { ItemID: 1, sName: 'A' }, 2: { ItemID: 2, sName: 'B' } } } });
-  state.onServer({ cmd: 'getQuests', data: { quests: { 5: { QuestID: 5, turnin: [{ ItemID: 9, iQty: 1 }] } } } });
-  state.onServer({ cmd: 'addItems', data: { items: { 9: { ItemID: 9, iQty: 1 } } } });
-  state.onClient({ cmd: 'acceptQuest', args: ['5'] });
-  await Promise.all([bridge.acceptDrop(1), bridge.acceptDrop(2), bridge.completeQuest(5)]);
-  assert.equal(sent.length, 3);
-  for (const i of [1, 2]) assert.ok(sent[i] - sent[i - 1] >= 480, `intervalo de ${sent[i] - sent[i - 1]} ms`);
+  state.onServer({ cmd: 'dropItem', data: { items: { 1: { ItemID: 1, sName: 'A' } } } });
+  state.onServer({ cmd: 'getQuests', data: { quests: {
+    5: { QuestID: 5, turnin: [{ ItemID: 8, iQty: 2 }] }, 6: { QuestID: 6, turnin: [{ ItemID: 9, iQty: 1 }] },
+  } } });
+  state.onServer({ cmd: 'addItems', data: { items: { 8: { ItemID: 8, iQty: 10 }, 9: { ItemID: 9, iQty: 1 } } } });
+  for (const id of ['5', '6']) state.onClient({ cmd: 'acceptQuest', args: [id] });
+  await Promise.all([bridge.acceptDrop(1), bridge.completeQuest(5), bridge.completeQuest(6)]);
+  assert.deepEqual(sent.map((m) => m.text.replace('\0', '')), [
+    '%xt%zm%getDrop%7%1%', '%xt%zm%tryQuestComplete%7%5%-1%false%5%wvz%', '%xt%zm%tryQuestComplete%7%6%-1%false%1%wvz%',
+  ]);
+  for (const i of [1, 2]) assert.ok(sent[i].at - sent[i - 1].at >= 980, `intervalo de ${sent[i].at - sent[i - 1].at} ms`);
 });
 
 test('espelho: aponta os servidores para a ponte e recusa sites', async (t) => {

@@ -9,9 +9,9 @@ const { ResumeLedger } = require('./resume');
 const ALLOWED_HOST = /^([a-z0-9-]+\.)*(aq|artix)\.com$/i;
 // Intervalo mínimo entre envios, igual ao que o próprio jogo respeita.
 const COOLDOWN = { tryQuestComplete: 1250, getDrop: 400 };
-// Intervalo entre quaisquer pedidos dos plugins, para não pesar no jogo: aceitar
-// vários itens e completar quests de uma vez derrubaria o FPS.
-const GAP = 500;
+// Intervalo entre quaisquer pedidos dos plugins, para não derrubar o FPS. Completar
+// a mesma quest várias vezes é um pedido só, então não espera.
+const GAP = 1000;
 
 class Bridge extends EventEmitter {
   constructor(state, { allowHost = (host) => ALLOWED_HOST.test(host) } = {}) {

@@ -91,7 +91,7 @@ aqw.on('drop', (drop) => {
 - Se o plugin age sozinho, dê a opção de desligar o automático e usar só a tecla, como fazem `entregar-quest` e `aceitar-drops`.
 - Escute `settings` para aplicar mudanças na hora.
 - `drops.accept` e `quests.complete` podem falhar: use `try/catch`. O resultado real chega em `drop:result` e `quest:result`.
-- O launcher espera 500 ms entre os pedidos dos plugins, para não derrubar o FPS. Não precisa pôr espera no plugin.
+- O launcher espera 1 segundo entre os pedidos dos plugins, para não derrubar o FPS. Completar a mesma quest várias vezes é um pedido só. Não precisa pôr espera no plugin.
 - Guarde o que já foi pedido, para não pedir duas vezes.
 - O plugin pode ser ligado no meio do jogo: no início, confira também `drops.list()` ou `quests.list()`.
 - Cada plugin roda isolado, sem internet, arquivos nem comandos livres.
