@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/icon.png" width="160" alt="Ícone do AQW Launcher: dragão dourado">
+  <img src="assets/icon.png" width="160" alt="Ícone do AQW Launcher: guerreira ruiva de capuz">
 </p>
 
 <h1 align="center">AQW Launcher</h1>
