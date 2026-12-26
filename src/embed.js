@@ -59,7 +59,7 @@ public static class Embed {
     var reader = new Thread(() => { string s; while ((s = Console.In.ReadLine()) != null) lines.Enqueue(s); open = false; });
     reader.IsBackground = true; reader.Start();
     Console.WriteLine("ready");
-    uint pid = 0; int left = 0; IntPtr game = IntPtr.Zero; Rect last = new Rect(); bool wantFocus = false;
+    uint pid = 0; int left = 0; IntPtr game = IntPtr.Zero; Rect last = new Rect(); bool wantFocus = false, active = false;
     while (open && IsWindow(parent)) {
       string line;
       while (lines.TryDequeue(out line)) {
@@ -68,6 +68,10 @@ public static class Embed {
         else if (part[0] == "left") { left = int.Parse(part[1]); last = new Rect(); }
         else if (part[0] == "focus") wantFocus = true;
       }
+      // Avisa quando o jogo ou o launcher vai para a frente ou deixa de estar.
+      IntPtr front = GetForegroundWindow();
+      bool nowActive = front != IntPtr.Zero && (front == parent || front == game);
+      if (nowActive != active) { active = nowActive; Console.WriteLine(active ? "active" : "inactive"); }
       if (game != IntPtr.Zero && !IsWindow(game)) { game = IntPtr.Zero; pid = 0; }
       if (pid != 0 && game == IntPtr.Zero) {
         game = Find(pid);
@@ -102,7 +106,7 @@ public static class Embed {
  * Devolve { game(pid), left(px), focus() }. Só funciona no Windows. Chame game()
  * com o jogo já rodando: se a janela mudar antes disso, o motor trava.
  */
-function createEmbedder(handle, { onEmbedded, onProblem }) {
+function createEmbedder(handle, { onEmbedded, onActive, onProblem }) {
   const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-InputFormat', 'None', '-Command', SCRIPT], {
     windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
     env: { ...process.env, AQW_WINDOW: String(handle.length === 8 ? handle.readBigInt64LE() : handle.readInt32LE()) },
@@ -113,7 +117,10 @@ function createEmbedder(handle, { onEmbedded, onProblem }) {
   child.stdin.on('error', () => { /* o processo saiu; o evento exit avisa */ });
   child.once('error', (error) => onProblem(error.message));
   child.once('exit', (code) => { if (!closing) onProblem(errors || `código ${code}`); });
-  readline.createInterface({ input: child.stdout }).on('line', (line) => { if (line === 'embedded') onEmbedded(); });
+  readline.createInterface({ input: child.stdout }).on('line', (line) => { 
+    if (line === 'embedded') onEmbedded();
+    else if (line === 'active' || line === 'inactive') onActive(line === 'active');
+  });
   const send = (line) => { if (child.stdin.writable) child.stdin.write(`${line}\n`); };
   return {
     game: (pid) => send(`game ${pid}`),

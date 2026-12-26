@@ -1,10 +1,29 @@
 {
   "name": "Aceitar drops",
-  "description": "Aceita sozinho os itens da sua lista. Os outros drops continuam aparecendo normalmente.",
-  "version": "1.0.0",
+  "description": "Aceita os itens da sua lista, sozinho ou com uma tecla. Os outros drops continuam aparecendo normalmente.",
+  "version": "1.1.0",
   "main": "main.js",
-  "permissions": ["drops"],
+  "permissions": [
+    "drops"
+  ],
   "settings": {
-    "itens": { "type": "list", "label": "Itens para aceitar", "help": "Um por linha, com o nome igual ao do jogo (em inglês)." }
+    "automatico": {
+      "type": "boolean",
+      "label": "Aceitar sozinho",
+      "help": "Desligado, só aceita quando você aperta a tecla.",
+      "default": true
+    },
+    "tecla": {
+      "type": "key",
+      "label": "Tecla para coletar",
+      "help": "Coleta todos os drops que estão na lista.",
+      "default": "F9"
+    },
+    "itens": {
+      "type": "list",
+      "label": "Itens para aceitar",
+      "help": "Um por linha, com o nome igual ao do jogo (em inglês).",
+      "suggest": "drops"
+    }
   }
 }

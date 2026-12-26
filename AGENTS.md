@@ -1,6 +1,6 @@
 # AQW Launcher: guia para outro agente
 
-Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 0.4.2. A lista completa de funções e eventos fica no [README](README.md).
+Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para o código atual; a opção `key` e os drops recentes ainda não estão no instalador 0.4.2. A lista completa de funções e eventos fica no [README](README.md).
 
 ## 1. O que é
 
@@ -23,7 +23,7 @@ Motor da Artix  ⇄  Launcher (espelho + ponte)  ⇄  Servidores da Artix
 
 | Arquivo em `src` | Papel |
 | --- | --- |
-| `main.js` | Liga tudo: janela, menu e o ambiente isolado dos plugins |
+| `main.js` | Liga tudo: janela, menu, teclas e o ambiente isolado dos plugins |
 | `embed.js` | Windows: prende a janela do jogo sobre a do launcher |
 | `engine.js` | Abre e fecha o motor da Artix |
 | `protocol.js` | Separa e interpreta as mensagens |
@@ -86,7 +86,9 @@ aqw.on('drop', (drop) => {
 ### Cuidados
 
 - Peça só as permissões que usar: `drops`, `quests` ou `chat`.
-- Tipos de opção: `boolean`, `text` e `list`.
+- Tipos de opção: `boolean`, `text`, `list` e `key` (uma tecla que o jogador escolhe). Teclas aceitas: F1 a F10, ou Ctrl/Alt com letra ou número.
+- Uma opção `key` gera o evento `key` com `{ setting }`. Ela só funciona com o jogo conectado e na frente.
+- Se o plugin age sozinho, dê a opção de desligar o automático e usar só a tecla, como fazem `entregar-quest` e `aceitar-drops`.
 - Escute `settings` para aplicar mudanças na hora.
 - `drops.accept` e `quests.complete` podem falhar: use `try/catch`. O resultado real chega em `drop:result` e `quest:result`.
 - Guarde o que já foi pedido, para não pedir duas vezes.
@@ -100,7 +102,7 @@ Aí muda a base, não o plugin: leia a mensagem em `game-state.js`, emita o even
 ## 4. Como trabalhar
 
 1. **Observe antes de programar.** Abra com `--quest-log`, faça a ação no jogo e leia `quests.log` no perfil. Não adivinhe o formato.
-2. **Implemente o mínimo** e rode `npm test`. Os testes ficam em `test/core.test.js` e usam um servidor simulado; siga o mesmo modelo.
+2. **Implemente o mínimo** e rode `npm test`. Os testes ficam em `test/core.test.js` e usam um servidor simulado. Os que começam com "teclas" rodam o `main.js` real de um plugin; use como modelo.
 3. **Teste no jogo** com uma conta que possa ser perdida.
 4. **Separe o que foi testado do que não foi** e diga isso com clareza.
 5. **Publique só com autorização de quem mantém o projeto.**
@@ -159,5 +161,6 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 
 ## 7. O que falta
 
+- Testar no jogo as teclas (F8 completa quests, F9 coleta drops) e a lista de drops recentes. Depois, publicar o instalador com elas.
 - Testar completar a mesma quest várias vezes, quests diárias e de member, e drops com o inventário cheio.
 - Testar no Linux e no PC de outra pessoa.

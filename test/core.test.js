@@ -3,12 +3,15 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const net = require('node:net');
 const zlib = require('node:zlib');
-const { once } = require('node:events');
+const fs = require('node:fs');
+const path = require('node:path');
+const { EventEmitter, once } = require('node:events');
 const { Framer, frame, parseServer, parseClient } = require('../src/protocol');
 const { ResumeLedger } = require('../src/resume');
 const { GameState } = require('../src/game-state');
 const { Bridge } = require('../src/bridge');
 const { Mirror } = require('../src/mirror');
+const { PluginManager } = require('../src/plugins');
 
 const json = (o) => JSON.stringify({ t: 'xt', b: { r: -1, o } });
 
@@ -169,4 +172,65 @@ test('espelho: abre o jogo pelo Loader4, como o launcher oficial', () => {
   const mirror = new Mirror({});
   mirror.port = 1234;
   assert.equal(mirror.gameUrl, 'http://127.0.0.1:1234/game/gamefiles/Loader4.swf');
+});
+
+// Roda o main.js real de um plugin com o launcher de verdade e um jogo simulado.
+async function runPlugin(t, id, saved, game) {
+  const store = { [id]: { enabled: true, settings: saved } };
+  const config = { get: (key) => store[key] ?? {}, set: (key, value) => { store[key] = value; } };
+  const listeners = {};
+  const notes = [];
+  const manager = new PluginManager({
+    dir: path.join(__dirname, '..', 'plugins'), config, bridge: {}, state: new EventEmitter(),
+    createHost: () => ({ send: (name, data) => listeners[name]?.(data), close() {} }),
+  });
+  t.after(() => manager.stopAll());
+  manager.scan();
+  const aqw = { on: (name, fn) => { listeners[name] = fn; }, settings: async () => manager.settings(id), notify: (text) => notes.push(text), ...game };
+  const AsyncFunction = (async () => {}).constructor;
+  await new AsyncFunction('aqw', fs.readFileSync(path.join(__dirname, '..', 'plugins', id, 'main.js'), 'utf8'))(aqw);
+  return { manager, notes, emit: (name, data) => listeners[name]?.(data) };
+}
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+test('teclas: coleta só os drops da lista, e só quando aperta', async (t) => {
+  const drops = [{ id: 1, name: 'Skeleton Hand' }, { id: 2, name: 'Bonehead Face' }, { id: 3, name: 'iron hammer' }];
+  const taken = [];
+  const { manager, notes, emit } = await runPlugin(t, 'aceitar-drops', { automatico: false, itens: ['Skeleton Hand', 'Iron Hammer'] },
+    { drops: { list: async () => drops, accept: async (id) => taken.push(id) } });
+  emit('drop', drops[0]);
+  await settle();
+  assert.deepEqual(taken, []);
+  assert.deepEqual(manager.keys(), ['F9']);
+  manager.press('F8');
+  await settle();
+  assert.deepEqual(taken, []);
+  manager.press('F9');
+  manager.press('F9'); // apertar duas vezes não pede o mesmo drop de novo
+  await settle();
+  assert.deepEqual(taken, [1, 3]);
+  drops.length = 0;
+  manager.press('F9');
+  await settle();
+  assert.equal(notes.at(-1), 'Nenhum drop da lista esperando.');
+  manager.setSetting('aceitar-drops', 'tecla', 'Ctrl+K');
+  assert.deepEqual(manager.keys(), ['Ctrl+K']);
+  manager.setSetting('aceitar-drops', 'tecla', 'A'); // atrapalharia o chat
+  assert.deepEqual(manager.keys(), []);
+});
+
+test('teclas: completa só as quests prontas, e só quando aperta', async (t) => {
+  const quests = [{ id: 5, name: 'Pronta', ready: true }, { id: 6, name: 'Falta', ready: false },
+    { id: 7, name: 'Escolha', ready: true, needsRewardChoice: true }, { id: 8, name: 'Fora', ready: true }];
+  const done = [];
+  const { manager, notes, emit } = await runPlugin(t, 'entregar-quest', { automatico: false, ignorar: ['Fora'] },
+    { quests: { list: async () => quests, complete: async (id) => done.push(id) } });
+  emit('quest:ready', quests[0]);
+  await settle();
+  assert.deepEqual(done, []);
+  assert.match(notes.at(-1), /Aperte F8/);
+  manager.press('F8');
+  await settle();
+  assert.deepEqual(done, [5]);
+  assert.match(notes.at(-1), /Escolha a recompensa/);
 });

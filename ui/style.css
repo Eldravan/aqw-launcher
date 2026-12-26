@@ -38,3 +38,8 @@ input[type=checkbox] { flex:none; width:18px; height:18px; margin:1px 0 0; accen
 .expand[aria-expanded=true]::after { margin-top:4px; transform:rotate(225deg); }
 .expand .count { margin-left:auto; color:var(--gold); }
 .expand + div { margin-top:8px; }
+.setting.key { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
+.setting.key button { flex:none; min-width:64px; }
+.recent { display:grid; gap:4px; margin-top:8px; }
+.recent button { display:flex; justify-content:space-between; gap:8px; padding:3px 10px; text-align:left; overflow-wrap:anywhere; }
+.recent .mark { color:var(--gold); font-weight:600; }

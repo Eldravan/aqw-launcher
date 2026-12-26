@@ -15,12 +15,15 @@ const EVENT_PERMISSION = {
   'quest:accepted': 'quests', 'quest:ready': 'quests', 'quest:result': 'quests',
   chat: 'chat', map: null,
 };
-const SETTING_DEFAULTS = { boolean: false, text: '', list: [] };
+const SETTING_DEFAULTS = { boolean: false, text: '', list: [], key: '' };
+// Só teclas que não atrapalham quem está escrevendo no chat.
+const KEY = /^(F([1-9]|10)|(Ctrl|Alt)\+[A-Z0-9])$/;
 
 function fail(message) { throw new Error(message); }
 
 function cleanSetting(def, value) {
   if (def.type === 'boolean') return value === true;
+  if (def.type === 'key') return KEY.test(value) ? value : '';
   if (def.type === 'text') return String(value ?? '').slice(0, 500);
   return (Array.isArray(value) ? value : []).map((v) => String(v).trim().slice(0, 200)).filter(Boolean).slice(0, 1000);
 }
@@ -44,6 +47,7 @@ function readManifest(dir) {
     if (!Object.hasOwn(SETTING_DEFAULTS, def?.type)) fail(`Tipo inválido na opção "${key}".`);
     return {
       key, type: def.type, label: String(def.label ?? key), help: String(def.help ?? ''),
+      suggest: def.type === 'list' && def.suggest === 'drops' ? 'drops' : null,
       default: cleanSetting(def, def.default ?? SETTING_DEFAULTS[def.type]),
     };
   });
@@ -110,6 +114,25 @@ class PluginManager extends EventEmitter {
     const settings = { ...this.settings(id), [key]: cleanSetting(def, value) };
     this.config.set(id, { ...this.config.get(id), settings });
     this.hosts.get(id)?.send('settings', settings);
+    if (def.type === 'key') this.emit('keys');
+  }
+
+  /** Teclas escolhidas nos plugins ligados. */
+  keys() {
+    const keys = new Set();
+    for (const [id] of this.hosts) {
+      const settings = this.settings(id);
+      for (const def of this.plugins.get(id).settings) if (def.type === 'key' && settings[def.key]) keys.add(settings[def.key]);
+    }
+    return [...keys];
+  }
+
+  /** O jogador apertou uma tecla: avisa só os plugins que a escolheram. */
+  press(key) {
+    for (const [id, host] of this.hosts) {
+      const settings = this.settings(id);
+      for (const def of this.plugins.get(id).settings) if (def.type === 'key' && settings[def.key] === key) host.send('key', { setting: def.key });
+    }
   }
 
   list() {

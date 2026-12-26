@@ -24,8 +24,8 @@ Launcher não oficial de AdventureQuest Worlds com plugins, para Windows e Linux
 
 | Pasta | Plugin | O que faz |
 | --- | --- | --- |
-| `entregar-quest` | Auto Turn In | Completa a quest quando você junta todos os itens |
-| `aceitar-drops` | Aceitar drops | Aceita sozinho os itens da sua lista |
+| `entregar-quest` | Auto Turn In | Completa a quest quando você junta todos os itens, sozinho ou com uma tecla |
+| `aceitar-drops` | Aceitar drops | Aceita os itens da sua lista, sozinho ou com uma tecla |
 
 No Windows, o jogo fica dentro da janela do launcher. No Linux, ele abre em uma janela separada; deixe o launcher aberto, porque a conexão passa por ele.
 
@@ -47,7 +47,7 @@ Um plugin é uma pasta com um `plugin.json`. O nome da pasta é o identificador:
 }
 ```
 
-Peça só as permissões que usar; elas aparecem ao passar o mouse no nome do plugin. Os tipos de opção são `boolean`, `text` e `list`. O `main.js` é um módulo JavaScript e pode usar `await` direto.
+Peça só as permissões que usar; elas aparecem ao passar o mouse no nome do plugin. Os tipos de opção são `boolean`, `text`, `list` e `key` (uma tecla que o jogador escolhe). Uma `list` com `"suggest": "drops"` mostra os drops recentes para marcar com um clique. O `main.js` é um módulo JavaScript e pode usar `await` direto.
 
 ### Funções
 
@@ -75,6 +75,7 @@ Todas devolvem uma promessa, menos `aqw.on`.
 | `chat` | `chat` | `{ channel, text, from }` |
 | `map` | nenhuma | `{ name }` |
 | `settings` | nenhuma | as opções novas |
+| `key` | nenhuma | `{ setting }`, a opção do tipo `key` que o jogador apertou |
 
 Uma quest é `{ id, name, active, ready, times, limit, once, member, needsRewardChoice, requirements }`. `times` é quantas vezes dá para completar de uma vez; `limit` é `daily`, `weekly`, `monthly` ou `null`. Pode vir só com `id` se o jogo ainda não carregou os dados dela.
 

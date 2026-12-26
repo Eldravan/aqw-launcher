@@ -9,6 +9,67 @@ function el(tag, props = {}, ...children) {
 
 const opened = new Set(); // listas abertas, para continuarem assim quando o menu é redesenhado
 
+/** Botão que mostra a tecla escolhida; clique nele e aperte outra para trocar. */
+function keyField(def, save) {
+  const button = el('button', { textContent: def.value || 'Nenhuma' });
+  const message = el('small', { textContent: def.help });
+  button.setAttribute('aria-label', `${def.label}: ${button.textContent}`);
+  let waiting = false;
+  const stop = (value) => {
+    waiting = false;
+    launcher.capturingKey(false);
+    if (value != null) { def.value = value; save(value); }
+    button.textContent = def.value || 'Nenhuma';
+    button.setAttribute('aria-label', `${def.label}: ${button.textContent}`);
+    message.textContent = def.help;
+  };
+  button.onclick = () => {
+    if (waiting) return;
+    waiting = true;
+    launcher.capturingKey(true);
+    button.textContent = 'Aperte a tecla…';
+    message.textContent = 'F1 a F10, ou Ctrl/Alt com letra ou número. Esc cancela, Delete tira a tecla.';
+  };
+  button.onblur = () => { if (waiting) stop(); };
+  button.onkeydown = (event) => {
+    if (!waiting) return;
+    event.preventDefault();
+    if (event.key === 'Escape') return stop();
+    if (event.key === 'Delete' || event.key === 'Backspace') return stop('');
+    if (/^F([1-9]|10)$/.test(event.key)) return stop(event.key);
+    const letter = event.code.match(/^(?:Key|Digit)([A-Z0-9])$/)?.[1];
+    if (letter && !event.shiftKey && event.ctrlKey !== event.altKey) stop(`${event.ctrlKey ? 'Ctrl' : 'Alt'}+${letter}`);
+  };
+  return el('div', { className: 'setting key' }, el('span', {}, def.label, message), button);
+}
+
+const recentViews = new Set(); // listas de drops recentes na tela
+let recentDrops = [];
+
+/** Drops recentes: um clique põe o item na lista, outro tira. */
+function recentField(input) {
+  const box = el('div', { className: 'recent' });
+  const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  const draw = () => {
+    const lines = input.value.split('\n').filter((line) => line.trim());
+    box.hidden = !recentDrops.length;
+    box.replaceChildren(el('small', { textContent: 'Drops recentes: clique para aceitar sempre' }), ...recentDrops.map((name) => {
+      const listed = lines.some((line) => same(line, name));
+      const button = el('button', {}, el('span', { textContent: name }), el('span', { className: 'mark', textContent: listed ? '✓' : '+' }));
+      button.setAttribute('aria-pressed', listed);
+      button.onclick = () => {
+        input.value = (listed ? lines.filter((line) => !same(line, name)) : [...lines, name]).join('\n');
+        input.dispatchEvent(new Event('input'));
+      };
+      return button;
+    }));
+  };
+  input.addEventListener('input', draw);
+  recentViews.add(draw);
+  draw();
+  return box;
+}
+
 function settingField(plugin, def) {
   const save = (value) => launcher.setSetting(plugin.id, def.key, value);
   const help = def.help ? [el('small', { textContent: def.help })] : [];
@@ -16,6 +77,7 @@ function settingField(plugin, def) {
     const box = el('input', { type: 'checkbox', checked: def.value, onchange: () => save(box.checked) });
     return el('label', { className: 'setting check' }, box, el('span', {}, def.label, ...help));
   }
+  if (def.type === 'key') return keyField(def, save);
   const list = def.type === 'list';
   const input = el(list ? 'textarea' : 'input', { value: list ? def.value.join('\n') : def.value });
   if (list) input.rows = 5; else input.type = 'text';
@@ -45,7 +107,7 @@ function settingField(plugin, def) {
   button.onclick = () => { show(box.hidden); if (!box.hidden) input.focus(); };
   showCount();
   show(opened.has(key));
-  return el('div', { className: 'setting' }, button, box);
+  return el('div', { className: 'setting' }, button, box, ...(def.suggest === 'drops' ? [recentField(input)] : []));
 }
 
 function card(plugin) {
@@ -75,9 +137,14 @@ function render(state) {
   $('engine').disabled = running;
   $('engine').title = running ? 'Feche o jogo para trocar' : engine ?? '';
   // Só redesenha a lista se ela mudou, para não atrapalhar quem está digitando.
-  const next = JSON.stringify(plugins);
+  if (recentDrops.join('\n') !== state.recentDrops.join('\n')) {
+    recentDrops = state.recentDrops;
+    for (const draw of recentViews) draw();
+  }
+  const next = JSON.stringify(plugins, (key, value) => (key === 'value' ? undefined : value));
   if (next === shown) return;
   shown = next;
+  recentViews.clear();
   $('list').replaceChildren(...(plugins.length ? plugins.map(card)
     : [el('article', {}, el('p', { textContent: 'Nenhum plugin instalado. Abra a pasta, coloque a pasta do plugin lá dentro e clique em "Procurar plugins".' }))]));
 }

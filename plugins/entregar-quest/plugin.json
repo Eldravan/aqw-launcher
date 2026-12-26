@@ -1,10 +1,28 @@
 {
   "name": "Auto Turn In",
-  "description": "Completa a quest sozinho assim que você junta todos os itens. Quests em que você escolhe a recompensa ficam com você.",
-  "version": "1.1.2",
+  "description": "Completa as quests em que você já juntou todos os itens, sozinho ou com uma tecla. Quests em que você escolhe a recompensa ficam com você.",
+  "version": "1.2.0",
   "main": "main.js",
-  "permissions": ["quests"],
+  "permissions": [
+    "quests"
+  ],
   "settings": {
-    "ignorar": { "type": "list", "label": "Não completar estas quests", "help": "Uma por linha: nome ou número da quest." }
+    "automatico": {
+      "type": "boolean",
+      "label": "Completar sozinho",
+      "help": "Desligado, só completa quando você aperta a tecla.",
+      "default": true
+    },
+    "tecla": {
+      "type": "key",
+      "label": "Tecla para completar",
+      "help": "Completa todas as quests prontas.",
+      "default": "F8"
+    },
+    "ignorar": {
+      "type": "list",
+      "label": "Não completar estas quests",
+      "help": "Uma por linha: nome ou número da quest."
+    }
   }
 }

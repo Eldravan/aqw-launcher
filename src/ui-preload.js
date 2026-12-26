@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('launcher', {
   chooseEngine: call('choose-engine'),
   setEnabled: call('set-enabled'),
   setSetting: call('set-setting'),
+  capturingKey: call('capturing-key'),
   togglePanel: call('toggle-panel'),
   setLeft: call('set-left'),
   rescan: call('rescan'),

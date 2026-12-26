@@ -1,7 +1,7 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
-const { app, BrowserWindow, Menu, dialog, ipcMain, protocol, screen, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, dialog, globalShortcut, ipcMain, protocol, screen, session, shell } = require('electron');
 const { Bridge } = require('./bridge');
 const { createEmbedder } = require('./embed');
 const { Engine } = require('./engine');
@@ -119,6 +119,9 @@ app.whenReady().then(async () => {
 
   let online = false;
   let embedder = null; // null: o jogo abre em uma janela própria
+  let active = !EMBEDS; // o jogo ou o launcher está na frente
+  let capturing = false; // o jogador está escolhendo uma tecla
+  const recentDrops = [];
   let panelOpen = !EMBEDS;
   let grown = { width: 0, x: 0 }; // quanto a janela cresceu e andou para mostrar o menu
   // Com zoom no Windows, o tamanho lido vem arredondado: guarda o pedido para a janela não crescer a cada clique.
@@ -144,19 +147,39 @@ app.whenReady().then(async () => {
   };
   const snapshot = () => ({
     engine: config.engine, running: engine.running, online,
-    embedded: Boolean(embedder), panelOpen, plugins: plugins.list(),
+    embedded: Boolean(embedder), panelOpen, plugins: plugins.list(), recentDrops,
   });
   const refresh = () => toUi('state', snapshot());
   const note = (text, plugin = 'Launcher') => toUi('notify', { plugin, text });
 
   plugins.on('notify', (n) => note(n.text, n.plugin));
-  plugins.on('change', refresh);
-  bridge.on('status', (value) => { online = value; refresh(); });
+  // As teclas só valem com o jogo conectado e na frente; fora dele, ficam livres para o Windows.
+  const refused = new Set();
+  const syncKeys = () => {
+    globalShortcut.unregisterAll();
+    if (!online || !active || capturing) return;
+    for (const key of plugins.keys()) {
+      if (globalShortcut.register(key, () => plugins.press(key))) refused.delete(key);
+      else if (!refused.has(key)) { refused.add(key); note(`A tecla ${key} já é usada por outro programa. Escolha outra.`); }
+    }
+  };
+  plugins.on('keys', syncKeys);
+  plugins.on('change', () => { refresh(); syncKeys(); });
+  bridge.on('status', (value) => { online = value; refresh(); syncKeys(); });
+  state.on('event', (name, drop) => {
+    if (name !== 'drop' || !drop.name) return;
+    const old = recentDrops.indexOf(drop.name);
+    if (old !== -1) recentDrops.splice(old, 1);
+    recentDrops.unshift(drop.name);
+    recentDrops.length = Math.min(recentDrops.length, 6);
+    refresh();
+  });
   for (const source of [bridge, mirror]) source.on('problem', (text) => console.warn('[rede]', text));
   engine.on('start', refresh);
   mirror.on('game-loading', () => embedder?.game(engine.pid));
   engine.on('exit', (problem, log) => {
     online = false;
+    syncKeys();
     if (problem) { console.warn('[motor]', problem, log); note(problem); }
     refresh();
   });
@@ -196,6 +219,7 @@ app.whenReady().then(async () => {
   });
   fromUi('set-enabled', (id, on) => plugins.setEnabled(id, on));
   fromUi('set-setting', (id, key, value) => plugins.setSetting(id, key, value));
+  fromUi('capturing-key', (on) => { capturing = Boolean(on); syncKeys(); });
   fromUi('rescan', () => plugins.scan());
   fromUi('open-folder', () => shell.openPath(pluginsDir));
   ipcMain.handle('plugin:call', async (event, method, arg) => {
@@ -217,9 +241,12 @@ app.whenReady().then(async () => {
   if (EMBEDS) {
     embedder = createEmbedder(win.getNativeWindowHandle(), {
       onEmbedded: () => console.log('[janela] jogo preso à janela do launcher'),
+      onActive: (value) => { active = value; syncKeys(); },
       onProblem: (text) => {
         console.warn('[janela]', text);
         embedder = null;
+        active = true;
+        syncKeys();
         note('Não deu para juntar as janelas; o jogo abre em uma janela separada.');
         refresh();
       },
@@ -227,7 +254,7 @@ app.whenReady().then(async () => {
   }
   win.on('closed', () => { win = null; app.quit(); });
   app.on('second-instance', () => { if (win) { win.restore(); win.focus(); } });
-  app.on('will-quit', () => { embedder?.close(); plugins.stopAll(); engine.stop(); mirror.close(); bridge.close(); });
+  app.on('will-quit', () => { globalShortcut.unregisterAll(); embedder?.close(); plugins.stopAll(); engine.stop(); mirror.close(); bridge.close(); });
 
   if (app.commandLine.hasSwitch('quest-log')) {
     createQuestLog(path.join(userData, 'quests.log'), { bridge, state, plugins, chat: app.commandLine.hasSwitch('chat-log') });
