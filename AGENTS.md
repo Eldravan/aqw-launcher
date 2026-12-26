@@ -1,6 +1,6 @@
 # AQW Launcher: guia para outro agente
 
-Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 0.5.0. A lista completa de funções e eventos fica no [README](README.md).
+Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 0.6.0. A lista completa de funções e eventos fica no [README](README.md).
 
 ## 1. O que é
 
@@ -86,12 +86,13 @@ aqw.on('drop', (drop) => {
 ### Cuidados
 
 - Peça só as permissões que usar: `drops`, `quests` ou `chat`.
-- Tipos de opção: `boolean`, `text`, `list` e `key` (uma tecla que o jogador escolhe). Teclas aceitas: F1 a F10, ou Ctrl/Alt com letra ou número.
+- Tipos de opção: `boolean`, `text`, `list`, `key` (uma tecla que o jogador escolhe) e `delay` (espera em ms, de 400 a 60000). Teclas aceitas: F1 a F10, ou Ctrl/Alt com letra ou número.
 - Uma opção `key` gera o evento `key` com `{ setting }`. Ela só funciona com o jogo conectado e na frente.
 - Se o plugin age sozinho, dê a opção de desligar o automático e usar só a tecla, como fazem `entregar-quest` e `aceitar-drops`.
 - Escute `settings` para aplicar mudanças na hora.
 - `drops.accept` e `quests.complete` podem falhar: use `try/catch`. O resultado real chega em `drop:result` e `quest:result`.
-- O launcher espera 1 segundo entre os pedidos dos plugins, para não derrubar o FPS. Completar a mesma quest várias vezes é um pedido só. Não precisa pôr espera no plugin.
+- O launcher espera entre os pedidos dos plugins, para não derrubar o FPS: 1 segundo, ou o valor da opção `delay` do plugin, se ele tiver uma. A cada pedido, soma também de 100 a 1000 ms sorteados, com os curtos mais comuns (`JITTER` em `bridge.js`). Ele aplica sozinho, não precisa pôr espera no plugin. Completar a mesma quest várias vezes é um pedido só.
+- Os limites do jogo continuam valendo, qualquer que seja a espera: 400 ms entre drops e 1250 ms entre quests (`COOLDOWN` em `bridge.js`).
 - Guarde o que já foi pedido, para não pedir duas vezes.
 - O plugin pode ser ligado no meio do jogo: no início, confira também `drops.list()` ou `quests.list()`.
 - Cada plugin roda isolado, sem internet, arquivos nem comandos livres.
@@ -161,6 +162,6 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 
 ## 7. O que falta
 
-- Testar no jogo a tecla de coletar drops (F9) e a lista de drops recentes. A de completar quests (F8) já funcionou.
+- Testar no jogo a tecla de coletar drops (F9), vários drops caindo juntos e uma espera (`delay`) diferente da padrão. A tecla de completar quests (F8), a coleta automática e a espera de 1 segundo com o atraso sorteado já funcionaram.
 - Testar completar a mesma quest várias vezes, quests diárias e de member, e drops com o inventário cheio.
 - Testar no Linux e no PC de outra pessoa.

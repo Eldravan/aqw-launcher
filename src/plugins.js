@@ -15,7 +15,9 @@ const EVENT_PERMISSION = {
   'quest:accepted': 'quests', 'quest:ready': 'quests', 'quest:result': 'quests',
   chat: 'chat', map: null,
 };
-const SETTING_DEFAULTS = { boolean: false, text: '', list: [], key: '' };
+const SETTING_DEFAULTS = { boolean: false, text: '', list: [], key: '', delay: 1000 };
+// Limites da espera, em ms. Abaixo de 400 o próprio jogo já não coleta mais rápido.
+const DELAY = { min: 400, max: 60000 };
 // Só teclas que não atrapalham quem está escrevendo no chat.
 const KEY = /^(F([1-9]|10)|(Ctrl|Alt)\+[A-Z0-9])$/;
 
@@ -24,6 +26,10 @@ function fail(message) { throw new Error(message); }
 function cleanSetting(def, value) {
   if (def.type === 'boolean') return value === true;
   if (def.type === 'key') return KEY.test(value) ? value : '';
+  if (def.type === 'delay') {
+    const ms = Math.round(Number(value));
+    return value !== '' && Number.isFinite(ms) ? Math.min(DELAY.max, Math.max(DELAY.min, ms)) : SETTING_DEFAULTS.delay;
+  }
   if (def.type === 'text') return String(value ?? '').slice(0, 500);
   return (Array.isArray(value) ? value : []).map((v) => String(v).trim().slice(0, 200)).filter(Boolean).slice(0, 1000);
 }
@@ -48,6 +54,7 @@ function readManifest(dir) {
     return {
       key, type: def.type, label: String(def.label ?? key), help: String(def.help ?? ''),
       suggest: def.type === 'list' && def.suggest === 'drops' ? 'drops' : null,
+      ...(def.type === 'delay' ? DELAY : {}),
       default: cleanSetting(def, def.default ?? SETTING_DEFAULTS[def.type]),
     };
   });
@@ -117,6 +124,12 @@ class PluginManager extends EventEmitter {
     if (def.type === 'key') this.emit('keys');
   }
 
+  /** Espera escolhida no plugin; sem essa opção, vale a padrão da ponte. */
+  #delay(id) {
+    const def = this.plugins.get(id).settings.find((s) => s.type === 'delay');
+    return def && this.settings(id)[def.key];
+  }
+
   /** Teclas escolhidas nos plugins ligados. */
   keys() {
     const keys = new Set();
@@ -153,9 +166,9 @@ class PluginManager extends EventEmitter {
       case 'settings': return this.settings(id);
       case 'notify': this.emit('notify', { plugin: plugin.name, text: String(arg).slice(0, 200) }); return true;
       case 'drops.list': need('drops'); return [...this.state.drops.values()];
-      case 'drops.accept': need('drops'); await this.bridge.acceptDrop(Number(arg)); return true;
+      case 'drops.accept': need('drops'); await this.bridge.acceptDrop(Number(arg), this.#delay(id)); return true;
       case 'quests.list': need('quests'); return [...this.state.active].map((q) => this.state.quest(q)).filter(Boolean);
-      case 'quests.complete': need('quests'); await this.bridge.completeQuest(Number(arg)); return true;
+      case 'quests.complete': need('quests'); await this.bridge.completeQuest(Number(arg), this.#delay(id)); return true;
       default: return fail(`Função desconhecida: ${method}`);
     }
   }

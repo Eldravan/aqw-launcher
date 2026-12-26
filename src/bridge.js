@@ -9,9 +9,14 @@ const { ResumeLedger } = require('./resume');
 const ALLOWED_HOST = /^([a-z0-9-]+\.)*(aq|artix)\.com$/i;
 // Intervalo mínimo entre envios, igual ao que o próprio jogo respeita.
 const COOLDOWN = { tryQuestComplete: 1250, getDrop: 400 };
-// Intervalo entre quaisquer pedidos dos plugins, para não derrubar o FPS. Completar
-// a mesma quest várias vezes é um pedido só, então não espera.
+// Espera padrão, em ms, desde o último pedido de qualquer plugin, para não derrubar
+// o FPS. O jogador muda na opção "delay" do plugin. Completar a mesma quest várias
+// vezes é um pedido só, então não espera.
 const GAP = 1000;
+// Atraso sorteado a cada pedido, em ms, somado à espera, como o de um clique.
+// Ao quadrado, os atrasos curtos são mais comuns que os longos.
+const JITTER = { min: 100, max: 1000 };
+const jitter = () => JITTER.min + Math.floor(Math.random() ** 2 * (JITTER.max - JITTER.min + 1));
 
 class Bridge extends EventEmitter {
   constructor(state, { allowHost = (host) => ALLOWED_HOST.test(host) } = {}) {
@@ -21,7 +26,7 @@ class Bridge extends EventEmitter {
     this.ledger = new ResumeLedger();
     this.current = null; // conexão ativa com o jogo
     this.nextAt = {};
-    this.nextAny = 0;
+    this.lastAny = 0; // horário do último pedido, que pode estar na fila
     this.listeners = new Map(); // "host:porta" -> promessa da porta local
     this.servers = new Set();
     this.sockets = new Set();
@@ -106,10 +111,10 @@ class Bridge extends EventEmitter {
     try { work(); } catch (error) { this.emit('problem', `Mensagem não entendida: ${error.message}`); }
   }
 
-  async #send(cmd, args, stillValid = () => {}) {
+  async #send(cmd, args, stillValid, gap = GAP) {
     const now = Date.now();
-    const at = Math.max(now, this.nextAny, this.nextAt[cmd] ?? 0);
-    this.nextAny = at + GAP;
+    const at = Math.max(now, this.lastAny + gap, this.nextAt[cmd] ?? 0) + jitter();
+    this.lastAny = at;
     this.nextAt[cmd] = at + (COOLDOWN[cmd] ?? 1000);
     if (at > now) await new Promise((resolve) => setTimeout(resolve, at - now));
     const finalArgs = stillValid() ?? args;
@@ -120,20 +125,20 @@ class Bridge extends EventEmitter {
     this.emit('message', 'plugin', { cmd, args: finalArgs });
   }
 
-  async acceptDrop(id) {
+  async acceptDrop(id, gap) {
     const check = () => { if (!this.state.drops.has(id)) throw new Error('Esse item não está na lista de drops.'); };
     check();
-    await this.#send('getDrop', [id], check);
+    await this.#send('getDrop', [id], check, gap);
   }
 
-  async completeQuest(id) {
+  async completeQuest(id, gap) {
     const check = () => {
       const quest = this.state.quest(id);
       if (!quest?.ready) throw new Error('Essa quest ainda não está pronta.');
       if (quest.needsRewardChoice) throw new Error('Essa quest pede para escolher a recompensa.');
       return [id, -1, false, quest.times, 'wvz']; // conta de novo na hora de enviar
     };
-    await this.#send('tryQuestComplete', check(), check);
+    await this.#send('tryQuestComplete', check(), check, gap);
   }
 }
 

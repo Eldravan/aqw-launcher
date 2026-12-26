@@ -28,7 +28,7 @@ aqw.on('quest:ready', async (quest) => {
     return;
   }
   // Dá tempo de o servidor registrar o último item.
-  await new Promise((resolve) => setTimeout(resolve, 1000));
+  await new Promise((resolve) => setTimeout(resolve, settings.espera));
   await turnIn(quest);
 });
 aqw.on('key', async () => {

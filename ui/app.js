@@ -78,6 +78,16 @@ function settingField(plugin, def) {
     return el('label', { className: 'setting check' }, box, el('span', {}, def.label, ...help));
   }
   if (def.type === 'key') return keyField(def, save);
+  if (def.type === 'delay') {
+    const input = el('input', { type: 'number', min: def.min, max: def.max, step: 'any', value: def.value });
+    // Só salva ao terminar, para não aplicar um número pela metade.
+    input.onchange = () => {
+      const ms = input.value === '' ? def.default : Math.round(Math.min(def.max, Math.max(def.min, Number(input.value))));
+      input.value = ms;
+      save(ms);
+    };
+    return el('label', { className: 'setting delay' }, el('span', {}, def.label, ...help), input);
+  }
   const list = def.type === 'list';
   const input = el(list ? 'textarea' : 'input', { value: list ? def.value.join('\n') : def.value });
   if (list) input.rows = 5; else input.type = 'text';

@@ -169,6 +169,35 @@ test('ponte: completa a mesma quest de uma vez e espera 1 segundo entre pedidos 
   for (const i of [1, 2]) assert.ok(sent[i].at - sent[i - 1].at >= 980, `intervalo de ${sent[i].at - sent[i - 1].at} ms`);
 });
 
+test('ponte: respeita a espera escolhida e o mínimo do jogo', async (t) => {
+  t.mock.method(Math, 'random', () => 0); // só o atraso mínimo, de 100 ms
+  const state = new GameState();
+  const bridge = new Bridge(state);
+  const sent = [];
+  bridge.current = { tcp: { readyState: 'open', write: () => sent.push(Date.now()) } };
+  state.onServer({ cmd: 'moveToArea', data: { areaId: 7 } });
+  state.onServer({ cmd: 'dropItem', data: { items: { 1: { ItemID: 1, sName: 'A' }, 2: { ItemID: 2, sName: 'B' }, 3: { ItemID: 3, sName: 'C' } } } });
+  await Promise.all([bridge.acceptDrop(1, 600), bridge.acceptDrop(2, 600), bridge.acceptDrop(3, 0)]);
+  const gaps = [sent[1] - sent[0], sent[2] - sent[1]];
+  assert.ok(gaps[0] >= 680 && gaps[0] < 1000, `intervalo de ${gaps[0]} ms`);
+  assert.ok(gaps[1] >= 480 && gaps[1] < 700, `intervalo de ${gaps[1]} ms`);
+});
+
+test('ponte: soma um atraso sorteado de 100 a 1000 ms a cada pedido', async (t) => {
+  const state = new GameState();
+  const bridge = new Bridge(state);
+  bridge.current = { tcp: { readyState: 'open', write: () => {} } };
+  state.onServer({ cmd: 'moveToArea', data: { areaId: 7 } });
+  state.onServer({ cmd: 'dropItem', data: { items: { 1: { ItemID: 1, sName: 'A' }, 2: { ItemID: 2, sName: 'B' }, 3: { ItemID: 3, sName: 'C' } } } });
+  const draws = [0, 0.5, 0.9999];
+  t.mock.method(Math, 'random', () => draws.shift());
+  t.mock.method(Date, 'now', () => 10000);
+  const waits = [];
+  t.mock.method(globalThis, 'setTimeout', (fn, ms) => { waits.push(ms); queueMicrotask(fn); });
+  for (const id of [1, 2, 3]) await bridge.acceptDrop(id, 600);
+  assert.deepEqual(waits, [100, 100 + 600 + 325, 1025 + 600 + 1000]);
+});
+
 test('espelho: aponta os servidores para a ponte e recusa sites', async (t) => {
   const asked = [];
   const bridge = { portFor: async (host, port) => (host.endsWith('.aq.com') ? port + 1 : null) };
@@ -236,6 +265,27 @@ test('teclas: coleta só os drops da lista, e só quando aperta', async (t) => {
   assert.deepEqual(manager.keys(), ['Ctrl+K']);
   manager.setSetting('aceitar-drops', 'tecla', 'A'); // atrapalharia o chat
   assert.deepEqual(manager.keys(), []);
+});
+
+test('espera: valida o valor e usa em cada pedido do plugin', async (t) => {
+  const { manager } = await runPlugin(t, 'aceitar-drops', { automatico: false }, { drops: { list: async () => [] } });
+  const used = [];
+  manager.bridge.acceptDrop = async (id, gap) => used.push(gap);
+  for (const value of [undefined, 2500, '700', 5, 1e9, '', 'abc']) {
+    if (value !== undefined) manager.setSetting('aceitar-drops', 'espera', value);
+    await manager.call('aceitar-drops', 'drops.accept', 1);
+  }
+  assert.deepEqual(used, [1000, 2500, 700, 400, 60000, 1000, 1000]);
+});
+
+test('espera: o automático das quests usa o valor escolhido', async (t) => {
+  const done = [];
+  const { emit } = await runPlugin(t, 'entregar-quest', { espera: 400 }, { quests: { list: async () => [], complete: async (id) => done.push(id) } });
+  emit('quest:ready', { id: 5, name: 'Pronta', ready: true });
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  assert.deepEqual(done, []);
+  await new Promise((resolve) => setTimeout(resolve, 350));
+  assert.deepEqual(done, [5]);
 });
 
 test('teclas: completa só as quests prontas, e só quando aperta', async (t) => {

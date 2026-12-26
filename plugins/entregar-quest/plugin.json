@@ -1,7 +1,7 @@
 {
   "name": "Auto Turn In",
   "description": "Completa as quests em que você já juntou todos os itens, sozinho ou com uma tecla. Quests em que você escolhe a recompensa ficam com você.",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "main": "main.js",
   "permissions": [
     "quests"
@@ -18,6 +18,12 @@
       "label": "Tecla para completar",
       "help": "Completa todas as quests prontas.",
       "default": "F8"
+    },
+    "espera": {
+      "type": "delay",
+      "label": "Espera (ms)",
+      "help": "Tempo antes de completar e entre uma quest e outra. 1000 = 1 segundo, mínimo 400. Entre quests, o jogo exige pelo menos 1250. Soma até 1 segundo sorteado.",
+      "default": 1000
     },
     "ignorar": {
       "type": "list",

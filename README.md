@@ -52,7 +52,9 @@ Se o inventário estiver cheio, o launcher avisa na lista de atividade.
 
 ### Nos dois
 
-Para trocar a tecla, clique no botão dela e aperte outra: F1 a F10, ou Ctrl/Alt com letra ou número. Delete tira a tecla. Elas só funcionam com o jogo na frente. O launcher espera 1 segundo entre um pedido e outro, para não derrubar o FPS.
+Para trocar a tecla, clique no botão dela e aperte outra: F1 a F10, ou Ctrl/Alt com letra ou número. Delete tira a tecla. Elas só funcionam com o jogo na frente.
+
+Em **Espera (ms)**, escolha o tempo entre um pedido e outro, de 400 a 60000. O padrão é 1000 (1 segundo), para não derrubar o FPS. Cada plugin tem a sua. O launcher sempre soma de 100 a 1000 ms sorteados, para o tempo não ser sempre igual. Entre quests diferentes, o jogo exige pelo menos 1250 ms.
 
 No Windows, o jogo fica dentro da janela do launcher. No Linux, ele abre em uma janela separada; deixe o launcher aberto, porque a conexão passa por ele.
 
@@ -74,7 +76,7 @@ Um plugin é uma pasta com um `plugin.json`. O nome da pasta é o identificador:
 }
 ```
 
-Peça só as permissões que usar; elas aparecem ao passar o mouse no nome do plugin. Os tipos de opção são `boolean`, `text`, `list` e `key` (uma tecla que o jogador escolhe). Uma `list` com `"suggest": "drops"` mostra os drops recentes para marcar com um clique. O `main.js` é um módulo JavaScript e pode usar `await` direto.
+Peça só as permissões que usar; elas aparecem ao passar o mouse no nome do plugin. Os tipos de opção são `boolean`, `text`, `list`, `key` (uma tecla que o jogador escolhe) e `delay` (espera em ms entre os pedidos do plugin, de 400 a 60000; o launcher aplica sozinho). Uma `list` com `"suggest": "drops"` mostra os drops recentes para marcar com um clique. O `main.js` é um módulo JavaScript e pode usar `await` direto.
 
 ### Funções
 
