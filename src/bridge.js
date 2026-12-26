@@ -9,6 +9,9 @@ const { ResumeLedger } = require('./resume');
 const ALLOWED_HOST = /^([a-z0-9-]+\.)*(aq|artix)\.com$/i;
 // Intervalo mínimo entre envios, igual ao que o próprio jogo respeita.
 const COOLDOWN = { tryQuestComplete: 1250, getDrop: 400 };
+// Intervalo entre quaisquer pedidos dos plugins, para não pesar no jogo: aceitar
+// vários itens e completar quests de uma vez derrubaria o FPS.
+const GAP = 500;
 
 class Bridge extends EventEmitter {
   constructor(state, { allowHost = (host) => ALLOWED_HOST.test(host) } = {}) {
@@ -18,6 +21,7 @@ class Bridge extends EventEmitter {
     this.ledger = new ResumeLedger();
     this.current = null; // conexão ativa com o jogo
     this.nextAt = {};
+    this.nextAny = 0;
     this.listeners = new Map(); // "host:porta" -> promessa da porta local
     this.servers = new Set();
     this.sockets = new Set();
@@ -104,7 +108,8 @@ class Bridge extends EventEmitter {
 
   async #send(cmd, args, stillValid = () => {}) {
     const now = Date.now();
-    const at = Math.max(now, this.nextAt[cmd] ?? 0);
+    const at = Math.max(now, this.nextAny, this.nextAt[cmd] ?? 0);
+    this.nextAny = at + GAP;
     this.nextAt[cmd] = at + (COOLDOWN[cmd] ?? 1000);
     if (at > now) await new Promise((resolve) => setTimeout(resolve, at - now));
     const finalArgs = stillValid() ?? args;

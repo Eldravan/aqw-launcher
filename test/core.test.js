@@ -150,6 +150,21 @@ test('ponte: repassa mensagens, aceita drop e entrega quest', async (t) => {
   assert.equal(seen.length, 4);
 });
 
+test('ponte: espera 500 ms entre os pedidos dos plugins', async () => {
+  const state = new GameState();
+  const bridge = new Bridge(state);
+  const sent = [];
+  bridge.current = { tcp: { readyState: 'open', write: () => sent.push(Date.now()) } };
+  state.onServer({ cmd: 'moveToArea', data: { areaId: 7 } });
+  state.onServer({ cmd: 'dropItem', data: { items: { 1: { ItemID: 1, sName: 'A' }, 2: { ItemID: 2, sName: 'B' } } } });
+  state.onServer({ cmd: 'getQuests', data: { quests: { 5: { QuestID: 5, turnin: [{ ItemID: 9, iQty: 1 }] } } } });
+  state.onServer({ cmd: 'addItems', data: { items: { 9: { ItemID: 9, iQty: 1 } } } });
+  state.onClient({ cmd: 'acceptQuest', args: ['5'] });
+  await Promise.all([bridge.acceptDrop(1), bridge.acceptDrop(2), bridge.completeQuest(5)]);
+  assert.equal(sent.length, 3);
+  for (const i of [1, 2]) assert.ok(sent[i] - sent[i - 1] >= 480, `intervalo de ${sent[i] - sent[i - 1]} ms`);
+});
+
 test('espelho: aponta os servidores para a ponte e recusa sites', async (t) => {
   const asked = [];
   const bridge = { portFor: async (host, port) => (host.endsWith('.aq.com') ? port + 1 : null) };
