@@ -2,7 +2,7 @@
   <img src="assets/icon.png" width="160" alt="Ícone do Doomgate: guerreira ruiva de capuz">
 </p>
 
-<h1 align="center">Doomgate</h1>
+<h1 align="center">Doomgate Launcher</h1>
 
 <p align="center">Launcher não oficial de AdventureQuest Worlds com suporte a plugins, para Windows e Linux.<br>Até a versão 1.0.1, ele se chamava AQW Launcher.</p>
 
