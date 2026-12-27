@@ -285,7 +285,7 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 
 - Confirmar no jogo que a quest completa com um item retirado do banco. A leitura da lista e a contagem do item retirado já funcionaram no jogo.
 - Confirmar no jogo a sala privada do Sugerir mapas.
-- Testar a atualização leve com uma versão publicada. Ela já funcionou com um programa de teste e um servidor local, também com código quebrado.
+- Testar a atualização leve em um launcher instalado, com o jogo aberto. Da 1.0.5 para a 1.0.6, pelo GitHub, ela já funcionou com o programa publicado e um perfil de teste.
 - Confirmar no jogo que o Aceitar drops pede só uma vez um item cheio com o banco ainda não aberto, e que o clique no botão azul gera um pedido só. Já funcionou com o banco aberto, em equipamentos e em item que acumula, e ao abrir espaço para os drops que esperavam.
 - Atualizar o launcher instalado e ver os plugins trocados ao reabrir. As duas partes já funcionaram separadas.
 - Confirmar o ícone "sempre aceitar" em tela cheia e com a lista cheia de drops. Ele já funcionou no jogo.
