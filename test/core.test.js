@@ -486,7 +486,7 @@ test('moldura: mostra a escolhida, só com imagens da pasta do plugin, e some ao
   plugins.scan();
   plugins.setEnabled('moldura', true);
   const [def] = plugins.list()[0].settings;
-  assert.deepEqual(def.options.map((o) => o.value), ['alpha', 'founder', 'epic-founder', 'legendary'].flatMap((name) => [name, `${name}-animada`]));
+  assert.deepEqual(def.options.map((o) => o.value), ['alpha', 'founder', 'epic-founder', 'legendary', 'jade', 'jade-dourada', 'legion', 'legion-caveiras'].flatMap((name) => [name, `${name}-animada`]));
   for (const { value, image } of def.options) assert.match(image, new RegExp(`^plugin-image/moldura/${value.replace('-animada', '')}\\.png\\?\\d+$`));
   assert.equal(def.value, 'founder');
   plugins.setSetting('moldura', 'moldura', 'inventada');
@@ -510,6 +510,11 @@ test('moldura: mostra a escolhida, só com imagens da pasta do plugin, e some ao
   assert.deepEqual(plugins.nameplate.effects, [], 'a versão estática não tem efeitos');
   await plugins.call('moldura', 'nameplate.show', { image: 'alpha.png', effects: [{ type: 'script' }, null, { type: 'pulse', x: 9999, y: 'a', size: -5, color: 'url(x)' }] });
   assert.deepEqual(plugins.nameplate.effects, [{ type: 'pulse', x: 215, y: 0, size: 1, color: '#ffffff' }], 'só efeitos conhecidos e valores no limite');
+  for (const { value } of def.options.filter((o) => o.value.endsWith('-animada'))) {
+    await events.settings({ moldura: value });
+    assert.ok(plugins.nameplate.effects.some((one) => one.type === 'shine'), `${value} tem efeito`);
+  }
+  assert.deepEqual(plugins.nameplate.effects.filter((one) => one.type === 'flame').map((one) => one.lean), [-1, 1, -1, 1], 'fogo nos quatro olhos');
   assert.equal(notes.length, 1);
 
   for (const name of ['../fora.svg', 'nada.png', 'main.js']) {
@@ -1314,22 +1319,28 @@ test('nameplates do jogador: adiciona, escolhe, mostra, atualiza e remove', asyn
   manager.scan();
   const png = (w, h) => { const b = Buffer.alloc(60); Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex').copy(b); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); return new Uint8Array(b); };
   const good = png(1075, 520);
+  const moving = png(645, 312);
   const options = (id) => manager.list().find((p) => p.id === id).settings[0].options;
 
-  for (const bad of [png(100, 100), new Uint8Array(10), 'texto', new Uint8Array(5 * 1024 * 1024)]) assert.throws(() => manager.addOwn('placa', 'x.png', bad), /inválida/);
+  for (const bad of [png(100, 100), new Uint8Array(10), 'texto', new Uint8Array(17 * 1024 * 1024)]) assert.throws(() => manager.addOwn('placa', 'x.png', bad), /inválida/);
   assert.throws(() => manager.addOwn('outra', 'x.png', good), /não aceita/, 'só o plugin que pede tem a opção');
   assert.throws(() => manager.addOwn('nada', 'x.png', good), /não aceita/);
 
   manager.addOwn('placa', 'Dragão de Gelo!.PNG', good);
   assert.equal(manager.settings('placa').moldura, 'minha:dragao-de-gelo');
   assert.deepEqual(sent.at(-1), ['settings', { moldura: 'minha:dragao-de-gelo' }]);
-  assert.deepEqual(options('placa').slice(2).map((o) => [o.value, o.label]), [['minha:dragao-de-gelo', 'Dragao de gelo'], ['minha:dragao-de-gelo-animada', 'Dragao de gelo animada']]);
+  assert.deepEqual(options('placa').slice(2).map((o) => [o.value, o.label]), [['minha:dragao-de-gelo', 'Dragao de gelo']], 'sem versão animada inventada');
+  manager.setSetting('placa', 'moldura', 'minha:dragao-de-gelo-animada');
+  assert.equal(manager.settings('placa').moldura, 'minha:dragao-de-gelo', 'a animada automática de antes vira a estática');
+  manager.addOwn('placa', 'dragão de gelo.gif', moving);
+  assert.equal(manager.settings('placa').moldura, 'minha:dragao-de-gelo-animada');
+  assert.deepEqual(options('placa').slice(2).map((o) => o.label), ['Dragao de gelo', 'Dragao de gelo animada'], 'a animada logo depois da estática');
   assert.match(options('placa')[2].image, /^own-image\/placa\/dragao-de-gelo\.png\?\d+$/);
   assert.equal(options('outra').length, 2);
   manager.addOwn('placa', '..\\..\\fora-animada.png', good);
   manager.addOwn('placa', 'dragão de gelo.png', good);
   manager.addOwn('placa', '???', good);
-  assert.deepEqual(fs.readdirSync(path.join(ownDir, 'placa')).sort(), ['dragao-de-gelo-2.png', 'dragao-de-gelo.png', 'fora.png', 'moldura.png']);
+  assert.deepEqual(fs.readdirSync(path.join(ownDir, 'placa')).sort(), ['dragao-de-gelo-2.png', 'dragao-de-gelo-animada.png', 'dragao-de-gelo.png', 'fora.png', 'moldura.png']);
   assert.deepEqual(fs.readdirSync(root).sort(), ['minhas', 'plugins']);
 
   assert.equal(await manager.call('placa', 'nameplate.show', { image: 'minha:dragao-de-gelo' }), true);
@@ -1349,8 +1360,8 @@ test('nameplates do jogador: adiciona, escolhe, mostra, atualiza e remove', asyn
   await manager.removeOwn('placa', 'minha:fora', discard);
   assert.equal(manager.settings('placa').moldura, 'minha:dragao-de-gelo-animada', 'remover outra não troca a escolhida');
   await manager.removeOwn('placa', 'minha:dragao-de-gelo-animada', discard);
-  assert.deepEqual(trash, ['fora.png', 'dragao-de-gelo.png']);
+  assert.deepEqual(trash, ['fora.png', 'dragao-de-gelo-animada.png'], 'tira só a animada');
   assert.equal(manager.settings('placa').moldura, 'b', 'volta para a padrão');
-  for (let n = 0; n < 28; n++) manager.addOwn('placa', `n${n}.png`, good);
+  for (let n = 0; n < 27; n++) manager.addOwn('placa', `n${n}.png`, good);
   assert.throws(() => manager.addOwn('placa', 'mais.png', good), /até 30/);
 });

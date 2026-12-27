@@ -1,12 +1,12 @@
 {
   "name": "Nameplates",
   "description": "Troca a borda da placa do seu personagem, em versão estática ou animada, ou usa a sua própria moldura. Visível apenas para o usuário.",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "main": "main.js",
   "permissions": ["nameplate"],
   "settings": {
     "moldura": {
-      "type": "choice", "own": "nameplate", "label": "Moldura", "help": "Clique em uma para usar. À esquerda, a estática; à direita, a animada. Ela some no login e nas cutscenes.", "default": "founder",
+      "type": "choice", "own": "nameplate", "label": "Moldura", "help": "Clique em uma para usar. As do plugin têm a estática à esquerda e a animada à direita. Ela some no login e nas cutscenes.", "default": "founder",
       "options": [
         { "value": "alpha", "label": "Alpha", "image": "alpha.png" },
         { "value": "alpha-animada", "label": "Alpha animada", "image": "alpha.png" },
@@ -15,7 +15,15 @@
         { "value": "epic-founder", "label": "Epic Founder", "image": "epic-founder.png" },
         { "value": "epic-founder-animada", "label": "Epic Founder animada", "image": "epic-founder.png" },
         { "value": "legendary", "label": "Legendary", "image": "legendary.png" },
-        { "value": "legendary-animada", "label": "Legendary animada", "image": "legendary.png" }
+        { "value": "legendary-animada", "label": "Legendary animada", "image": "legendary.png" },
+        { "value": "jade", "label": "Dragão de Jade", "image": "jade.png" },
+        { "value": "jade-animada", "label": "Dragão de Jade animado", "image": "jade.png" },
+        { "value": "jade-dourada", "label": "Dragão de Jade dourado", "image": "jade-dourada.png" },
+        { "value": "jade-dourada-animada", "label": "Dragão de Jade dourado animado", "image": "jade-dourada.png" },
+        { "value": "legion", "label": "Legion", "image": "legion.png" },
+        { "value": "legion-animada", "label": "Legion animada", "image": "legion.png" },
+        { "value": "legion-caveiras", "label": "Legion com caveiras", "image": "legion-caveiras.png" },
+        { "value": "legion-caveiras-animada", "label": "Legion com caveiras animada", "image": "legion-caveiras.png" }
       ]
     }
   }

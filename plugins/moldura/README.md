@@ -17,14 +17,20 @@ Troca a borda da placa do seu personagem. Só funciona no Windows e precisa do D
 | Founder | Dourada |
 | Epic Founder | Dourada, com pontas maiores e uma crista |
 | Legendary | Dourada, com um dragão em volta do retrato, mordendo a caveira |
+| Dragão de Jade | O dragão em verde, com a borda em jade e ouro |
+| Dragão de Jade dourado | O mesmo dragão, com a asa e a borda douradas |
+| Legion | Metal escuro com runas azuis e um dragão de esqueleto |
+| Legion com caveiras | Metal escuro com runas azuis e duas caveiras com chifres |
 
-Cada uma tem duas versões, lado a lado na janela: a **estática** e a **animada**. Na animada, um brilho passa pela moldura de tempos em tempos. Na Legendary animada, o olho do dragão também pulsa e saem brasas da boca.
+Cada uma tem duas versões, lado a lado na janela: a **estática** e a **animada**. Na animada, um brilho passa pela moldura de tempos em tempos. Nos dragões animados, o olho também pulsa e saem brasas da boca. Nas duas da Legion, as runas acendem uma depois da outra, e as caveiras têm fogo azul nos olhos.
+
+As molduras de Jade e da Legion chegaram com o Doomgate 1.0.14. Em um Doomgate mais antigo, as runas e o fogo das caveiras não se mexem.
 
 ## Use a sua própria nameplate
 
-A partir do Doomgate 1.0.12, clique em **Adicionar**, embaixo de "Moldura", e escolha uma imagem sua. Ela ganha as versões estática e animada, e o Doomgate corta sozinho o que cobriria o nome, as barras ou o rosto. Para tirar, escolha a imagem e clique em **Remover**.
+A partir do Doomgate 1.0.12, clique em **Adicionar**, embaixo de "Moldura", e escolha uma imagem sua. O Doomgate encaixa os aros no lugar e corta sozinho o que cobriria o nome, as barras ou o rosto. A partir do 1.0.14, **Adicionar animada** aceita a versão animada que você fez, em APNG, WebP ou GIF: a animação é toda sua, sem brilho automático. Para tirar, escolha a imagem e clique em **Remover**.
 
-**[Guia: como criar a sua nameplate](CRIAR-NAMEPLATE.md)**, com um [molde](molde.png) e um texto pronto para pedir a uma IA. Se preferir, envie o próprio guia para a IA.
+**[Guia: como criar a sua nameplate](CRIAR-NAMEPLATE.md)**, com um [molde](molde.png) e textos prontos para pedir a uma IA a versão parada e a animada. Se preferir, envie o próprio guia para a IA.
 
 ## Bom saber
 

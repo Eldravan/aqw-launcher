@@ -84,8 +84,7 @@ function buttonField(plugin, def) {
 
 /** Alternativas para escolher uma, com a imagem de cada uma, se houver. */
 function choiceField(plugin, def, save, help) {
-  const options = [...def.options.filter((o) => o.own), ...def.options.filter((o) => !o.own)]; // as do jogador, primeiro
-  const buttons = options.map(({ value, label, image }) => {
+  const buttons = def.options.map(({ value, label, image }) => {
     const button = el('button', { type: 'button' }, ...(image ? [plateView(image)] : []), el('span', { className: 'name', textContent: label }));
     button.setAttribute('aria-pressed', value === def.value);
     button.onclick = () => {
@@ -94,21 +93,27 @@ function choiceField(plugin, def, save, help) {
     };
     return button;
   });
-  const grid = el('div', { className: 'pictures choices' }, ...buttons);
-  grid.setAttribute('role', 'group');
-  grid.setAttribute('aria-label', def.label);
-  return el('div', { className: 'setting' }, def.label, ...help, ...(def.own ? [ownField(plugin, def, buttons)] : []), grid);
+  const grid = (label, own) => {
+    const box = el('div', { className: 'pictures choices' }, ...buttons.filter((_, at) => Boolean(def.options[at].own) === own));
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', label);
+    return box;
+  };
+  return el('div', { className: 'setting' }, def.label, ...help, ...(def.own ? [ownField(plugin, def, buttons), grid('Suas molduras', true)] : []), grid(def.label, false));
 }
 
 let ownNotice = ''; // o resultado da última imagem adicionada; adicionar redesenha a tela
 
 /** Adicionar e remover molduras do próprio jogador, e o guia para criar uma. */
 function ownField(plugin, def, buttons) {
-  const message = el('small', { textContent: ownNotice || 'Quer usar a sua? Adicione um PNG. O guia ensina a criar, sozinho ou com uma IA.' });
+  const message = el('small', { textContent: ownNotice || 'Quer usar a sua? Adicione a imagem parada, a animada ou as duas. O guia ensina a criar, sozinho ou com uma IA.' });
   message.setAttribute('role', 'status');
   ownNotice = '';
-  const input = el('input', { type: 'file', accept: 'image/png,image/webp,image/jpeg', hidden: true });
-  const add = el('button', { className: 'red', textContent: 'Adicionar', onclick: () => input.click() });
+  const input = el('input', { type: 'file', hidden: true });
+  let moving = false;
+  const pick = (animated) => { moving = animated; input.accept = animated ? '.png,.apng,.webp,.gif' : 'image/png,image/webp,image/jpeg'; input.click(); };
+  const add = el('button', { className: 'red', textContent: 'Adicionar', onclick: () => pick(false) });
+  const addMoving = el('button', { className: 'red', textContent: 'Adicionar animada', onclick: () => pick(true) });
   const remove = el('button', { className: 'red', textContent: 'Remover' });
   const mine = () => def.options.find((o) => o.own && o.value === def.value);
   const reset = () => { remove.textContent = 'Remover'; remove.hidden = !mine(); };
@@ -123,19 +128,19 @@ function ownField(plugin, def, buttons) {
     const [file] = input.files;
     input.value = '';
     if (!file) return;
-    add.disabled = true;
-    message.textContent = 'Preparando a imagem…';
+    add.disabled = addMoving.disabled = true;
+    message.textContent = moving ? 'Preparando a animação… Pode levar alguns segundos.' : 'Preparando a imagem…';
     try {
-      const { data, cut } = await preparePlate(file);
+      const { data, cut } = await preparePlate(file, moving);
       ownNotice = cut ? 'Pronto. Cortei as partes que cobriam o nome, as barras ou o rosto.' : 'Pronto.';
       await launcher.addPlate(plugin.id, file.name, data);
     } catch (error) {
       ownNotice = '';
       message.textContent = error.message.replace(/^Error invoking remote method '[^']*': (Error: )?/, '');
-      add.disabled = false;
+      add.disabled = addMoving.disabled = false;
     }
   };
-  return el('div', { className: 'own' }, message, el('div', {}, add, remove, el('button', { className: 'red', textContent: 'Guia', onclick: () => launcher.plateGuide() }), input));
+  return el('div', { className: 'own' }, message, el('div', {}, add, addMoving, remove, el('button', { className: 'red', textContent: 'Guia', onclick: () => launcher.plateGuide() }), input));
 }
 
 function settingField(plugin, def) {

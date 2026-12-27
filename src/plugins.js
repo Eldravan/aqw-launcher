@@ -25,12 +25,13 @@ const MAX_ICON = 200 * 1024;
 const MAX_IMAGE = 1024 * 1024; // as outras imagens do plugin
 const IMAGE = /^[a-z0-9][a-z0-9-]{0,60}\.(svg|png)$/; // imagem na pasta do plugin
 // Efeitos da moldura, desenhados por ui/nameplate.js. As medidas são as do palco, no canto de 215x104.
-const EFFECTS = ['pulse', 'shine', 'embers'];
+const EFFECTS = ['pulse', 'shine', 'embers', 'glow', 'flame'];
 function cleanEffects(list) {
   const number = (value, min, max, fallback) => (Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback);
-  return (Array.isArray(list) ? list : []).filter((one) => EFFECTS.includes(one?.type)).slice(0, 8).map(({ type, x, y, size, color }) => ({
+  return (Array.isArray(list) ? list : []).filter((one) => EFFECTS.includes(one?.type)).slice(0, 12).map(({ type, x, y, size, color, lean }) => ({
     type, x: number(x, 0, 215, 0), y: number(y, 0, 104, 0), size: number(size, 1, 30, 6),
     color: /^#[0-9a-f]{6}$/i.test(color) ? color : '#ffffff',
+    ...(type === 'flame' && { lean: number(lean, -1, 1, 0) }),
   }));
 }
 // Só teclas que não atrapalham quem está escrevendo no chat.
@@ -46,7 +47,8 @@ function cleanSetting(def, value) {
     const ms = Math.round(Number(value));
     return value !== '' && Number.isFinite(ms) ? Math.min(DELAY.max, Math.max(DELAY.min, ms)) : SETTING_DEFAULTS.delay;
   }
-  if (def.type === 'choice') return def.options.some((o) => o.value === value) ? value : def.options[0].value;
+  // Até a 1.0.13, toda moldura do jogador tinha uma "-animada" sem arquivo: sem ela, vale a estática.
+  if (def.type === 'choice') return [value, String(value).replace(/-animada$/, '')].find((one) => def.options.some((o) => o.value === one)) ?? def.options[0].value;
   if (def.type === 'text') return String(value ?? '').slice(0, 500);
   return (Array.isArray(value) ? value : []).map((v) => String(v).trim().slice(0, 200)).filter(Boolean).slice(0, 1000);
 }
@@ -86,12 +88,16 @@ const imageUrl = (id, { name, changed }, place = 'plugin') => `${place}-image/${
 // ao atualizar. ui/own-plate.js já entrega a imagem no tamanho certo e sem cobrir nada do jogo.
 const OWN = 'minha:';
 const OWN_SIZE = [1075, 520];
+const OWN_MOVING = [645, 312]; // a animada, um PNG com vários quadros, é menor para pesar pouco
 const MAX_OWN = 30;
-const MAX_OWN_FILE = 4 * 1024 * 1024;
-function isPlate(data) {
-  if (!(data instanceof Uint8Array) || data.length > MAX_OWN_FILE || data.length < 33) return false;
+const MAX_OWN_FILE = 16 * 1024 * 1024;
+/** 'estatica', 'animada' ou null, se não for uma moldura preparada por ui/own-plate.js. */
+function plateKind(data) {
+  if (!(data instanceof Uint8Array) || data.length > MAX_OWN_FILE || data.length < 33) return null;
   const png = Buffer.from(data.buffer, data.byteOffset, data.length);
-  return png.subarray(0, 16).toString('hex') === '89504e470d0a1a0a0000000d49484452' && png.readUInt32BE(16) === OWN_SIZE[0] && png.readUInt32BE(20) === OWN_SIZE[1];
+  if (png.subarray(0, 16).toString('hex') !== '89504e470d0a1a0a0000000d49484452') return null;
+  const is = ([w, h]) => png.readUInt32BE(16) === w && png.readUInt32BE(20) === h;
+  return is(OWN_SIZE) ? 'estatica' : is(OWN_MOVING) ? 'animada' : null;
 }
 
 function readManifest(dir) {
@@ -195,16 +201,16 @@ class PluginManager extends EventEmitter {
   #own(id) {
     let names = [];
     try { names = fs.readdirSync(path.join(this.ownDir, id)); } catch { /* nenhuma ainda */ }
-    return names.filter((name) => name.endsWith('.png')).map((name) => findImage(path.join(this.ownDir, id), name, MAX_OWN_FILE)).filter(Boolean).slice(0, MAX_OWN);
+    const order = (name) => name.replace(/\.png$/, ' ').replace('-animada ', '!'); // a animada logo depois da estática
+    return names.filter((name) => name.endsWith('.png')).sort((a, b) => (order(a) < order(b) ? -1 : 1)).map((name) => findImage(path.join(this.ownDir, id), name, MAX_OWN_FILE)).filter(Boolean).slice(0, MAX_OWN);
   }
 
-  /** A opção com as molduras do jogador no fim, cada uma em versão estática e animada. */
+  /** A opção com as molduras do jogador no fim. */
   #withOwn(id, def) {
     if (!def.own) return def;
-    const mine = this.#own(id).flatMap((image) => {
-      const value = OWN + image.name.slice(0, -4);
+    const mine = this.#own(id).map((image) => {
       const label = image.name.slice(0, -4).replaceAll('-', ' ').replace(/^./, (first) => first.toUpperCase());
-      return [{ value, label, image, own: true }, { value: `${value}-animada`, label: `${label} animada`, image, own: true }];
+      return { value: OWN + image.name.slice(0, -4), label, image, own: true };
     });
     return { ...def, options: [...def.options, ...mine] };
   }
@@ -217,15 +223,16 @@ class PluginManager extends EventEmitter {
   addOwn(id, name, png) {
     const def = this.plugins.get(id)?.settings?.find((s) => s.own);
     if (!def || !this.ownDir) fail('Este plugin não aceita molduras suas.');
-    if (!isPlate(png)) fail('Imagem inválida.');
+    const kind = plateKind(png) ?? fail('Imagem inválida.');
     if (this.#own(id).length >= MAX_OWN) fail(`Dá para ter até ${MAX_OWN} molduras suas. Remova uma antes.`);
     const dir = path.join(this.ownDir, id);
     fs.mkdirSync(dir, { recursive: true });
-    // "-animada" no fim é a versão animada, então sai do nome.
+    // "-animada" no fim é só da animada: com o mesmo nome, as duas versões ficam lado a lado.
     const base = name.replace(/\.[^.]*$/, '').normalize('NFD').replace(/[^a-z0-9]+/gi, (part) => (/^[\u0300-\u036f]+$/.test(part) ? '' : '-'))
       .toLowerCase().slice(0, 40).replace(/(-animada)+-*$/, '').replace(/^-+|-+$/g, '') || 'moldura';
-    let file = base;
-    for (let n = 2; fs.existsSync(path.join(dir, `${file}.png`)); n++) file = `${base}-${n}`;
+    const end = kind === 'animada' ? '-animada' : '';
+    let file = base + end;
+    for (let n = 2; fs.existsSync(path.join(dir, `${file}.png`)); n++) file = `${base}-${n}${end}`;
     fs.writeFileSync(path.join(dir, `${file}.png`), png);
     this.setSetting(id, def.key, OWN + file);
     this.emit('change');
@@ -237,7 +244,7 @@ class PluginManager extends EventEmitter {
     const option = def && this.#withOwn(id, def).options.find((o) => o.own && o.value === value);
     const file = option && this.ownFile(id, option.image.name);
     if (!file) return;
-    const using = this.settings(id)[def.key].replace(/-animada$/, '') === value.replace(/-animada$/, '');
+    const using = this.settings(id)[def.key] === value;
     await discard(file);
     if (using) this.setSetting(id, def.key, def.default);
     this.emit('change');

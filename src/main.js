@@ -24,10 +24,10 @@ const UI_DIR = path.join(__dirname, '..', 'ui');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.bmp': 'image/bmp', '.gif': 'image/gif', '.avif': 'image/avif', '.ttf': 'font/ttf' };
 const ICON = path.join(__dirname, '..', 'assets', 'icon.png');
 const EMBEDS = process.platform === 'win32';
-const UI_CSP = "default-src 'none'; script-src launcher:; style-src launcher:; img-src launcher:; font-src launcher:";
+const UI_CSP = "default-src 'none'; script-src launcher:; style-src launcher:; img-src launcher:; font-src launcher:; connect-src launcher:"; // connect: nameplate.js lê os quadros da moldura animada
 
 protocol.registerSchemesAsPrivileged([
-  { scheme: 'launcher', privileges: { standard: true, secure: true } },
+  { scheme: 'launcher', privileges: { standard: true, secure: true, supportFetchAPI: true } },
   { scheme: 'plugin', privileges: { standard: true, secure: true } },
 ]);
 
