@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Plugins do AQW Launcher</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="manager">
+  <div class="window frame">
+    <header><h1>Plugins</h1></header>
+    <button id="close" aria-label="Fechar"></button>
+    <div id="tabs" role="tablist">
+      <button role="tab" data-tab="plugins">Plugins</button>
+      <button role="tab" data-tab="activity">Atividade</button>
+      <button role="tab" data-tab="launcher">Launcher</button>
+    </div>
+    <div id="body">
+      <aside id="side">
+        <input id="search" type="search" placeholder="Procurar na lista" aria-label="Procurar na lista" hidden>
+        <ul id="list"></ul>
+        <div id="tools">
+          <button id="folder" class="red" title="Abrir a pasta de plugins">Abrir pasta</button>
+          <button id="rescan" class="red" title="Procurar plugins novos na pasta">Procurar</button>
+        </div>
+      </aside>
+      <main id="detail"></main>
+    </div>
+    <p id="status" data-online="false"></p>
+  </div>
+  <script src="common.js"></script>
+  <script src="plugins.js"></script>
+</body>
+</html>

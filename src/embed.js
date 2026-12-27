@@ -1,6 +1,7 @@
 'use strict';
 // Windows: tira a borda da janela do jogo, que pertence ao programa da Artix, e a
-// prende sobre a área livre da janela do launcher: move, minimiza e fecha junto.
+// prende sobre a janela do launcher: move, minimiza e fecha junto. O botão do
+// launcher é outra janela, bem pequena, que fica por cima do jogo.
 // O arquivo deles não muda. Não usa SetParent porque o motor para de desenhar
 // quando vira janela filha. Um processo auxiliar faz as chamadas do Windows.
 const { spawn } = require('node:child_process');
@@ -8,11 +9,12 @@ const readline = require('node:readline');
 
 const SCRIPT = `
 $ErrorActionPreference = 'Stop'
-Add-Type -TypeDefinition @'
-using System; using System.Collections.Concurrent; using System.Runtime.InteropServices; using System.Text; using System.Threading;
+Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
+using System; using System.Drawing; using System.Collections.Concurrent; using System.Runtime.InteropServices; using System.Text; using System.Threading;
 public static class Embed {
   [StructLayout(LayoutKind.Sequential)] struct Rect { public int L, T, R, B; }
-  [StructLayout(LayoutKind.Sequential)] struct Point { public int X, Y; }
+  [StructLayout(LayoutKind.Sequential)] struct Pos { public int X, Y; }
+  [StructLayout(LayoutKind.Sequential)] struct Monitor { public int Size; public Rect All, Work; public uint Flags; }
   delegate bool EnumProc(IntPtr h, IntPtr l);
   [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc e, IntPtr l);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
@@ -24,14 +26,80 @@ public static class Embed {
   [DllImport("user32.dll", EntryPoint="GetWindowLongPtrW")] static extern IntPtr GetLong(IntPtr h, int i);
   [DllImport("user32.dll", EntryPoint="SetWindowLongPtrW")] static extern IntPtr SetLong(IntPtr h, int i, IntPtr v);
   [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int w, int t, uint f);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Rect r);
+  [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, uint f);
+  [DllImport("user32.dll")] static extern bool GetMonitorInfoW(IntPtr m, ref Monitor i);
   [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h, out Rect r);
+  [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint c);
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] static extern bool AttachThreadInput(uint a, uint b, bool on);
-  [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr h, ref Point p);
+  [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr h, ref Pos p);
   [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("dwmapi.dll")] static extern int DwmFlush();
   [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
   [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
+
+  [DllImport("user32.dll")] static extern bool GetCursorPos(out Pos p);
+  [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] static extern short GetAsyncKeyState(int k);
+  [DllImport("user32.dll")] static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e);
+
+  // ---- "Sempre aceitar" na lista de drops do jogo ----
+  // O jogo desenha o certo verde e o X vermelho so na linha com o mouse. Achar os dois diz
+  // que a lista esta aberta e em que altura fica a linha. Medidas do palco, 960x550.
+  const double Yes = 552.9, YesEdge = 546.5, NoEdge = 566.8, Always = 533.2;
+  static IntPtr drop; static bool dropOn, dropHover, dropDown; static int dropY, dropTick;
+
+  // Meio da linha, contando do comeco da faixa, ou -1.
+  public static int FindRow(Color[] green, Color[] red, double s) {
+    for (int i = 0, run = 0; i <= green.Length; i++) {
+      bool hit = i < green.Length && green[i].G > 95 && green[i].R < 70 && green[i].B < 70 && red[i].R > 85 && red[i].G < 50 && red[i].B < 50;
+      if (hit) { run++; continue; }
+      if (run > 9 * s && run < 18 * s) return i - 1 - run / 2;
+      run = 0;
+    }
+    return -1;
+  }
+
+  static void DropState(bool on, bool hover) {
+    if (on != dropOn) { dropOn = on; Console.WriteLine(on ? "drop on" : "drop off"); }
+    if (hover != dropHover) { dropHover = hover; Console.WriteLine(hover ? "drop hover" : "drop out"); }
+  }
+
+  static void Drops(IntPtr game, Rect g) {
+    double s = Math.Min(g.R / 960.0, g.B / 550.0), left = g.L + (g.R - 960 * s) / 2, top = g.T + (g.B - 550 * s) / 2;
+    Pos m; GetCursorPos(out m); double x = (m.X - left) / s, y = (m.Y - top) / s;
+    bool down = (GetAsyncKeyState(1) & 0x8000) != 0, pressed = down && !dropDown; dropDown = down;
+    if (GetForegroundWindow() != game || x < 350 || x > 607 || y < 150 || y > 488) { DropState(false, false); return; }
+    bool over = dropOn && Math.Abs(x - Always) < 8.5 && Math.Abs(m.Y - dropY) < 8 * s;
+    if (over && pressed) { Accept(left, s, m); return; }
+    if (++dropTick % 3 == 0) {
+      int x0 = (int)(left + YesEdge * s), w = (int)((NoEdge - YesEdge) * s) + 1, y0 = (int)(m.Y - 24 * s), h = (int)(48 * s);
+      var green = new Color[h]; var red = new Color[h];
+      using (var b = new Bitmap(w, h)) {
+        using (var q = Graphics.FromImage(b)) q.CopyFromScreen(x0, y0, 0, 0, b.Size);
+        for (int i = 0; i < h; i++) { green[i] = b.GetPixel(0, i); red[i] = b.GetPixel(w - 1, i); }
+      }
+      int row = FindRow(green, red, s);
+      if (row < 0) { DropState(false, false); return; }
+      dropY = y0 + row;
+      Rect r; GetWindowRect(drop, out r); // o icone fica no meio, com o centro a 12 medidas do fim da janela
+      SetWindowPos(drop, IntPtr.Zero, (int)(left + Always * s - (r.R - r.L) / 2.0), (int)(dropY - (r.B - r.T) + 12 * s), 0, 0, 0x4015);
+      DropState(true, over);
+    } else if (dropOn) DropState(true, over);
+  }
+
+  // Um clique do jogador no icone vira um clique no certo do proprio jogo, na mesma linha.
+  static void Accept(double left, double s, Pos back) {
+    for (int i = 0; i < 100 && (GetAsyncKeyState(1) & 0x8000) != 0; i++) Thread.Sleep(10);
+    Pos m; GetCursorPos(out m); dropDown = false;
+    if (Math.Abs(m.X - back.X) + Math.Abs(m.Y - back.Y) > 20 * s) return; // arrastou para fora: desistiu
+    Console.WriteLine("drop always");
+    SetCursorPos((int)(left + Yes * s), dropY); Thread.Sleep(60);
+    mouse_event(2, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(50); mouse_event(4, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(60);
+    SetCursorPos(back.X, back.Y);
+    DropState(false, false);
+  }
 
   static IntPtr Find(uint pid) {
     IntPtr found = IntPtr.Zero;
@@ -52,6 +120,32 @@ public static class Embed {
     AttachThreadInput(self, target, true); SetForegroundWindow(h); AttachThreadInput(self, target, false);
   }
 
+  // Clicar no jogo o leva para a frente do botao: poe o jogo de volta logo atras dele.
+  static void KeepAbove(IntPtr button, IntPtr game) {
+    IntPtr h = game;
+    for (int i = 0; i < 50 && (h = GetWindow(h, 3)) != IntPtr.Zero; i++) if (h == button) return;
+    SetWindowPos(game, button, 0, 0, 0, 0, 0x4013);
+  }
+
+  // O palco do jogo tem 960x550 e fica centralizado. O botao vai no vao do retrato do
+  // personagem, na altura da caveira do outro lado. O tamanho, 21, e o mesmo de main.js.
+  static void PlaceButton(IntPtr button, Rect g) {
+    double s = Math.Min(g.R / 960.0, g.B / 550.0), size = 21 * s;
+    double x = g.L + (g.R - 960 * s) / 2 + 25.6 * s, y = g.T + (g.B - 550 * s) / 2 + 23.9 * s;
+    SetWindowPos(button, IntPtr.Zero, (int)Math.Round(x - size / 2), (int)Math.Round(y - size / 2), 0, 0, 0x4015);
+  }
+
+  static IntPtr Owner(IntPtr h) { return GetWindow(h, 4); }
+
+  // Em tela cheia, o Chromium encolhe a janela em 1 pixel quando ela perde o foco, para a
+  // barra de tarefas aparecer. Aqui o foco costuma estar no jogo ou nos plugins: desfaz.
+  static void KeepFullScreen(IntPtr parent) {
+    Rect r; GetWindowRect(parent, out r);
+    var m = new Monitor(); m.Size = Marshal.SizeOf(m); GetMonitorInfoW(MonitorFromWindow(parent, 2), ref m);
+    if (r.L == m.All.L && r.T == m.All.T && r.R == m.All.R && r.B == m.All.B - 1)
+      SetWindowPos(parent, IntPtr.Zero, r.L, r.T, r.R - r.L, r.B - r.T + 1, 0x4014);
+  }
+
   public static void Run(long parentValue) {
     SetThreadDpiAwarenessContext((IntPtr)(-4));
     var parent = (IntPtr)parentValue;
@@ -59,14 +153,15 @@ public static class Embed {
     var reader = new Thread(() => { string s; while ((s = Console.In.ReadLine()) != null) lines.Enqueue(s); open = false; });
     reader.IsBackground = true; reader.Start();
     Console.WriteLine("ready");
-    uint pid = 0; int left = 0; IntPtr game = IntPtr.Zero; Rect last = new Rect(); bool wantFocus = false, active = false;
+    uint pid = 0; IntPtr game = IntPtr.Zero, button = IntPtr.Zero; Rect last = new Rect(); bool wantFocus = false, active = false;
     while (open && IsWindow(parent)) {
       string line;
       while (lines.TryDequeue(out line)) {
         var part = line.Split(' ');
         if (part[0] == "game") { pid = uint.Parse(part[1]); game = IntPtr.Zero; }
-        else if (part[0] == "left") { left = int.Parse(part[1]); last = new Rect(); }
+        else if (part[0] == "button") { button = (IntPtr)long.Parse(part[1]); last = new Rect(); }
         else if (part[0] == "focus") wantFocus = true;
+        else if (part[0] == "drops") { drop = (IntPtr)long.Parse(part[1]); if (drop == IntPtr.Zero) DropState(false, false); }
       }
       // Avisa quando o jogo ou o launcher vai para a frente ou deixa de estar.
       IntPtr front = GetForegroundWindow();
@@ -87,11 +182,15 @@ public static class Embed {
           SetWindowPos(game, IntPtr.Zero, 0, 0, 0, 0, 0x0037); // aplica o estilo
           last = new Rect(); Console.WriteLine("embedded");
         }
-        Rect c; Point o = new Point(); GetClientRect(parent, out c); ClientToScreen(parent, ref o);
-        Rect now = new Rect { L = o.X + left, T = o.Y, R = c.R - left, B = c.B };
+        if (nowActive || Owner(front) == parent) KeepFullScreen(parent);
+        Rect c; Pos o = new Pos(); GetClientRect(parent, out c); ClientToScreen(parent, ref o);
+        Rect now = new Rect { L = o.X, T = o.Y, R = c.R, B = c.B };
         if (!IsIconic(parent) && now.R > 0 && now.B > 0 && !now.Equals(last)) {
           SetWindowPos(game, IntPtr.Zero, now.L, now.T, now.R, now.B, 0x4014); last = now;
+          if (button != IntPtr.Zero) PlaceButton(button, now);
         }
+        if (button != IntPtr.Zero && IsWindowVisible(button)) KeepAbove(button, game);
+        if (drop != IntPtr.Zero && now.R > 0 && now.B > 0) Drops(game, now);
         if (wantFocus) { if (GetForegroundWindow() == parent) Focus(parent, game); wantFocus = false; }
         if (DwmFlush() != 0) Thread.Sleep(10); // uma vez por quadro da tela
       } else Thread.Sleep(pid == 0 ? 50 : 5);
@@ -102,14 +201,16 @@ public static class Embed {
 [Embed]::Run([long]$env:AQW_WINDOW)
 `;
 
+const handleNumber = (handle) => String(handle.length === 8 ? handle.readBigInt64LE() : handle.readInt32LE());
+
 /**
- * Devolve { game(pid), left(px), focus() }. Só funciona no Windows. Chame game()
+ * Devolve { game(pid), button(handle), drops(handle), focus() }. Só funciona no Windows. Chame game()
  * com o jogo já rodando: se a janela mudar antes disso, o motor trava.
  */
-function createEmbedder(handle, { onEmbedded, onActive, onProblem }) {
+function createEmbedder(handle, { onEmbedded, onActive, onDrop, onProblem }) {
   const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-InputFormat', 'None', '-Command', SCRIPT], {
     windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
-    env: { ...process.env, AQW_WINDOW: String(handle.length === 8 ? handle.readBigInt64LE() : handle.readInt32LE()) },
+    env: { ...process.env, AQW_WINDOW: handleNumber(handle) },
   });
   let errors = '';
   let closing = false;
@@ -119,12 +220,14 @@ function createEmbedder(handle, { onEmbedded, onActive, onProblem }) {
   child.once('exit', (code) => { if (!closing) onProblem(errors || `código ${code}`); });
   readline.createInterface({ input: child.stdout }).on('line', (line) => { 
     if (line === 'embedded') onEmbedded();
+    else if (line.startsWith('drop ')) onDrop(line.slice(5));
     else if (line === 'active' || line === 'inactive') onActive(line === 'active');
   });
   const send = (line) => { if (child.stdin.writable) child.stdin.write(`${line}\n`); };
   return {
     game: (pid) => send(`game ${pid}`),
-    left: (px) => send(`left ${Math.round(px)}`),
+    button: (window) => send(`button ${handleNumber(window)}`),
+    drops: (window) => send(`drops ${window ? handleNumber(window) : 0}`), // ícone na lista de drops; null desliga
     focus: () => send('focus'),
     close: () => { closing = true; child.stdin.end(); },
   };

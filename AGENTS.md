@@ -1,6 +1,6 @@
 # AQW Launcher: guia para outro agente
 
-Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 0.6.0. A lista completa de funções e eventos fica no [README](README.md).
+Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 1.0.0. A lista completa de funções e eventos fica no [README](README.md).
 
 ## 1. O que é
 
@@ -24,13 +24,24 @@ Motor da Artix  ⇄  Launcher (espelho + ponte)  ⇄  Servidores da Artix
 | Arquivo em `src` | Papel |
 | --- | --- |
 | `main.js` | Liga tudo: janela, menu, teclas e o ambiente isolado dos plugins |
-| `embed.js` | Windows: prende a janela do jogo sobre a do launcher |
+| `embed.js` | Windows: prende a janela do jogo sobre a do launcher, e o botão sobre o jogo |
 | `engine.js` | Abre e fecha o motor da Artix |
 | `protocol.js` | Separa e interpreta as mensagens |
 | `resume.js` | Acerta a contagem de mensagens quando a conexão é retomada |
+| `typing.js` | Windows: percebe `/join` no chat e escreve o nome escolhido com Tab |
+| `suggest.js` | Escolhe os mapas que combinam com o texto |
+| `wiki-maps.js` | Procura mapas novos na AQW Wiki, quando o jogador pede |
 | `quest-log.js` | Registro para testes (`--quest-log`) |
 
-O menu lateral fica em `ui`.
+As telas ficam em `ui`: a de abertura (`index.html` e `app.js`), a janela de plugins (`plugins.html` e `plugins.js`) e o botão que a abre (`button.html` e `button.js`). O jogo cobre a janela do launcher inteira, então as duas últimas são janelas próprias. `embed.js` mantém o botão sobre o jogo, no vão do retrato do personagem; o tamanho dele vem de `main.js`.
+
+### Sugestões do /join
+
+O chat fica dentro do programa da Artix, então `typing.js` usa um gancho de teclado do Windows. Limites que não podem mudar: só liga com a conta conectada (depois da senha), só vale com o jogo na frente, guarda o texto só se ele começa com `/j` (do resto, só a quantidade de letras) e nunca aperta Enter. O launcher não consegue ler o chat: ele acompanha as teclas e os cliques para saber o que está escrito lá. Por isso lembra o texto quando o jogador clica fora ou troca de janela, e uma `/` nova recomeça a conta. O plugin não recebe o que foi digitado, só fornece a lista. Antivírus podem desconfiar desse tipo de gancho; o Defender não reclamou nos testes.
+
+### Ícone "sempre aceitar" nos drops
+
+Aparece na lista Custom Drops do jogo, na linha com o mouse, se um plugin ligado tiver uma opção `list` com `"suggest": "drops"`. O jogo só desenha o ✓ e o ✗ nessa linha, então `embed.js` procura as cores dos dois na tela para saber se a lista está aberta e em que altura pôr o ícone. A janela dele deixa o mouse passar, senão o jogo esconderia os botões. O clique vira um clique no ✓ do jogo, e o `getDrop` que o jogo manda em seguida diz qual foi o item. Se a Artix mudar as cores ou o lugar dos botões, ajuste as medidas em `embed.js`.
 
 ### Mensagens
 
@@ -47,47 +58,18 @@ O menu lateral fica em `ui`.
 
 ## 3. Como criar um plugin
 
-1. Crie uma pasta com letras minúsculas, números e hífen, como `contar-drops`.
-2. Coloque nela o `plugin.json` e o `main.js`.
-3. No launcher, abra o menu, clique em **Abrir pasta de plugins** e copie a pasta para lá.
-4. Clique em **Procurar plugins** e ligue o plugin.
+O passo a passo, um exemplo pronto e as listas de opções, funções e eventos estão no [README](README.md#como-criar-um-plugin). Leia antes de escrever o código e use só o que está lá.
 
-O exemplo abaixo conta os drops e mostra o total de cada item na lista de atividade.
+Entregue a pasta completa:
 
-`plugin.json`:
-
-```json
-{
-  "name": "Contar drops",
-  "description": "Conta os itens que caíram e mostra o total de cada um.",
-  "version": "1.0.0",
-  "main": "main.js",
-  "permissions": ["drops"],
-  "settings": {
-    "repetidos": { "type": "boolean", "label": "Só repetidos", "help": "Avisa só a partir do segundo item igual.", "default": false }
-  }
-}
-```
-
-`main.js`:
-
-```js
-let settings = await aqw.settings();
-aqw.on('settings', (next) => { settings = next; });
-const total = new Map(); // nome -> quantidade
-
-aqw.on('drop', (drop) => {
-  const qty = (total.get(drop.name) ?? 0) + drop.qty;
-  total.set(drop.name, qty);
-  if (!settings.repetidos || qty > 1) aqw.notify(`${drop.name}: ${qty}`);
-});
-```
+- `plugin.json` e `main.js`.
+- `README.md`: o que faz, como usar, opções, o que não faz e permissões. Siga o modelo de [aceitar-drops](plugins/aceitar-drops/README.md).
+- `icon.svg`: quadrado, simples e legível a 30 pixels, desenhado para o plugin. Não copie arte do jogo. Os que acompanham o launcher têm moldura dourada e fundo escuro; copie a moldura de um deles.
 
 ### Cuidados
 
-- Peça só as permissões que usar: `drops`, `quests` ou `chat`.
-- Tipos de opção: `boolean`, `text`, `list`, `key` (uma tecla que o jogador escolhe) e `delay` (espera em ms, de 400 a 60000). Teclas aceitas: F1 a F10, ou Ctrl/Alt com letra ou número.
-- Uma opção `key` gera o evento `key` com `{ setting }`. Ela só funciona com o jogo conectado e na frente.
+- Peça só as permissões que usar: `drops`, `quests`, `chat` ou `maps`.
+- Uma opção `key` só funciona com o jogo conectado e na frente.
 - Se o plugin age sozinho, dê a opção de desligar o automático e usar só a tecla, como fazem `entregar-quest` e `aceitar-drops`.
 - Escute `settings` para aplicar mudanças na hora.
 - `drops.accept` e `quests.complete` podem falhar: use `try/catch`. O resultado real chega em `drop:result` e `quest:result`.
@@ -130,7 +112,7 @@ npm run dist:win
 | Pasta | O que é |
 | --- | --- |
 | `src/` | Código do launcher |
-| `ui/` | Menu lateral |
+| `ui/` | Telas: abertura, janela de plugins e botão. `art/` tem os desenhos (feitos para o launcher, não copiados do jogo) e `fonts/`, a Black Chancery |
 | `plugins/` | Plugins que acompanham o launcher |
 | `test/` | Testes |
 
@@ -152,7 +134,10 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 | Motor trava ao prender a janela | Só mexer na janela com o jogo já carregando, e sem `SetParent` |
 | Instalador falha com "could not open file" | Caminho longo demais; gerar em pasta curta |
 | Não dá para substituir o programa | O launcher está aberto; feche antes |
-| Janela cresce a cada clique no menu | O zoom do Windows arredonda; guardar o tamanho pedido |
+| Botão sobre o jogo fica maior que o pedido | O Windows não aceita janela tão pequena; usar uma maior e recortar com `setShape` |
+| Clique no botão não faz nada com o jogo na frente | O Windows só entrega o soltar do mouse; usar `mouseup`, não `click` |
+| Alt+Enter desencaixa o jogo | O motor estica só a janela dele; o launcher captura a tecla e entra ele mesmo em tela cheia |
+| Barra de tarefas aparece em tela cheia | O Chromium encolhe 1 pixel ao perder o foco; `KeepFullScreen` desfaz |
 
 ## 6. Limites
 
@@ -162,6 +147,8 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 
 ## 7. O que falta
 
+- Confirmar o ícone "sempre aceitar" em tela cheia e com a lista cheia de drops. Ele já funcionou no jogo.
+- Testar o gancho do `/join` com outros antivírus. As sugestões já funcionaram no jogo.
 - Testar no jogo a tecla de coletar drops (F9), vários drops caindo juntos e uma espera (`delay`) diferente da padrão. A tecla de completar quests (F8), a coleta automática e a espera de 1 segundo com o atraso sorteado já funcionaram.
 - Testar completar a mesma quest várias vezes, quests diárias e de member, e drops com o inventário cheio.
 - Testar no Linux e no PC de outra pessoa.

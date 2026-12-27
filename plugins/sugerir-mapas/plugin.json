@@ -1,0 +1,11 @@
+{
+  "name": "Sugerir mapas",
+  "description": "Escreva /join e o começo do nome no chat: aparecem os mapas que combinam. Tab escolhe, Enter vai.",
+  "version": "1.0.0",
+  "main": "main.js",
+  "permissions": ["maps"],
+  "settings": {
+    "atualizar": { "type": "button", "label": "Atualizar mapas", "help": "Procura mapas novos na AQW Wiki e põe nas sugestões." },
+    "extras": { "type": "list", "label": "Mapas a mais", "help": "Um por linha. Para mapas novos, que ainda não estão na lista." }
+  }
+}

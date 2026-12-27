@@ -9,21 +9,24 @@ const PERMISSIONS = {
   drops: 'Ver e aceitar drops',
   quests: 'Ver e completar quests',
   chat: 'Ler o chat',
+  maps: 'Sugerir mapas quando você escreve /join',
 };
 const EVENT_PERMISSION = {
   drop: 'drops', 'drop:result': 'drops',
   'quest:accepted': 'quests', 'quest:ready': 'quests', 'quest:result': 'quests',
   chat: 'chat', map: null,
 };
-const SETTING_DEFAULTS = { boolean: false, text: '', list: [], key: '', delay: 1000 };
+const SETTING_DEFAULTS = { boolean: false, text: '', list: [], key: '', delay: 1000, button: null };
 // Limites da espera, em ms. Abaixo de 400 o próprio jogo já não coleta mais rápido.
 const DELAY = { min: 400, max: 60000 };
+const MAX_ICON = 200 * 1024;
 // Só teclas que não atrapalham quem está escrevendo no chat.
 const KEY = /^(F([1-9]|10)|(Ctrl|Alt)\+[A-Z0-9])$/;
 
 function fail(message) { throw new Error(message); }
 
 function cleanSetting(def, value) {
+  if (def.type === 'button') return null; // só avisa o plugin, não guarda nada
   if (def.type === 'boolean') return value === true;
   if (def.type === 'key') return KEY.test(value) ? value : '';
   if (def.type === 'delay') {
@@ -32,6 +35,25 @@ function cleanSetting(def, value) {
   }
   if (def.type === 'text') return String(value ?? '').slice(0, 500);
   return (Array.isArray(value) ? value : []).map((v) => String(v).trim().slice(0, 200)).filter(Boolean).slice(0, 1000);
+}
+
+/** Nomes de mapa para sugerir: só o que o /join aceita, sem repetir. */
+function cleanMaps(list) {
+  const maps = new Map();
+  for (const map of (Array.isArray(list) ? list : []).slice(0, 5000)) {
+    const name = String(map?.name ?? '').trim().toLowerCase();
+    if (/^[a-z0-9]{1,40}$/.test(name) && !maps.has(name)) maps.set(name, { name, title: String(map.title ?? '').slice(0, 80) });
+  }
+  return [...maps.values()];
+}
+
+/** Ícone do plugin, se houver: icon.svg ou icon.png, na pasta dele. */
+function findIcon(dir) {
+  for (const name of ['icon.svg', 'icon.png']) {
+    const stat = fs.lstatSync(path.join(dir, name), { throwIfNoEntry: false });
+    if (stat?.isFile() && stat.size <= MAX_ICON) return { name, changed: Math.round(stat.mtimeMs) };
+  }
+  return null;
 }
 
 function readManifest(dir) {
@@ -60,7 +82,7 @@ function readManifest(dir) {
   });
   if (!main) fail('Falta "main" no plugin.json.');
   return {
-    id, main, settings, permissions,
+    id, main, settings, permissions, icon: findIcon(dir),
     name: raw.name.trim().slice(0, 60),
     description: String(raw.description ?? '').slice(0, 300),
     author: String(raw.author ?? '').slice(0, 60),
@@ -70,11 +92,12 @@ function readManifest(dir) {
 
 class PluginManager extends EventEmitter {
   /** createHost(plugin) abre o ambiente isolado e devolve { send(event, data), close() }. */
-  constructor({ dir, config, bridge, state, createHost }) {
+  constructor({ dir, config, bridge, state, createHost, wiki }) {
     super();
-    Object.assign(this, { dir, config, bridge, state, createHost });
+    Object.assign(this, { dir, config, bridge, state, createHost, wiki });
     this.plugins = new Map();
     this.hosts = new Map();
+    this.suggested = new Map(); // id do plugin -> mapas para sugerir no /join
     state.on('event', (name, data) => this.#broadcast(name, data));
   }
 
@@ -94,6 +117,12 @@ class PluginManager extends EventEmitter {
     }
     for (const plugin of this.plugins.values()) if (this.isEnabled(plugin.id)) this.#start(plugin);
     this.emit('change');
+  }
+
+  /** Caminho do ícone, ou null. */
+  iconFile(id) {
+    const icon = this.plugins.get(id)?.icon;
+    return icon ? path.join(this.dir, id, icon.name) : null;
   }
 
   isEnabled(id) {
@@ -118,6 +147,7 @@ class PluginManager extends EventEmitter {
   setSetting(id, key, value) {
     const def = this.plugins.get(id)?.settings?.find((s) => s.key === key);
     if (!def) return;
+    if (def.type === 'button') { this.hosts.get(id)?.send('button', { setting: key }); return; }
     const settings = { ...this.settings(id), [key]: cleanSetting(def, value) };
     this.config.set(id, { ...this.config.get(id), settings });
     this.hosts.get(id)?.send('settings', settings);
@@ -140,6 +170,25 @@ class PluginManager extends EventEmitter {
     return [...keys];
   }
 
+  #dropLists() {
+    return [...this.hosts.keys()].flatMap((id) => this.plugins.get(id).settings.filter((s) => s.suggest === 'drops').map((s) => ({ id, key: s.key })));
+  }
+
+  /** Algum plugin ligado tem uma lista de drops para completar? */
+  get takesDrops() { return this.#dropLists().length > 0; }
+
+  /** Põe o item nas listas de drops dos plugins ligados. */
+  addDrop(name) {
+    for (const { id, key } of this.#dropLists()) {
+      const list = this.settings(id)[key];
+      if (!list.some((item) => item.toLowerCase() === name.toLowerCase())) this.setSetting(id, key, [...list, name]);
+    }
+    this.emit('change');
+  }
+
+  /** Mapas que os plugins ligados sugerem. */
+  maps() { return cleanMaps([...this.suggested.values()].flat()); }
+
   /** O jogador apertou uma tecla: avisa só os plugins que a escolheram. */
   press(key) {
     for (const [id, host] of this.hosts) {
@@ -150,7 +199,7 @@ class PluginManager extends EventEmitter {
 
   list() {
     return [...this.plugins.values()].map((p) => ({
-      id: p.id, name: p.name, error: p.error ?? null, description: p.description, author: p.author, version: p.version,
+      id: p.id, name: p.name, icon: p.icon ? `plugin-icon/${p.id}?${p.icon.changed}` : null, error: p.error ?? null, description: p.description, author: p.author, version: p.version,
       permissions: (p.permissions ?? []).map((key) => PERMISSIONS[key]),
       enabled: this.isEnabled(p.id),
       settings: (p.settings ?? []).map((def) => ({ ...def, value: this.settings(p.id)[def.key] })),
@@ -169,6 +218,9 @@ class PluginManager extends EventEmitter {
       case 'drops.accept': need('drops'); await this.bridge.acceptDrop(Number(arg), this.#delay(id)); return true;
       case 'quests.list': need('quests'); return [...this.state.active].map((q) => this.state.quest(q)).filter(Boolean);
       case 'quests.complete': need('quests'); await this.bridge.completeQuest(Number(arg), this.#delay(id)); return true;
+      case 'maps.suggest': need('maps'); this.suggested.set(id, cleanMaps(arg)); this.emit('maps'); return true;
+      case 'maps.found': need('maps'); return this.wiki.found();
+      case 'maps.update': need('maps'); return this.wiki.update((Array.isArray(arg) ? arg : []).map(String));
       default: return fail(`Função desconhecida: ${method}`);
     }
   }
@@ -188,6 +240,7 @@ class PluginManager extends EventEmitter {
   #stop(id) {
     this.hosts.get(id)?.close();
     this.hosts.delete(id);
+    if (this.suggested.delete(id)) this.emit('maps');
   }
 
   stopAll() { for (const id of [...this.hosts.keys()]) this.#stop(id); }

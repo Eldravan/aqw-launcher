@@ -11,7 +11,9 @@ const { ResumeLedger } = require('../src/resume');
 const { GameState } = require('../src/game-state');
 const { Bridge } = require('../src/bridge');
 const { Mirror } = require('../src/mirror');
-const { PluginManager } = require('../src/plugins');
+const { PluginManager, readManifest } = require('../src/plugins');
+const { Suggester } = require('../src/suggest');
+const { WikiMaps } = require('../src/wiki-maps');
 
 const json = (o) => JSON.stringify({ t: 'xt', b: { r: -1, o } });
 
@@ -302,4 +304,92 @@ test('teclas: completa só as quests prontas, e só quando aperta', async (t) =>
   await settle();
   assert.deepEqual(done, [5]);
   assert.match(notes.at(-1), /Escolha a recompensa/);
+});
+
+test('mapas: sugere pelo começo, pelo meio e pelo título', () => {
+  const s = new Suggester();
+  s.setMaps([['battleontown', 'Battleon Town'], ['yulgar', "Yulgar's Inn"], ['battleon', 'Battleon'], ['oldbattle', 'Old']].map(([name, title]) => ({ name, title })));
+  const names = (text) => { s.type(text); return s.items.map((m) => m.name); };
+  assert.deepEqual(names('Bat'), ['battleon', 'battleontown', 'oldbattle']);
+  assert.deepEqual(names('inn'), ['yulgar']);
+  assert.deepEqual(names(''), []);
+  assert.deepEqual(names('battleon-1'), []);
+});
+
+test('mapas: Tab completa, passa para o próximo e volta', () => {
+  const s = new Suggester();
+  s.setMaps([{ name: 'battleon', title: '' }, { name: 'battleontown', title: '' }]);
+  s.type('Bat');
+  assert.deepEqual(s.tab(1), { erase: 3, write: 'battleon' }); // troca também a maiúscula
+  assert.deepEqual(s.tab(1), { erase: 0, write: 'town' });
+  assert.deepEqual(s.tab(1), { erase: 4, write: '' });
+  assert.deepEqual(s.tab(-1), { erase: 0, write: 'town' });
+  s.type('nada');
+  assert.equal(s.tab(1), null);
+});
+
+test('mapas: atualizar abre só as páginas novas da wiki e guarda o que achou', async (t) => {
+  const file = path.join(fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'aqw-')), 'mapas.json');
+  t.after(() => fs.rmSync(path.dirname(file), { recursive: true }));
+  const page = (tags, text) => `<div id="page-content">${text}</div><div class="page-tags"><span><a>${tags.join('</a><a>')}</a></span></div>`;
+  const site = {
+    '/system:page-tags/tag/location': '<a href="/fora">x</a><div id="tagged-pages-list"><a href="/yulgar">Yulgar</a><a href="/nova">Terra Nova (Location)</a><a href="/velha">Velha</a></div>',
+    '/nova': page(['location', 'seasonal'], '<b>Map Name:</b> TerraNova<br>/join terranova'),
+    '/velha': page(['rare'], 'Map Name: velha'),
+  };
+  const asked = [];
+  const fetch = async (url) => { const key = url.replace('https://aqwwiki.wikidot.com', ''); asked.push(key); return { ok: key in site, status: 404, text: async () => site[key] }; };
+  const map = { name: 'terranova', title: 'Terra Nova · sazonal' };
+  assert.deepEqual(await new WikiMaps(file, fetch).update(['/yulgar']), [map]);
+  assert.deepEqual(asked.sort(), ['/nova', '/system:page-tags/tag/location', '/velha']);
+  const again = new WikiMaps(file, fetch);
+  assert.deepEqual(again.found(), [map]);
+  assert.deepEqual(await again.update(['/yulgar']), []);
+});
+
+test('drops: "sempre aceitar" entra só na lista de plugins ligados, sem repetir', (t) => {
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'aqw-'));
+  t.after(() => fs.rmSync(dir, { recursive: true }));
+  fs.cpSync(path.join(__dirname, '..', 'plugins', 'aceitar-drops'), path.join(dir, 'aceitar-drops'), { recursive: true });
+  const saved = new Map();
+  const config = { get: (id) => saved.get(id) ?? {}, set: (id, value) => saved.set(id, value) };
+  const sent = [];
+  const plugins = new PluginManager({ dir, config, state: new GameState(), createHost: () => ({ send: (name, data) => sent.push([name, data]), close() {} }) });
+  plugins.scan();
+  plugins.addDrop('Iron Hammer');
+  assert.equal(plugins.takesDrops, false);
+  assert.deepEqual(plugins.settings('aceitar-drops').itens, []);
+  plugins.setEnabled('aceitar-drops', true);
+  assert.equal(plugins.takesDrops, true);
+  plugins.addDrop('Iron Hammer');
+  plugins.addDrop('iron hammer');
+  assert.deepEqual(plugins.settings('aceitar-drops').itens, ['Iron Hammer']);
+  assert.deepEqual(sent.map(([name, data]) => [name, data.itens]), [['settings', ['Iron Hammer']]]);
+});
+
+test('plugins que acompanham o launcher têm README e ícone', () => {
+  const root = path.join(__dirname, '..', 'plugins');
+  for (const id of fs.readdirSync(root)) {
+    assert.ok(readManifest(path.join(root, id)).icon, `${id}: falta o ícone`);
+    assert.ok(fs.existsSync(path.join(root, id, 'README.md')), `${id}: falta o README.md`);
+  }
+});
+
+test('o exemplo do guia no README funciona', async (t) => {
+  const guide = fs.readFileSync(path.join(__dirname, '..', 'README.md'), 'utf8').split('### Exemplo')[1];
+  const block = (lang) => guide.match(new RegExp('```' + lang + '\\r?\\n([\\s\\S]*?)```'))[1];
+  const dir = path.join(fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'aqw-')), 'contar-drops');
+  t.after(() => fs.rmSync(path.dirname(dir), { recursive: true }));
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, 'plugin.json'), block('json'));
+  fs.writeFileSync(path.join(dir, 'main.js'), block('js'));
+  const plugin = readManifest(dir);
+  assert.deepEqual(plugin.permissions, ['drops']);
+  const events = {}; const notes = [];
+  const aqw = { settings: async () => ({ repetidos: false }), on: (name, fn) => { events[name] = fn; }, notify: (text) => notes.push(text) };
+  const AsyncFunction = (async () => {}).constructor;
+  await new AsyncFunction('aqw', block('js'))(aqw);
+  events.drop({ id: 1, name: 'Bone', qty: 1 });
+  events.drop({ id: 1, name: 'Bone', qty: 2 });
+  assert.deepEqual(notes, ['Bone: 1', 'Bone: 3']);
 });

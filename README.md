@@ -4,7 +4,11 @@
 
 <h1 align="center">AQW Launcher</h1>
 
-Launcher não oficial de AdventureQuest Worlds com plugins, para Windows e Linux. Ele abre o jogo no Artix Games Launcher oficial, que cada pessoa baixa no [site da Artix](https://www.artix.com/experiments/artixexperimentallauncher/).
+Launcher não oficial de AdventureQuest Worlds com suporte a plugins, para Windows e Linux.
+
+Ele abre o jogo pelo Artix Games Launcher oficial, sem alterar o programa da Artix, e acrescenta uma janela para gerenciar plugins. Cada recurso extra, como completar quests ou aceitar drops, é um plugin separado: você instala, liga e configura só os que quiser, com o jogo aberto. Também dá para [criar os seus](#como-criar-um-plugin) e compartilhar.
+
+O programa da Artix não vem junto: cada pessoa baixa no [site da Artix](https://www.artix.com/experiments/artixexperimentallauncher/).
 
 **Aviso:** as regras do AQW proíbem programas de terceiros e automação. Usar este launcher pode levar a suspensão ou banimento da conta. Não é um projeto da Artix.
 
@@ -17,66 +21,119 @@ Launcher não oficial de AdventureQuest Worlds com plugins, para Windows e Linux
 1. Baixe e extraia o Artix Games Launcher (testado com a versão 9.3.0).
 2. Instale e abra o AQW Launcher. O Windows pode avisar que não conhece o programa, porque ele não tem assinatura digital.
 3. Clique em **Escolher o launcher da Artix** e selecione o executável (no Linux, o AppImage). Só precisa fazer isso uma vez: o AQW abre em seguida e, nas próximas vezes, abre direto.
-4. Para usar plugins, clique na faixa com a setinha, à esquerda do jogo, e em **Abrir pasta de plugins**. Coloque lá a pasta de cada plugin.
-5. Clique em **Procurar plugins** e ligue os que for usar. Clique na setinha de novo para recolher.
+4. Para usar plugins, clique no botão redondo com a peça de quebra-cabeça, no canto de cima à esquerda, junto do retrato do personagem. Na janela que abre, clique em **Abrir pasta** e coloque lá a pasta de cada plugin.
+5. Clique em **Procurar** e ligue os que for usar. Clique no nome de um plugin para ver as opções dele. O jogo continua aberto enquanto isso.
+6. No Windows, Alt+Enter liga e desliga a tela cheia.
 
 ## Plugins
 
-| Pasta | Plugin | O que faz |
+Clique no nome para ver como usar e todas as opções.
+
+| | Plugin | O que faz |
 | --- | --- | --- |
-| `entregar-quest` | Auto Turn In | Completa a quest quando você junta todos os itens, sozinho ou com uma tecla |
-| `aceitar-drops` | Aceitar drops | Aceita os itens da sua lista, sozinho ou com uma tecla |
-
-### Auto Turn In
-
-Completa as quests aceitas quando você já tem todos os itens.
-
-- **Completar sozinho:** ligado, completa assim que a quest fica pronta. Desligado, só quando você aperta a tecla.
-- **Tecla para completar (F8):** completa todas as quests prontas, uma depois da outra.
-- **Não completar estas quests:** as que você colocar aqui, por nome ou número, ficam de fora.
-
-Se você tem itens para completar a mesma quest várias vezes, ela é completada tudo de uma vez. Para aproveitar isso, use a tecla: no automático, ela é completada logo na primeira.
-
-Ficam com você as quests em que é preciso escolher a recompensa, as que não pedem itens e as que têm tempo mínimo. Item equipado ou no banco não conta.
-
-### Aceitar drops
-
-Aceita só os itens da sua lista. Os outros continuam na tela, para você decidir.
-
-- **Aceitar sozinho:** ligado, aceita assim que o item cai. Desligado, só quando você aperta a tecla.
-- **Tecla para coletar (F9):** aceita todos os itens da lista que estão esperando.
-- **Itens para aceitar:** a sua lista, um nome por linha, igual ao do jogo (em inglês).
-- **Drops recentes:** ficam embaixo da lista e mostram os últimos itens que caíram. Clique no **+** para colocar o item na lista e no **✓** para tirar, sem digitar.
-
-Se o inventário estiver cheio, o launcher avisa na lista de atividade.
-
-### Nos dois
-
-Para trocar a tecla, clique no botão dela e aperte outra: F1 a F10, ou Ctrl/Alt com letra ou número. Delete tira a tecla. Elas só funcionam com o jogo na frente.
-
-Em **Espera (ms)**, escolha o tempo entre um pedido e outro, de 400 a 60000. O padrão é 1000 (1 segundo), para não derrubar o FPS. Cada plugin tem a sua. O launcher sempre soma de 100 a 1000 ms sorteados, para o tempo não ser sempre igual. Entre quests diferentes, o jogo exige pelo menos 1250 ms.
+| <img src="plugins/entregar-quest/icon.svg" width="40" alt=""> | [Auto Turn In](plugins/entregar-quest/README.md) | Completa a quest quando você junta todos os itens, sozinho ou com uma tecla |
+| <img src="plugins/aceitar-drops/icon.svg" width="40" alt=""> | [Aceitar drops](plugins/aceitar-drops/README.md) | Aceita os itens da sua lista, sozinho ou com uma tecla |
+| <img src="plugins/sugerir-mapas/icon.svg" width="40" alt=""> | [Sugerir mapas](plugins/sugerir-mapas/README.md) | Sugere mapas quando você escreve `/join` no chat (só no Windows) |
 
 No Windows, o jogo fica dentro da janela do launcher. No Linux, ele abre em uma janela separada; deixe o launcher aberto, porque a conexão passa por ele.
 
 ## Como criar um plugin
 
-Um plugin é uma pasta com um `plugin.json`. O nome da pasta é o identificador: letras minúsculas, números e hífen.
+Um plugin é uma pasta com alguns arquivos de texto. Dá para escrever à mão ou pedir a uma IA.
+
+```
+contar-drops/
+  plugin.json   nome, permissões e opções (obrigatório)
+  main.js       o código (obrigatório)
+  README.md     o que ele faz e como usar
+  icon.svg      ícone pequeno e quadrado; também pode ser icon.png
+```
+
+O nome da pasta é o identificador: letras minúsculas, números e hífen. O ícone pode ter até 200 KB; sem ele, aparece uma peça de quebra-cabeça.
+
+### Passo a passo
+
+1. No launcher, abra a janela de plugins e clique em **Abrir pasta**.
+2. Crie lá a pasta do seu plugin, com o `plugin.json` e o `main.js`. Comece pelo exemplo abaixo.
+3. Clique em **Procurar** e ligue o plugin. Se houver erro no `plugin.json`, ele aparece na lista.
+4. Teste no jogo, com uma conta que possa ser perdida. O que o plugin escreve com `aqw.notify` aparece na aba **Atividade**.
+5. Mudou algum arquivo? Clique em **Procurar** de novo.
+
+### Exemplo
+
+Este plugin conta os drops e mostra o total de cada item na lista de atividade.
+
+`plugin.json`:
 
 ```json
 {
-  "name": "Meu plugin",
-  "description": "O que ele faz, em uma frase.",
-  "author": "Seu nome",
+  "name": "Contar drops",
+  "description": "Conta os itens que caíram e mostra o total de cada um.",
   "version": "1.0.0",
   "main": "main.js",
-  "permissions": ["drops", "quests", "chat"],
+  "permissions": ["drops"],
   "settings": {
-    "itens": { "type": "list", "label": "Itens", "help": "Um por linha.", "default": [] }
+    "repetidos": { "type": "boolean", "label": "Só repetidos", "help": "Avisa só a partir do segundo item igual.", "default": false }
   }
 }
 ```
 
-Peça só as permissões que usar; elas aparecem ao passar o mouse no nome do plugin. Os tipos de opção são `boolean`, `text`, `list`, `key` (uma tecla que o jogador escolhe) e `delay` (espera em ms entre os pedidos do plugin, de 400 a 60000; o launcher aplica sozinho). Uma `list` com `"suggest": "drops"` mostra os drops recentes para marcar com um clique. O `main.js` é um módulo JavaScript e pode usar `await` direto.
+`main.js`:
+
+```js
+let settings = await aqw.settings();
+aqw.on('settings', (next) => { settings = next; });
+const total = new Map(); // nome -> quantidade
+
+aqw.on('drop', (drop) => {
+  const qty = (total.get(drop.name) ?? 0) + drop.qty;
+  total.set(drop.name, qty);
+  if (!settings.repetidos || qty > 1) aqw.notify(`${drop.name}: ${qty}`);
+});
+```
+
+### Com ajuda de uma IA
+
+Copie o texto abaixo, troque a última linha pela sua ideia e envie para a IA que você usa. Se ela não abrir links, envie junto os arquivos [README.md](README.md) e [AGENTS.md](AGENTS.md).
+
+```text
+Crie um plugin para o AQW Launcher. Antes, leia:
+https://raw.githubusercontent.com/Eldravan/aqw-launcher/main/README.md
+https://raw.githubusercontent.com/Eldravan/aqw-launcher/main/AGENTS.md
+
+- Entregue a pasta completa: plugin.json, main.js, README.md e icon.svg.
+- Use só as funções, os eventos e os tipos de opção que estão no README.
+- Peça só as permissões necessárias.
+- Se a ideia precisar de algo que não existe, me avise em vez de inventar.
+- Escreva os textos em português simples.
+- No fim, explique como testar no jogo e o que você não conseguiu testar.
+
+O que o plugin deve fazer: <escreva aqui a sua ideia>
+```
+
+Confira o resultado no jogo antes de compartilhar: a IA pode errar.
+
+### O plugin.json
+
+| Campo | O que é |
+| --- | --- |
+| `name` | Nome que aparece na lista (obrigatório) |
+| `main` | Arquivo do código (obrigatório). É um módulo JavaScript e pode usar `await` direto |
+| `description` | O que ele faz, em uma ou duas frases |
+| `author`, `version` | Quem fez e a versão |
+| `permissions` | O que ele pode usar: `drops`, `quests`, `chat` e `maps`. Peça só o necessário; o jogador vê a lista |
+| `settings` | As opções que o jogador pode mudar |
+
+Cada opção tem `type`, `label`, `help` e `default`. Os tipos são:
+
+| Tipo | O que é |
+| --- | --- |
+| `boolean` | Ligado ou desligado |
+| `text` | Um texto |
+| `list` | Uma lista, um item por linha. Com `"suggest": "drops"`, mostra os drops recentes para marcar com um clique e, no Windows, põe o botão ∞ na lista Custom Drops do jogo |
+| `key` | Uma tecla que o jogador escolhe: F1 a F10, ou Ctrl/Alt com letra ou número. Gera o evento `key` |
+| `delay` | Espera em ms entre os pedidos do plugin, de 400 a 60000. O launcher aplica sozinho |
+| `button` | Um botão que gera o evento `button`. O último `aqw.notify` do plugin aparece ao lado dele |
 
 ### Funções
 
@@ -89,6 +146,9 @@ Peça só as permissões que usar; elas aparecem ao passar o mouse no nome do pl
 | `aqw.drops.accept(id)` | `drops` | Aceita um drop |
 | `aqw.quests.list()` | `quests` | Quests aceitas e o progresso |
 | `aqw.quests.complete(id)` | `quests` | Completa uma quest pronta |
+| `aqw.maps.suggest([{ name, title }])` | `maps` | Mapas para sugerir no `/join`; `name` é o que se escreve |
+| `aqw.maps.update(páginas)` | `maps` | Procura na AQW Wiki mapas fora das páginas dadas e devolve os novos |
+| `aqw.maps.found()` | `maps` | Mapas achados nas buscas anteriores |
 
 Todas devolvem uma promessa, menos `aqw.on`.
 
@@ -105,6 +165,7 @@ Todas devolvem uma promessa, menos `aqw.on`.
 | `map` | nenhuma | `{ name }` |
 | `settings` | nenhuma | as opções novas |
 | `key` | nenhuma | `{ setting }`, a opção do tipo `key` que o jogador apertou |
+| `button` | nenhuma | `{ setting }`, a opção do tipo `button` em que o jogador clicou |
 
 Uma quest é `{ id, name, active, ready, times, limit, once, member, needsRewardChoice, requirements }`. `times` é quantas vezes dá para completar de uma vez; `limit` é `daily`, `weekly`, `monthly` ou `null`. Pode vir só com `id` se o jogo ainda não carregou os dados dela.
 
@@ -112,13 +173,18 @@ Uma quest é `{ id, name, active, ready, times, limit, once, member, needsReward
 
 Cada plugin roda isolado: não acessa arquivos, internet, senha nem outros plugins. Também não envia comandos livres ao jogo, só as funções acima.
 
-### Enviar seu plugin
+### Compartilhar seu plugin
 
-1. Faça um fork deste repositório e coloque a pasta do seu plugin dentro de `plugins/`.
+**Direto com alguém:** envie a pasta em um zip. A pessoa extrai na pasta de plugins, clica em **Procurar** e liga. Antes de ligar um plugin de outra pessoa, veja as permissões que ele pede.
+
+**Neste repositório:**
+
+1. Faça um fork e coloque a pasta do seu plugin dentro de `plugins/`, com `README.md` e ícone.
 2. Teste no jogo. Com `npm start -- --plugins=plugins`, o launcher abre direto do código.
-3. Abra um pull request dizendo o que o plugin faz, quais permissões usa e o que você testou.
+3. Rode `npm test`.
+4. Abra um pull request dizendo o que o plugin faz, quais permissões usa e o que você testou.
 
-Envie só a pasta do plugin. Se ele precisar de uma função que não existe, abra uma issue antes. O [guia para agentes](AGENTS.md) explica o projeto por dentro.
+Envie só a pasta do plugin, com um ícone feito por você ou de uso livre. Se ele precisar de uma função que não existe, abra uma issue antes. O [guia para IA](AGENTS.md) explica o projeto por dentro.
 
 ## Desenvolvimento
 

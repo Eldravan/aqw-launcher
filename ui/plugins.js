@@ -1,0 +1,242 @@
+'use strict';
+// Janela de plugins, com abas. Na primeira, a lista à esquerda e as opções do escolhido à direita.
+
+/** Botão que mostra a tecla escolhida; clique nele e aperte outra para trocar. */
+function keyField(def, save) {
+  const button = el('button', { className: 'red', textContent: def.value || 'Nenhuma' });
+  const message = el('small', { textContent: def.help });
+  button.setAttribute('aria-label', `${def.label}: ${button.textContent}`);
+  let waiting = false;
+  const stop = (value) => {
+    waiting = false;
+    launcher.capturingKey(false);
+    if (value != null) save(value);
+    button.textContent = def.value || 'Nenhuma';
+    button.setAttribute('aria-label', `${def.label}: ${button.textContent}`);
+    message.textContent = def.help;
+  };
+  button.onclick = () => {
+    if (waiting) return;
+    waiting = true;
+    launcher.capturingKey(true);
+    button.textContent = 'Aperte a tecla…';
+    message.textContent = 'F1 a F10, ou Ctrl/Alt com letra ou número. Esc cancela, Delete tira a tecla.';
+  };
+  button.onblur = () => { if (waiting) stop(); };
+  button.onkeydown = (event) => {
+    if (!waiting) return;
+    event.preventDefault();
+    if (event.key === 'Escape') return stop();
+    if (event.key === 'Delete' || event.key === 'Backspace') return stop('');
+    if (/^F([1-9]|10)$/.test(event.key)) return stop(event.key);
+    const letter = event.code.match(/^(?:Key|Digit)([A-Z0-9])$/)?.[1];
+    if (letter && !event.shiftKey && event.ctrlKey !== event.altKey) stop(`${event.ctrlKey ? 'Ctrl' : 'Alt'}+${letter}`);
+  };
+  return el('div', { className: 'setting row' }, el('span', {}, def.label, message), button);
+}
+
+const recentViews = new Set(); // listas de drops recentes na tela
+let recentDrops = [];
+const listViews = new Map(); // "plugin opção" -> atualiza a lista na tela
+const noticeViews = new Set(); // botões que mostram o aviso do plugin
+
+/** Drops recentes: um clique põe o item na lista, outro tira. */
+function recentField(input) {
+  const box = el('div', { className: 'recent' });
+  const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  const draw = () => {
+    const lines = input.value.split('\n').filter((line) => line.trim());
+    box.hidden = !recentDrops.length;
+    box.replaceChildren(el('small', { textContent: 'Drops recentes: clique para aceitar sempre' }), ...recentDrops.map((name) => {
+      const listed = lines.some((line) => same(line, name));
+      const button = el('button', {}, el('span', { textContent: name }), el('span', { className: 'mark', textContent: listed ? '✓' : '+' }));
+      button.setAttribute('aria-pressed', listed);
+      button.onclick = () => {
+        input.value = (listed ? lines.filter((line) => !same(line, name)) : [...lines, name]).join('\n');
+        input.dispatchEvent(new Event('input'));
+      };
+      return button;
+    }));
+  };
+  input.addEventListener('input', draw);
+  recentViews.add(draw);
+  draw();
+  return box;
+}
+
+const lastNotice = (plugin) => activity.find((a) => a.plugin === plugin.name);
+
+/** Botão do plugin; a resposta dele, um aviso, aparece embaixo. */
+function buttonField(plugin, def) {
+  const button = el('button', { className: 'red', textContent: def.label, disabled: !plugin.enabled });
+  const message = el('small', { textContent: plugin.enabled ? def.help : 'Ligue o plugin para usar.' });
+  let before = null; // último aviso antes do clique
+  button.onclick = () => {
+    before = lastNotice(plugin)?.time ?? 0;
+    launcher.setSetting(plugin.id, def.key, null);
+  };
+  noticeViews.add(() => {
+    const notice = lastNotice(plugin);
+    if (before !== null && notice && notice.time !== before) message.textContent = notice.text;
+  });
+  return el('div', { className: 'setting row' }, el('span', {}, message), button);
+}
+
+function settingField(plugin, def) {
+  if (def.type === 'button') return buttonField(plugin, def);
+  const save = (value) => { def.value = value; launcher.setSetting(plugin.id, def.key, value); };
+  const help = def.help ? [el('small', { textContent: def.help })] : [];
+  if (def.type === 'boolean') {
+    const box = el('input', { type: 'checkbox', checked: def.value, onchange: () => save(box.checked) });
+    return el('label', { className: 'setting row' }, el('span', {}, def.label, ...help), box);
+  }
+  if (def.type === 'key') return keyField(def, save);
+  if (def.type === 'delay') {
+    const input = el('input', { type: 'number', min: def.min, max: def.max, step: 'any', value: def.value });
+    // Só salva ao terminar, para não aplicar um número pela metade.
+    input.onchange = () => {
+      const ms = input.value === '' ? def.default : Math.round(Math.min(def.max, Math.max(def.min, Number(input.value))));
+      input.value = ms;
+      save(ms);
+    };
+    return el('label', { className: 'setting row' }, el('span', {}, def.label, ...help), input);
+  }
+  const list = def.type === 'list';
+  const input = el(list ? 'textarea' : 'input', { value: list ? def.value.join('\n') : def.value });
+  if (list) input.rows = 8; else input.type = 'text';
+  let timer;
+  input.oninput = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => save(list ? input.value.split('\n') : input.value), 300);
+  };
+  if (!list) return el('label', { className: 'setting' }, def.label, ...help, input);
+  listViews.set(`${plugin.id} ${def.key}`, (value) => {
+    if (document.activeElement === input || value.join('\n') === def.value.join('\n')) return;
+    def.value = value;
+    input.value = value.join('\n');
+    for (const draw of recentViews) draw();
+  });
+
+  return el('div', { className: 'setting' }, el('label', {}, def.label, ...help, input), ...(def.suggest === 'drops' ? [recentField(input)] : []));
+}
+
+let plugins = [];
+let tab = 'plugins';
+let version = '';
+let selected = null; // o plugin aberto à direita
+let engine = {}; // launcher da Artix: caminho e se está aberto
+let activity = [];
+let shown = '';
+
+function drawList() {
+  const focused = document.activeElement.dataset?.focus; // redesenhar não pode tirar o foco de quem usa o teclado
+  const wanted = $('search').value.trim().toLowerCase();
+  $('search').hidden = plugins.length <= 6;
+  $('list').replaceChildren(...plugins.filter((p) => $('search').hidden || p.name.toLowerCase().includes(wanted)).map((plugin) => {
+    const icon = el('img', { src: plugin.icon ?? 'art/plugin.svg', alt: '' });
+    const name = el('button', { onclick: () => open(plugin.id) }, icon, el('span', { textContent: plugin.name }));
+    const current = plugin.id === selected ? 'current' : '';
+    name.setAttribute('aria-current', Boolean(current));
+    name.dataset.focus = `abrir ${plugin.id}`;
+    if (plugin.error) return el('li', { className: `error ${current}` }, name);
+    const toggle = el('input', { type: 'checkbox', checked: plugin.enabled, onchange: () => launcher.setEnabled(plugin.id, toggle.checked) });
+    toggle.setAttribute('aria-label', `Ligar ${plugin.name}`);
+    toggle.dataset.focus = `ligar ${plugin.id}`;
+    return el('li', { className: current }, name, toggle);
+  }));
+  if (focused) document.querySelector(`[data-focus="${CSS.escape(focused)}"]`)?.focus();
+}
+
+function open(id) {
+  selected = id;
+  drawList();
+  drawDetail();
+}
+
+function openTab(name) {
+  tab = name;
+  for (const button of $('tabs').children) button.setAttribute('aria-selected', button.dataset.tab === tab);
+  $('side').hidden = tab !== 'plugins';
+  drawDetail();
+}
+
+function drawActivity() {
+  const today = new Date().toDateString();
+  const clock = (time) => {
+    const date = new Date(time);
+    const day = date.toDateString() === today ? {} : { day: '2-digit', month: '2-digit' };
+    return date.toLocaleString('pt-BR', { ...day, hour: '2-digit', minute: '2-digit' });
+  };
+  const log = el('ol', { id: 'log' }, ...activity.map(({ time, plugin, text }) => el('li', {}, el('time', { textContent: clock(time) }), `${plugin}: ${text}`)));
+  $('detail').replaceChildren(activity.length ? log : el('p', { textContent: 'Nada por enquanto. Os avisos dos plugins aparecem aqui.' }));
+}
+
+function drawLauncher() {
+  const change = el('button', { className: 'red', textContent: engine.path ? 'Trocar' : 'Escolher', onclick: () => launcher.chooseEngine() });
+  const about = 'O programa oficial da Artix, que abre o jogo. Só troque se ele mudou de pasta ou de versão.'
+    + (engine.running ? ' Ao trocar, o jogo fecha e abre de novo.' : '');
+  $('detail').replaceChildren(el('div', { className: 'setting row' }, el('span', {}, 'Launcher da Artix', el('small', { textContent: about }), el('small', { textContent: engine.path ?? 'Nenhum escolhido.' })), change),
+  el('div', { className: 'setting' }, `AQW Launcher ${version}`, el('small', {
+    textContent: 'Launcher não oficial de AdventureQuest Worlds com suporte a plugins. Ele abre o jogo pelo programa da Artix, e cada recurso extra é um plugin que você liga, configura ou cria.',
+  })));
+}
+
+function drawDetail() {
+  recentViews.clear();
+  noticeViews.clear();
+  listViews.clear();
+  if (tab === 'activity') { drawActivity(); return; }
+  if (tab === 'launcher') { drawLauncher(); return; }
+  const plugin = plugins.find((p) => p.id === selected);
+  if (!plugin) {
+    $('detail').replaceChildren(el('p', { textContent: 'Nenhum plugin instalado. Abra a pasta, coloque a pasta do plugin lá dentro e clique em "Procurar".' }));
+    return;
+  }
+  const parts = [el('h2', { textContent: plugin.name })];
+  if (plugin.error) parts.push(el('p', { className: 'error', textContent: plugin.error }));
+  else {
+    const about = [plugin.enabled ? 'Ligado' : 'Desligado', plugin.version && `versão ${plugin.version}`, plugin.author && `por ${plugin.author}`,
+      plugin.permissions.length && `pode: ${plugin.permissions.join(', ')}`].filter(Boolean).join(' · ');
+    parts.push(el('p', { textContent: plugin.description }), el('p', { className: 'about', textContent: about }), ...plugin.settings.map((def) => settingField(plugin, def)));
+  }
+  $('detail').replaceChildren(...parts);
+}
+
+function render(state) {
+  const { running, online } = state;
+  version = state.version;
+  $('status').dataset.online = online;
+  $('status').textContent = online ? 'Conectado ao jogo' : running ? 'Jogo aberto' : 'Jogo fechado';
+  if (engine.path !== state.engine || engine.running !== running) {
+    engine = { path: state.engine, running };
+    if (tab === 'launcher') drawLauncher();
+  }
+  const news = state.activity[0]?.time !== activity[0]?.time || state.activity.length !== activity.length;
+  activity = state.activity;
+  if (news && tab === 'activity') drawActivity();
+  if (news) for (const draw of noticeViews) draw();
+  if (recentDrops.join('\n') !== state.recentDrops.join('\n')) {
+    recentDrops = state.recentDrops;
+    for (const draw of recentViews) draw();
+  }
+  // Só redesenha se os plugins mudaram, para não atrapalhar quem está digitando.
+  const next = JSON.stringify(state.plugins, (key, value) => (key === 'value' ? undefined : value));
+  if (next === shown) {
+    for (const plugin of state.plugins) for (const def of plugin.settings) listViews.get(`${plugin.id} ${def.key}`)?.(def.value);
+    return;
+  }
+  shown = next;
+  plugins = state.plugins.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  if (!plugins.some((p) => p.id === selected)) selected = plugins[0]?.id ?? null;
+  drawList();
+  if (tab === 'plugins') drawDetail();
+}
+
+$('search').oninput = drawList;
+for (const button of $('tabs').children) button.onclick = () => openTab(button.dataset.tab);
+$('close').onclick = () => launcher.closePlugins();
+openTab(tab);
+$('folder').onclick = () => launcher.openFolder();
+$('rescan').onclick = () => launcher.rescan();
+launcher.on('state', render);
+launcher.state().then(render);

@@ -6,27 +6,15 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <main id="panel" hidden>
-    <p id="status" data-online="false"></p>
-    <h2>Plugins</h2>
-    <div id="list"></div>
-    <div id="tools">
-      <button id="folder">Abrir pasta de plugins</button>
-      <button id="rescan">Procurar plugins</button>
-      <button id="engine">Trocar o launcher da Artix</button>
-    </div>
-    <section id="activity" hidden>
-      <h2>Atividade</h2>
-      <ol id="log" role="log"></ol>
-    </section>
-  </main>
-  <nav>
-    <button id="toggle" aria-expanded="false" aria-controls="panel"></button>
-  </nav>
   <div id="stage">
-    <p id="hint"></p>
-    <button id="play" class="primary"></button>
+    <button id="badge" class="badge"></button>
+    <div id="home" class="frame">
+      <h1>AQW Launcher</h1>
+      <p id="hint"></p>
+      <button id="play" class="red"></button>
+    </div>
   </div>
+  <script src="common.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

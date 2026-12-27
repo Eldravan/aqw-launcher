@@ -9,13 +9,15 @@ const { GameState } = require('./game-state');
 const { Mirror } = require('./mirror');
 const { PluginManager } = require('./plugins');
 const { createQuestLog } = require('./quest-log');
+const { Suggester } = require('./suggest');
+const { createTyping } = require('./typing');
+const { WikiMaps } = require('./wiki-maps');
 
 const UI_DIR = path.join(__dirname, '..', 'ui');
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ttf': 'font/ttf' };
 const ICON = path.join(__dirname, '..', 'assets', 'icon.png');
 const EMBEDS = process.platform === 'win32';
-const PANEL_WIDTH = 280; // o mesmo de ui/style.css
-const UI_CSP = "default-src 'none'; script-src launcher:; style-src launcher:";
+const UI_CSP = "default-src 'none'; script-src launcher:; style-src launcher:; img-src launcher:; font-src launcher:";
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'launcher', privileges: { standard: true, secure: true } },
@@ -27,7 +29,12 @@ if (option('profile')) app.setPath('userData', path.resolve(option('profile')));
 if (!app.requestSingleInstanceLock()) app.quit();
 
 let win;
-const toUi = (name, data) => { if (win && !win.isDestroyed()) win.webContents.send(`ui:${name}`, data); };
+let manager; // janela de plugins, criada no primeiro uso
+let badge = null; // botão redondo sobre o jogo; sem foco, para não tirar o teclado dele
+let dropIcon = null; // "sempre aceitar" na lista de drops do jogo; sem foco
+let popup = null; // sugestões de mapas em cima do chat; sem foco
+const uiWindows = () => [win, manager, badge, popup, dropIcon].filter((w) => w && !w.isDestroyed());
+const toUi = (name, data) => { for (const w of uiWindows()) w.webContents.send(`ui:${name}`, data); };
 
 function createConfig(file) {
   let data = {};
@@ -110,7 +117,9 @@ app.whenReady().then(async () => {
   const game = session.fromPartition('persist:game');
   const state = new GameState();
   const bridge = new Bridge(state);
-  const plugins = new PluginManager({ dir: pluginsDir, config, bridge, state, createHost: createPluginHost });
+  const plugins = new PluginManager({ dir: pluginsDir, config, bridge, state, createHost: createPluginHost,
+    wiki: new WikiMaps(path.join(userData, 'mapas-da-wiki.json'), (url, init) => fetch(url, init)),
+  });
   const mirror = new Mirror({
     bridge, fetch: (url, init) => game.fetch(url, init),
   });
@@ -122,50 +131,92 @@ app.whenReady().then(async () => {
   let active = !EMBEDS; // o jogo ou o launcher está na frente
   let capturing = false; // o jogador está escolhendo uma tecla
   const recentDrops = [];
-  let panelOpen = !EMBEDS;
-  let grown = { width: 0, x: 0 }; // quanto a janela cresceu e andou para mostrar o menu
-  // Com zoom no Windows, o tamanho lido vem arredondado: guarda o pedido para a janela não crescer a cada clique.
-  let size = { width: 0, height: 0 };
-  const near = (read, asked) => (Math.abs(read - asked) > 3 ? read : asked);
-  const resizeForPanel = () => {
-    if (win.isMaximized() || panelOpen === grown.width > 0) return;
-    const bounds = win.getBounds();
-    const { workArea } = screen.getDisplayMatching(bounds);
-    const old = { width: near(bounds.width, size.width), height: near(bounds.height, size.height) };
-    let { x } = bounds;
-    if (panelOpen) {
-      const width = Math.max(old.width, Math.min(old.width + PANEL_WIDTH, workArea.width));
-      x = Math.max(workArea.x, bounds.x - (width - old.width));
-      grown = { width: width - old.width, x: bounds.x - x };
-      size = { ...old, width };
-    } else {
-      x += grown.x;
-      size = { ...old, width: old.width - grown.width };
-      grown = { width: 0, x: 0 };
-    }
-    win.setBounds({ ...size, x, y: bounds.y });
-  };
+  const activityFile = path.join(userData, 'atividade.json');
+  let activity = []; // avisos, do mais novo para o mais antigo; continuam ao reabrir
+  try {
+    const saved = JSON.parse(fs.readFileSync(activityFile, 'utf8'));
+    if (Array.isArray(saved)) activity = saved.filter((a) => a && Number.isFinite(a.time) && a.plugin && a.text).slice(0, 50);
+  } catch { /* nenhum aviso ainda */ }
   const snapshot = () => ({
     engine: config.engine, running: engine.running, online,
-    embedded: Boolean(embedder), panelOpen, plugins: plugins.list(), recentDrops,
+    version: app.getVersion(), embedded: Boolean(embedder), plugins: plugins.list(), recentDrops, activity,
   });
   const refresh = () => toUi('state', snapshot());
-  const note = (text, plugin = 'Launcher') => toUi('notify', { plugin, text });
+  const note = (text, plugin = 'Launcher') => {
+    activity.unshift({ time: Date.now(), plugin, text });
+    activity.length = Math.min(activity.length, 50);
+    fs.writeFile(activityFile, JSON.stringify(activity), () => { /* sem gravar, só não aparece ao reabrir */ });
+    refresh();
+  };
 
   plugins.on('notify', (n) => note(n.text, n.plugin));
   // As teclas só valem com o jogo conectado e na frente; fora dele, ficam livres para o Windows.
   const refused = new Set();
   const syncKeys = () => {
     globalShortcut.unregisterAll();
-    if (!online || !active || capturing) return;
+    if (!active) return;
+    // A tela cheia do motor estica só a janela dele e desencaixa o jogo; a do launcher leva tudo junto.
+    if (embedder) globalShortcut.register('Alt+Enter', () => win?.setFullScreen(!win.isFullScreen()));
+    if (!online || capturing) return;
     for (const key of plugins.keys()) {
       if (globalShortcut.register(key, () => plugins.press(key))) refused.delete(key);
       else if (!refused.has(key)) { refused.add(key); note(`A tecla ${key} já é usada por outro programa. Escolha outra.`); }
     }
   };
+  // Sugestões de mapas ao escrever /join. Só escuta o teclado com a conta conectada, o jogo
+  // preso à janela e um plugin que sugere mapas ligado.
+  const suggester = new Suggester();
+  let typing = null;
+  const showMaps = () => {
+    const { items, selected } = suggester;
+    typing?.items(items.length > 0);
+    if (!popup) return;
+    if (!items.length) { popup.hide(); return; }
+    popup.webContents.send('ui:suggest', { items, selected });
+    placePopup();
+    popup.showInactive();
+    popup.moveTop();
+  };
+  const hideMaps = () => { suggester.clear(); showMaps(); };
+  const syncTyping = () => {
+    const wanted = online && embedder && popup && engine.running && suggester.maps.length > 0;
+    if (!wanted) { typing?.close(); typing = null; hideMaps(); return; }
+    typing ??= createTyping(engine.pid, {
+      onText: (text) => { suggester.type(text); showMaps(); },
+      onTab: (step) => {
+        const edit = suggester.tab(step);
+        if (edit) { typing.write(edit.erase, edit.write); showMaps(); }
+      },
+      onEnd: hideMaps,
+      onProblem: (text) => {
+        console.warn('[sugestões]', text);
+        hideMaps();
+        note('As sugestões de mapas não funcionaram neste computador.'); // typing fica preenchido: não tenta de novo
+      },
+    });
+  };
+  plugins.on('maps', () => { suggester.setMaps(plugins.maps()); hideMaps(); syncTyping(); });
+  // Ícone "sempre aceitar": o clique aceita o drop pelo botão do jogo, e o pedido que o jogo
+  // manda em seguida diz qual foi o item.
+  let alwaysUntil = 0;
+  const syncDrops = () => embedder?.drops(online && plugins.takesDrops ? dropIcon?.getNativeWindowHandle() : null);
+  const onDrop = (what) => {
+    if (what === 'always') { alwaysUntil = Date.now() + 2000; return; }
+    if (!dropIcon) return;
+    if (what === 'on') { dropIcon.showInactive(); dropIcon.moveTop(); }
+    else if (what === 'off') dropIcon.hide();
+    else dropIcon.webContents.send('ui:hover', what === 'hover');
+  };
+  bridge.on('message', (from, { cmd, args }) => {
+    if (from !== 'jogo' || cmd !== 'getDrop' || Date.now() > alwaysUntil) return;
+    alwaysUntil = 0;
+    const name = state.names.get(Number(args[0]));
+    if (name) { plugins.addDrop(name); note(`${name}: entrou na lista de sempre aceitar.`); }
+  });
+  plugins.on('change', syncDrops);
   plugins.on('keys', syncKeys);
   plugins.on('change', () => { refresh(); syncKeys(); });
-  bridge.on('status', (value) => { online = value; refresh(); syncKeys(); });
+  bridge.on('status', (value) => { online = value; refresh(); syncKeys(); syncTyping(); syncDrops(); });
   state.on('event', (name, drop) => {
     if (name !== 'drop' || !drop.name) return;
     const old = recentDrops.indexOf(drop.name);
@@ -179,7 +230,9 @@ app.whenReady().then(async () => {
   mirror.on('game-loading', () => embedder?.game(engine.pid));
   engine.on('exit', (problem, log) => {
     online = false;
+    badge?.hide();
     syncKeys();
+    syncTyping();
     if (problem) { console.warn('[motor]', problem, log); note(problem); }
     refresh();
   });
@@ -192,59 +245,143 @@ app.whenReady().then(async () => {
   const ui = session.fromPartition('launcher-ui');
   ui.protocol.handle('launcher', (request) => {
     const { pathname } = new URL(request.url);
+    const [, plugin] = pathname.match(/^\/plugin-icon\/([a-z0-9-]+)$/) ?? [];
+    if (plugin) {
+      const icon = plugins.iconFile(plugin); // aparece só como imagem, então não roda nada
+      return icon ? serveFile(path.dirname(icon), path.basename(icon), { 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'" }) : new Response(null, { status: 404 });
+    }
     return serveFile(UI_DIR, pathname === '/' ? '/index.html' : pathname, { 'content-security-policy': UI_CSP });
   });
 
   const fromUi = (name, fn) => ipcMain.handle(`ui:${name}`, (event, ...args) => {
-    if (event.sender !== win?.webContents) throw new Error('Origem inválida');
+    if (!uiWindows().some((w) => w.webContents === event.sender)) throw new Error('Origem inválida');
     return fn(...args);
   });
   fromUi('state', snapshot);
   fromUi('play', play);
-  fromUi('set-left', (left) => embedder?.left(Number(left) * screen.getDisplayMatching(win.getBounds()).scaleFactor));
-  // Ao abrir o menu a janela cresce para a esquerda, até onde couber, para o jogo mudar o mínimo.
-  fromUi('toggle-panel', (open) => {
-    panelOpen = Boolean(open);
-    resizeForPanel();
-    if (!panelOpen) embedder?.focus();
-    return panelOpen;
-  });
   fromUi('choose-engine', async () => {
     const windows = process.platform === 'win32';
-    const { filePaths } = await dialog.showOpenDialog(win, {
+    const { filePaths } = await dialog.showOpenDialog(manager?.isVisible() ? manager : win, {
       title: 'Escolha o Artix Games Launcher', properties: ['openFile'],
       filters: windows ? [{ name: 'Artix Games Launcher', extensions: ['exe'] }] : [{ name: 'AppImage', extensions: ['AppImage'] }],
     });
-    if (filePaths[0]) { config.engine = filePaths[0]; refresh(); play(); }
+    if (!filePaths[0] || (engine.running && filePaths[0] === config.engine)) return;
+    config.engine = filePaths[0];
+    await engine.stop(); // o jogo abre sozinho, então a troca quase sempre é com ele aberto
+    refresh();
+    play();
   });
   fromUi('set-enabled', (id, on) => plugins.setEnabled(id, on));
   fromUi('set-setting', (id, key, value) => plugins.setSetting(id, key, value));
   fromUi('capturing-key', (on) => { capturing = Boolean(on); syncKeys(); });
   fromUi('rescan', () => plugins.scan());
+  fromUi('toggle-plugins', () => toggleManager());
+  fromUi('close-plugins', () => hideManager());
   fromUi('open-folder', () => shell.openPath(pluginsDir));
   ipcMain.handle('plugin:call', async (event, method, arg) => {
     try { return { value: await plugins.call(pluginWindows.get(event.sender.id), String(method), arg) }; }
     catch (error) { return { error: error.message }; }
   });
 
+  const uiPreferences = {
+    session: ui, preload: path.join(__dirname, 'ui-preload.js'),
+    sandbox: true, contextIsolation: true, nodeIntegration: false,
+  };
   win = new BrowserWindow({
-    width: 1120, height: 652, minWidth: 560, minHeight: 420, useContentSize: true, backgroundColor: '#14110f', title: 'AQW Launcher', icon: ICON, show: false,
-    webPreferences: {
-      session: ui, preload: path.join(__dirname, 'ui-preload.js'),
-      sandbox: true, contextIsolation: true, nodeIntegration: false,
-    },
+    width: 1138, height: 652, minWidth: 560, minHeight: 380, // a proporção do jogo
+    useContentSize: true, backgroundColor: '#000000', title: 'AQW Launcher', icon: ICON, show: false,
+    webPreferences: uiPreferences,
   });
   lockDown(win.webContents);
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  // O jogo cobre a janela do launcher, então os plugins ficam em uma janela própria.
+  // Fechar só esconde: guarda a posição, o plugin aberto e o que ainda está sendo salvo.
+  const hideManager = () => {
+    if (manager.isFocused()) win.focus(); // senão o Windows passa a vez para outro programa
+    manager.hide();
+  };
+  const toggleManager = () => {
+    if (manager?.isVisible() && manager.isFocused()) { hideManager(); return; }
+    if (!manager) {
+      const [width, height] = [780, 580];
+      const near = win.getBounds();
+      const { workArea } = screen.getDisplayMatching(near);
+      const inside = (at, size, start, room) => Math.round(Math.max(start, Math.min(at, start + room - size)));
+      manager = new BrowserWindow({
+        parent: win, minimizable: false, // do launcher: em tela cheia, não chama a barra de tarefas
+        width, height, frame: false, transparent: true, hasShadow: false, resizable: false, title: 'Plugins do AQW Launcher', icon: ICON, show: false,
+        x: inside(near.x + (near.width - width) / 2, width, workArea.x, workArea.width),
+        y: inside(near.y + (near.height - height) / 2, height, workArea.y, workArea.height),
+        webPreferences: uiPreferences,
+      });
+      lockDown(manager.webContents);
+      manager.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+      manager.once('ready-to-show', () => manager.show());
+      manager.on('closed', () => { manager = null; });
+      manager.on('close', (event) => { event.preventDefault(); hideManager(); });
+      manager.on('hide', () => { capturing = false; syncKeys(); embedder?.focus(); });
+      manager.loadURL('launcher://app/plugins.html');
+      return;
+    }
+    if (manager.isMinimized()) manager.restore();
+    manager.show();
+    manager.focus();
+  };
   win.once('ready-to-show', () => win.show());
-  win.on('unmaximize', resizeForPanel); // o menu pode ter mudado com a janela maximizada
+  // O Windows não aceita uma janela tão pequena quanto o botão: ela sobra, e o recorte
+  // deixa passar para o jogo os cliques fora dele.
+  const sizeBadge = () => {
+    if (!badge) return;
+    const { width, height } = win.getContentBounds();
+    const size = 21 * Math.min(width / 960, height / 550);
+    badge.setShape([{ x: 0, y: 0, width: Math.ceil(size), height: Math.ceil(size) }]);
+    badge.webContents.send('ui:size', size);
+    dropIcon?.webContents.send('ui:size', size / 21);
+  };
+  win.on('resize', sizeBadge);
+  // Logo acima da caixa do chat, nas medidas do palco do jogo (960x550, centralizado).
+  const placePopup = () => {
+    const { x, y, width, height } = win.getContentBounds();
+    const scale = Math.min(width / 960, height / 550);
+    const [w, h] = [Math.round(Math.max(260, 230 * scale)), 260];
+    popup.setBounds({ x: Math.round(x + (width - 960 * scale) / 2 + 72 * scale), y: Math.round(y + (height - 550 * scale) / 2 + 503 * scale - h), width: w, height: h });
+  };
   if (EMBEDS) {
+    popup = new BrowserWindow({
+      parent: win, width: 260, height: 260, show: false, frame: false, transparent: true, hasShadow: false, thickFrame: false,
+      resizable: false, focusable: false, skipTaskbar: true, webPreferences: { ...uiPreferences, backgroundThrottling: false },
+    });
+    lockDown(popup.webContents);
+    popup.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    popup.setIgnoreMouseEvents(true);
+    popup.loadURL('launcher://app/suggest.html');
+    popup.on('closed', () => { popup = null; });
+    dropIcon = new BrowserWindow({
+      parent: win, width: 160, height: 80, show: false, frame: false, transparent: true, hasShadow: false, thickFrame: false,
+      resizable: false, focusable: false, skipTaskbar: true, webPreferences: { ...uiPreferences, backgroundThrottling: false },
+    });
+    lockDown(dropIcon.webContents);
+    dropIcon.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    dropIcon.setIgnoreMouseEvents(true); // o jogo só mostra os botões da linha se ele mesmo receber o mouse
+    dropIcon.loadURL('launcher://app/drop.html').then(sizeBadge);
+    dropIcon.on('closed', () => { dropIcon = null; });
+    badge = new BrowserWindow({
+      parent: win, width: 100, height: 100, show: false, frame: false, transparent: true, hasShadow: false, thickFrame: false,
+      resizable: false, focusable: false, skipTaskbar: true, webPreferences: { ...uiPreferences, backgroundThrottling: false },
+    });
+    lockDown(badge.webContents);
+    badge.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    badge.loadURL('launcher://app/button.html').then(sizeBadge);
+    badge.on('closed', () => { badge = null; });
     embedder = createEmbedder(win.getNativeWindowHandle(), {
-      onEmbedded: () => console.log('[janela] jogo preso à janela do launcher'),
+      onEmbedded: () => { console.log('[janela] jogo preso à janela do launcher'); sizeBadge(); badge?.showInactive(); },
+      onDrop,
       onActive: (value) => { active = value; syncKeys(); },
       onProblem: (text) => {
         console.warn('[janela]', text);
         embedder = null;
+        badge?.hide();
+        syncTyping();
         active = true;
         syncKeys();
         note('Não deu para juntar as janelas; o jogo abre em uma janela separada.');
@@ -252,9 +389,9 @@ app.whenReady().then(async () => {
       },
     });
   }
-  win.on('closed', () => { win = null; app.quit(); });
+  win.on('closed', () => { win = null; manager?.destroy(); app.quit(); });
   app.on('second-instance', () => { if (win) { win.restore(); win.focus(); } });
-  app.on('will-quit', () => { globalShortcut.unregisterAll(); embedder?.close(); plugins.stopAll(); engine.stop(); mirror.close(); bridge.close(); });
+  app.on('will-quit', () => { globalShortcut.unregisterAll(); typing?.close(); embedder?.close(); plugins.stopAll(); engine.stop(); mirror.close(); bridge.close(); });
 
   if (app.commandLine.hasSwitch('quest-log')) {
     createQuestLog(path.join(userData, 'quests.log'), { bridge, state, plugins, chat: app.commandLine.hasSwitch('chat-log') });
@@ -263,6 +400,7 @@ app.whenReady().then(async () => {
     fs.mkdirSync(pluginsDir, { recursive: true });
     fs.watch(pluginsDir, { recursive: true }, () => { clearTimeout(reload); reload = setTimeout(() => plugins.scan(), 500); });
   }
+  if (badge) embedder?.button(badge.getNativeWindowHandle());
   plugins.scan();
   await win.loadURL('launcher://app/');
   play();

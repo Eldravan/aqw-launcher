@@ -21,5 +21,10 @@ contextBridge.exposeInMainWorld('aqw', {
   settings: () => call('settings'),
   notify: (text) => call('notify', text),
   drops: { list: () => call('drops.list'), accept: (id) => call('drops.accept', id) },
+  maps: {
+    suggest: (maps) => call('maps.suggest', maps),
+    found: () => call('maps.found'),
+    update: (known) => call('maps.update', known),
+  },
   quests: { list: () => call('quests.list'), complete: (id) => call('quests.complete', id) },
 });

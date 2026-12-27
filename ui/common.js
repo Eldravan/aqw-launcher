@@ -1,0 +1,20 @@
+'use strict';
+const $ = (id) => document.getElementById(id);
+
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+/** Botão do launcher, com o mesmo desenho dos ícones em volta do retrato no jogo. */
+function badge(button) {
+  button.title = 'Plugins';
+  button.setAttribute('aria-label', 'Plugins');
+  button.innerHTML = `<svg viewBox="0 0 40 40" aria-hidden="true">
+    <circle cx="20" cy="20" r="20"/><circle cx="20" cy="20" r="18.6" fill="#444434"/>
+    <circle class="ring" cx="20" cy="20" r="15.6"/><circle cx="20" cy="20" r="14" fill="#1a1a1a"/><circle cx="20" cy="20" r="12.8" fill="#272727"/>
+    <path class="piece" transform="translate(20 20) scale(1.15) translate(-19.8 -20.4)" d="M11.3 16h4.1a3 3 0 1 1 4.8 0h4.1v4.1a3 3 0 1 1 0 4.8v4.1h-4.7a2.2 2.2 0 1 0-3.6 0h-4.7v-4.7a2.2 2.2 0 1 0 0-3.6z"/>
+  </svg>`;
+  button.onclick = () => launcher.togglePlugins();
+}

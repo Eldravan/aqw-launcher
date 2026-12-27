@@ -9,11 +9,11 @@ contextBridge.exposeInMainWorld('launcher', {
   setEnabled: call('set-enabled'),
   setSetting: call('set-setting'),
   capturingKey: call('capturing-key'),
-  togglePanel: call('toggle-panel'),
-  setLeft: call('set-left'),
   rescan: call('rescan'),
   openFolder: call('open-folder'),
+  togglePlugins: call('toggle-plugins'),
+  closePlugins: call('close-plugins'),
   on: (name, fn) => {
-    if (['notify', 'state'].includes(name)) ipcRenderer.on(`ui:${name}`, (_e, data) => fn(data));
+    if (['state', 'size', 'suggest', 'hover'].includes(name)) ipcRenderer.on(`ui:${name}`, (_e, data) => fn(data));
   },
 });
