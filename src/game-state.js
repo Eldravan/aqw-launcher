@@ -11,6 +11,9 @@ const limitOf = ({ sField }) => (sField == null ? null : sField === 'iw0' ? 'wee
 class GameState extends EventEmitter {
   constructor() {
     super();
+    // Iguais para todas as contas. O jogo guarda e não pede de novo ao sair e entrar.
+    this.quests = new Map(); // QuestID -> dados
+    this.names = new Map();
     this.reset();
   }
 
@@ -18,12 +21,11 @@ class GameState extends EventEmitter {
     this.room = null;
     this.items = new Map();  // ItemID -> { id, charId, name, qty, equipped, temp }
     this.banked = new Map();
-    this.names = new Map();
     this.limits = new Map(); // ItemID -> quantos cabem (iStk)
     this.refused = new Set(); // drops que o jogo recusou
     this.blocked = new Set(); // drops esperando que não adiantava pedir
     this.taking = new Map(); // drops que o jogador já pediu -> até quando esperar a resposta
-    this.quests = new Map(); // QuestID -> dados
+    this.turning = new Map(); // o mesmo para as quests que o jogador mandou completar
     this.active = new Set();
     this.drops = new Map();
     this.ready = new Set();
@@ -44,6 +46,9 @@ class GameState extends EventEmitter {
 
   /** O jogador clicou neste drop, e a resposta ainda não veio? */
   isTaking(id) { return this.taking.get(id) > Date.now(); }
+
+  /** O jogador mandou completar esta quest, e a resposta ainda não veio? */
+  isTurning(id) { return this.turning.get(id) > Date.now(); }
 
   dropList() { return [...this.drops.keys()].map((id) => this.drop(id)); }
 
@@ -67,14 +72,15 @@ class GameState extends EventEmitter {
   }
 
   #requirements(q) {
-    return values(q?.turnin).map(([, t]) => ({ itemId: int(t.ItemID), qty: int(t.iQty) }));
+    // Um item que não dá para ler vira o item 0, que ninguém tem: a quest fica com o jogador.
+    return values(q?.turnin).map(([, t]) => ({ itemId: int(t?.ItemID), qty: int(t?.iQty) }));
   }
 
   isReady(id) {
     if (!this.active.has(id)) return false;
     const needs = this.#requirements(this.quests.get(id));
     // Quests sem itens (só conversa) ou com tempo mínimo ficam com o jogador.
-    if (!needs.length || this.quests.get(id).iTime != null) return false;
+    if (!needs.length || int(this.quests.get(id).iTime) > 0) return false;
     return needs.every(({ itemId, qty }) => {
       const item = this.items.get(itemId);
       return item && item.qty >= qty && !item.equipped;
@@ -89,6 +95,12 @@ class GameState extends EventEmitter {
     const fits = this.#requirements(q).filter(({ qty }) => qty > 0)
       .map(({ itemId, qty }) => Math.floor(this.items.get(itemId).qty / qty));
     return Math.max(1, Math.min(MAX_TURN_INS, ...(fits.length ? fits : [1])));
+  }
+
+  /** Avisa de novo as quests prontas: um pedido pode ter se perdido com a conexão. */
+  remind() {
+    this.ready.clear();
+    this.#checkQuests();
   }
 
   #checkQuests() {
@@ -119,6 +131,7 @@ class GameState extends EventEmitter {
     const item = this.items.get(id) ?? { id, qty: 0, equipped: false, temp: false };
     item.qty = raw.iQtyNow != null ? int(raw.iQtyNow) : item.qty + int(raw.iQty ?? 1);
     if (raw.CharItemID != null) item.charId = int(raw.CharItemID);
+    if (raw.sES) item.slot = raw.sES;
     if (raw.bTemp != null) item.temp = !!int(raw.bTemp);
     this.items.set(id, item);
   }
@@ -152,7 +165,7 @@ class GameState extends EventEmitter {
       const id = int(raw.ItemID);
       this.#learn(id, raw);
       this.items.set(id, {
-        id, charId: int(raw.CharItemID), qty: int(raw.iQty), equipped: !!int(raw.bEquip), temp: false,
+        id, charId: int(raw.CharItemID), qty: int(raw.iQty), equipped: !!int(raw.bEquip), temp: false, slot: raw.sES,
       });
     }
   }
@@ -166,6 +179,8 @@ class GameState extends EventEmitter {
       this.ready.delete(id);
       this.emit('event', 'quest:accepted', this.quest(id) ?? { id });
       this.#checkQuests();
+    } else if (cmd === 'tryQuestComplete') {
+      this.turning.set(int(args[0]), Date.now() + 10000);
     } else if (cmd === 'getDrop') {
       this.taking.set(int(args[0]), Date.now() + 10000);
     } else if (cmd === 'buyItem') {
@@ -205,12 +220,13 @@ class GameState extends EventEmitter {
           if (!raw) continue;
           const id = int(raw.ItemID);
           this.#learn(id, raw);
-          this.banked.set(id, { id, charId: int(raw.CharItemID), qty: int(raw.iQty), equipped: false, temp: false });
+          this.banked.set(id, { id, charId: int(raw.CharItemID), qty: int(raw.iQty), equipped: false, temp: false, slot: raw.sES });
         }
         return;
       case 'getQuests':
       case 'getQuests2':
         for (const [key, q] of values(data.quests)) {
+          if (!q) continue;
           const id = int(q.QuestID ?? key);
           this.quests.set(id, q);
           for (const group of [q.oItems, q.oReqd, ...Object.values(q.oRewards ?? {})]) {
@@ -218,6 +234,11 @@ class GameState extends EventEmitter {
           }
         }
         break;
+      case 'acceptQuest':
+        if (data.bSuccess == null || int(data.bSuccess) !== 0) return;
+        this.active.delete(int(data.QuestID));
+        this.ready.delete(int(data.QuestID));
+        return;
       case 'dropItem':
         for (const [key, raw] of values(data.items)) {
           const id = int(raw.ItemID ?? key);
@@ -280,6 +301,7 @@ class GameState extends EventEmitter {
         const id = int(data.QuestID);
         const ok = int(data.bSuccess) !== 0;
         const quest = this.quest(id) ?? { id, name: '' };
+        this.turning.delete(id);
         if (ok) { this.active.delete(id); this.ready.delete(id); }
         this.emit('event', 'quest:result', { id, name: quest.name, ok, message: String(data.msg ?? '') });
         break;
@@ -288,7 +310,15 @@ class GameState extends EventEmitter {
       case 'unequipItem':
         // Também chega para outros jogadores; só marcamos itens que temos.
         if (this.userId != null && int(data.uid) !== this.userId) return;
-        { const item = this.items.get(int(data.ItemID)); if (item) item.equipped = cmd === 'equipItem'; }
+        {
+          const item = this.items.get(int(data.ItemID));
+          if (!item) break;
+          item.equipped = cmd === 'equipItem';
+          // Só vem o aviso do item novo: o que estava no mesmo lugar do corpo sai.
+          const slot = data.strES ?? item.slot;
+          item.slot = slot; // compras e drops não dizem o lugar
+          if (item.equipped && slot) for (const other of this.items.values()) if (other !== item && other.slot === slot) other.equipped = false;
+        }
         break;
       default:
         return;

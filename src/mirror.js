@@ -11,9 +11,9 @@ const MAX_BODY = 5 * 1024 * 1024;
 const LOCAL_HEADERS = /^(host|connection|keep-alive|proxy-.*|te|trailer|transfer-encoding|upgrade|expect|content-length|accept-encoding|origin|referer|cookie|sec-.*|if-.*|range)$/;
 
 class Mirror extends EventEmitter {
-  constructor({ bridge, fetch }) {
+  constructor({ bridge, fetch, title }) {
     super();
-    Object.assign(this, { bridge, fetch });
+    Object.assign(this, { bridge, fetch, title });
   }
 
   listen() {
@@ -70,6 +70,10 @@ class Mirror extends EventEmitter {
     if (/^\/game\/gamefiles\/game[^/]*\.swf$/i.test(pathname)) {
       this.emit('game-loading');
       return body;
+    }
+    // O fundo do login é nosso. O pedido à Artix continua o mesmo; só o que chega ao jogo muda.
+    if (this.title && /^\/game\/gamefiles\/title\/[^/]+\.swf$/i.test(pathname)) {
+      try { return this.title() ?? body; } catch (error) { this.emit('problem', `Fundo do login: ${error.message}`); return body; }
     }
     if (pathname === '/game/api/char/bank') {
       // Só anota no PC o que há no banco. Não faz pedido nenhum, e a resposta segue igual para o jogo.

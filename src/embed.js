@@ -41,9 +41,9 @@ public static class Embed {
 
   [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr h, uint key, byte alpha, uint flags);
   [DllImport("user32.dll")] static extern bool GetCursorPos(out Pos p);
-  [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] static extern bool ScreenToClient(IntPtr h, ref Pos p);
   [DllImport("user32.dll")] static extern short GetAsyncKeyState(int k);
-  [DllImport("user32.dll")] static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e);
+  [DllImport("user32.dll")] static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
 
   // ---- "Sempre aceitar" na lista de drops do jogo ----
   // O jogo desenha o certo verde e o X vermelho so na linha com o mouse. Achar os dois diz
@@ -87,7 +87,7 @@ public static class Embed {
 
     bool over = dropOn && Math.Abs(x - Always) < 8.5 && Math.Abs(m.Y - dropY) < 8 * s;
     if (!over) dropPress = false; else if (pressed) dropPress = true;
-    if (dropPress && dropSure) { dropPress = false; Accept(left, s, m); return; } // so clica com a linha confirmada
+    if (dropPress && dropSure) { dropPress = false; Accept(game, left, s, m); return; } // so clica com a linha confirmada
     if (++dropTick % 3 == 0 || dropFast || !dropSure) {
       int x0 = (int)(left + YesEdge * s), w = (int)((NoEdge - YesEdge) * s) + 1, y0 = (int)(m.Y - 24 * s), h = (int)(48 * s);
       var green = new Color[h]; var red = new Color[h];
@@ -131,15 +131,25 @@ public static class Embed {
   }
 
   // Um clique do jogador no icone vira um clique no certo do proprio jogo, na mesma linha.
-  static void Accept(double left, double s, Pos back) {
+  static void Accept(IntPtr game, double left, double s, Pos back) {
     for (int i = 0; i < 100 && (GetAsyncKeyState(1) & 0x8000) != 0; i++) Thread.Sleep(10);
     Pos m; GetCursorPos(out m); dropDown = false;
     if (Math.Abs(m.X - back.X) + Math.Abs(m.Y - back.Y) > 20 * s) return; // arrastou para fora: desistiu
     Console.WriteLine("drop always");
-    SetCursorPos((int)(left + Yes * s), dropY); Thread.Sleep(60);
-    mouse_event(2, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(50); mouse_event(4, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(60);
-    SetCursorPos(back.X, back.Y);
+    Tap(game, (int)(left + Yes * s), dropY);
     DropState(false, false);
+  }
+
+  static void Mouse(IntPtr game, uint what, int x, int y) {
+    Pos p = new Pos { X = x, Y = y }; ScreenToClient(game, ref p);
+    PostMessageW(game, what, (IntPtr)(what == 0x201 ? 1 : 0), (IntPtr)((p.Y << 16) | (p.X & 0xFFFF)));
+  }
+
+  // Clica so para o jogo: as mensagens vao para a janela dele, e o mouse do jogador nao se mexe.
+  // Vai tudo junto porque o jogador pode mexer o mouse: um movimento no meio desfaz o clique.
+  public static void Tap(IntPtr game, int x, int y) {
+    Mouse(game, 0x200, x, y); Mouse(game, 0x201, x, y); Mouse(game, 0x200, x, y); Mouse(game, 0x202, x, y);
+    Pos m; GetCursorPos(out m); Mouse(game, 0x200, m.X, m.Y);
   }
 
   // ---- Em que tela o jogo esta ----

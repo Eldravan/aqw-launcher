@@ -26,6 +26,7 @@ class Bridge extends EventEmitter {
     this.ledger = new ResumeLedger();
     this.current = null; // conexão ativa com o jogo
     this.nextAt = {};
+    this.lastAt = {}; // horário do último envio de cada pedido, do jogador ou dos plugins
     this.lastAny = 0; // horário do último pedido, que pode estar na fila
     this.listeners = new Map(); // "host:porta" -> promessa da porta local
     this.servers = new Set();
@@ -74,7 +75,7 @@ class Bridge extends EventEmitter {
           text = this.ledger.fromClient(text);
         } else {
           this.ledger.record(true);
-          this.#observe(() => { const msg = parseClient(text); if (msg) { this.emit('message', 'jogo', msg); this.state.onClient(msg); } });
+          this.#observe(() => { const msg = parseClient(text); if (msg) this.fromPlayer(msg); });
         }
         tcp.write(frame(text));
       }
@@ -86,6 +87,7 @@ class Bridge extends EventEmitter {
         const control = text[0] === '~';
         // O jogo recebe primeiro; só depois os plugins ficam sabendo.
         if (!game.destroyed) game.write(control ? frame(this.ledger.fromServer(text)) : Buffer.concat([raw, Buffer.from([0])]));
+        if (control && text[1] === 'R') this.#observe(() => this.state.remind()); // conexão retomada
         if (!control) this.#observe(() => { const msg = parseServer(text); if (msg) this.#server(msg); });
       }
     });
@@ -98,6 +100,13 @@ class Bridge extends EventEmitter {
     game.on('error', () => {});
     tcp.on('close', drop);
     game.on('close', drop);
+  }
+
+  /** Pedido feito pelo jogador, no jogo. */
+  fromPlayer(msg) {
+    this.lastAt[msg.cmd] = Date.now();
+    this.emit('message', 'jogo', msg);
+    this.state.onClient(msg);
   }
 
   #server(msg) {
@@ -117,9 +126,18 @@ class Bridge extends EventEmitter {
     this.lastAny = at;
     this.nextAt[cmd] = at + (COOLDOWN[cmd] ?? 1000);
     if (at > now) await new Promise((resolve) => setTimeout(resolve, at - now));
+    // O jogador pode ter feito o mesmo tipo de pedido há pouco, ou durante a espera. Confere de
+    // novo depois de esperar, porque outro pedido da fila pode ter saído nesse meio tempo.
+    const rest = COOLDOWN[cmd] ?? 0;
+    for (;;) {
+      const left = (this.lastAt[cmd] ?? 0) + rest - Date.now();
+      if (left <= 0 || left > rest) break; // mais que o intervalo: o relógio do PC voltou
+      await new Promise((resolve) => setTimeout(resolve, left));
+    }
     const finalArgs = stillValid() ?? args;
     const conn = this.current;
     if (!conn || conn.tcp.readyState !== 'open' || this.state.room == null) throw new Error('O jogo não está conectado.');
+    this.lastAt[cmd] = Date.now();
     this.ledger.record(false);
     conn.tcp.write(frame(command(cmd, this.state.room, finalArgs)));
     this.emit('message', 'plugin', { cmd, args: finalArgs });
@@ -137,6 +155,7 @@ class Bridge extends EventEmitter {
   async completeQuest(id, gap) {
     const check = () => {
       const quest = this.state.quest(id);
+      if (this.state.isTurning(id)) throw new Error('O jogador já pediu para completar essa quest.');
       if (!quest?.ready) throw new Error('Essa quest ainda não está pronta.');
       if (quest.needsRewardChoice) throw new Error('Essa quest pede para escolher a recompensa.');
       return [id, -1, false, quest.times, 'wvz']; // conta de novo na hora de enviar

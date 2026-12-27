@@ -2,12 +2,14 @@
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
-const { app, BrowserWindow, Menu, dialog, globalShortcut, ipcMain, protocol, screen, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, dialog, globalShortcut, ipcMain, nativeImage, protocol, screen, session, shell } = require('electron');
 const { Bridge } = require('./bridge');
 const { createEmbedder } = require('./embed');
 const { Engine } = require('./engine');
 const { GameState } = require('./game-state');
 const { Mirror } = require('./mirror');
+const { LoginArt } = require('./login-art');
+const { titleScreen } = require('./title');
 const { PluginManager } = require('./plugins');
 const { createQuestLog } = require('./quest-log');
 const { Suggester } = require('./suggest');
@@ -18,7 +20,7 @@ const { WikiMaps } = require('./wiki-maps');
 const { version } = require('../package.json'); // app.getVersion() é a do programa instalado, que pode ser mais antiga
 
 const UI_DIR = path.join(__dirname, '..', 'ui');
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ttf': 'font/ttf' };
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.bmp': 'image/bmp', '.gif': 'image/gif', '.avif': 'image/avif', '.ttf': 'font/ttf' };
 const ICON = path.join(__dirname, '..', 'assets', 'icon.png');
 const EMBEDS = process.platform === 'win32';
 const UI_CSP = "default-src 'none'; script-src launcher:; style-src launcher:; img-src launcher:; font-src launcher:";
@@ -46,9 +48,10 @@ function createConfig(file) {
   try { data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* primeira execução */ }
   const plugins = new Map(Object.entries(data.plugins ?? {}));
   let engine = typeof data.engine === 'string' ? data.engine : null;
+  let login = typeof data.login === 'string' ? data.login : ''; // imagem do login; veja login-art.js
   let updatePlugins = data.updatePlugins === true; // o launcher foi atualizado: faltam os plugins
   const save = () => {
-    fs.writeFileSync(`${file}.tmp`, JSON.stringify({ engine, ...(updatePlugins ? { updatePlugins } : {}), plugins: Object.fromEntries(plugins) }, null, 2));
+    fs.writeFileSync(`${file}.tmp`, JSON.stringify({ engine, ...(login ? { login } : {}), ...(updatePlugins ? { updatePlugins } : {}), plugins: Object.fromEntries(plugins) }, null, 2));
     fs.renameSync(`${file}.tmp`, file);
   };
   return {
@@ -56,6 +59,8 @@ function createConfig(file) {
     set: (id, value) => { plugins.set(id, value); save(); },
     get engine() { return engine && fs.existsSync(engine) ? engine : null; },
     set engine(value) { engine = value; save(); },
+    get login() { return login; },
+    set login(value) { login = value; save(); },
     get updatePlugins() { return updatePlugins; },
     set updatePlugins(value) { updatePlugins = value; save(); },
   };
@@ -67,8 +72,19 @@ function serveFile(root, name, headers = {}) {
     return new Response('Não encontrado', { status: 404 });
   }
   return new Response(fs.readFileSync(file), {
-    headers: { 'content-type': MIME[path.extname(file)] ?? 'application/octet-stream', ...headers },
+    headers: { 'content-type': MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream', ...headers },
   });
+}
+
+// O motor encolhe imagens pulando pontos, e as linhas ficam serrilhadas. Por isso a do login
+// vai do tamanho que o jogo tem em tela cheia neste monitor.
+function loginScreen(jpeg) {
+  const image = nativeImage.createFromBuffer(jpeg);
+  if (image.isEmpty()) return titleScreen(jpeg);
+  const { size, scaleFactor } = win && !win.isDestroyed() ? screen.getDisplayMatching(win.getBounds()) : screen.getPrimaryDisplay();
+  const height = Math.round(Math.min(size.width / 960, size.height / 550) * scaleFactor * 550);
+  const fitted = image.resize({ height, width: Math.round(height * image.getAspectRatio()), quality: 'best' });
+  return titleScreen({ ...fitted.getSize(), bgra: fitted.toBitmap() });
 }
 
 function lockDown(contents) {
@@ -128,8 +144,11 @@ app.whenReady().then(async () => {
   const plugins = new PluginManager({ dir: pluginsDir, config, bridge, state, createHost: createPluginHost,
     wiki: new WikiMaps(path.join(userData, 'mapas-da-wiki.json'), (url, init) => fetch(url, init)),
   });
+  const loginArt = new LoginArt({
+    dir: path.join(userData, 'imagens-do-login'), ready: path.join(userData, 'login.jpg'), own: path.join(UI_DIR, 'art', 'login.jpg'), config, build: loginScreen,
+  });
   const mirror = new Mirror({
-    bridge, fetch: (url, init) => game.fetch(url, init),
+    bridge, fetch: (url, init) => game.fetch(url, init), title: () => loginArt.screen(),
   });
   const engine = new Engine(userData);
   const updater = new Updater({
@@ -167,7 +186,7 @@ app.whenReady().then(async () => {
   } catch { /* nenhum aviso ainda */ }
   const snapshot = () => ({
     engine: config.engine, running: engine.running, online,
-    version, update: updater.state, pluginUpdate: pluginUpdater.state, embedded: Boolean(embedder), plugins: plugins.list(), recentDrops, activity,
+    version, update: updater.state, pluginUpdate: pluginUpdater.state, embedded: Boolean(embedder), plugins: plugins.list(), recentDrops, activity, login: loginArt.state(),
   });
   const refresh = () => toUi('state', snapshot());
   const note = (text, plugin = 'Launcher') => {
@@ -302,6 +321,7 @@ app.whenReady().then(async () => {
       const icon = plugins.iconFile(plugin); // aparece só como imagem, então não roda nada
       return icon ? serveFile(path.dirname(icon), path.basename(icon), { 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'" }) : new Response(null, { status: 404 });
     }
+    if (pathname.startsWith('/login-image/')) return serveFile(loginArt.dir, pathname.slice('/login-image/'.length));
     return serveFile(UI_DIR, pathname === '/' ? '/index.html' : pathname, { 'content-security-policy': UI_CSP });
   });
 
@@ -321,6 +341,25 @@ app.whenReady().then(async () => {
     config.engine = filePaths[0];
     await engine.stop(); // o jogo abre sozinho, então a troca quase sempre é com ele aberto
     refresh();
+    play();
+  });
+  // A lista de imagens acompanha a pasta: basta colocar o arquivo lá.
+  let loginWatch = null;
+  const watchLogin = () => {
+    fs.mkdirSync(loginArt.dir, { recursive: true });
+    if (loginWatch) return;
+    let timer;
+    loginWatch = fs.watch(loginArt.dir, () => { clearTimeout(timer); timer = setTimeout(refresh, 500); });
+    loginWatch.on('error', () => { loginWatch?.close(); loginWatch = null; refresh(); }); // apagaram a pasta
+  };
+  try { watchLogin(); } catch (error) { console.warn('[login]', error.message); }
+  fromUi('open-login-folder', () => { watchLogin(); return shell.openPath(loginArt.dir); });
+  fromUi('choose-login', async (name, jpeg) => {
+    loginArt.choose(String(name), jpeg);
+    refresh();
+    // O jogo só lê a imagem ao abrir. Na tela de login ele reabre sozinho; jogando, ninguém é desconectado.
+    if (!engine.running || online) return;
+    await engine.stop();
     play();
   });
   fromUi('set-enabled', (id, on) => plugins.setEnabled(id, on));

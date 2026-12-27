@@ -74,6 +74,14 @@ h2::after { content:""; flex:1; min-width:20px; height:1px; background:linear-gr
 .setting.row .red { flex:none; }
 .setting textarea, .setting input[type=text] { display:block; width:100%; margin-top:8px; resize:vertical; }
 .setting input[type=number] { flex:none; width:84px; text-align:center; }
+.setting .head { display:flex; align-items:center; justify-content:space-between; gap:14px; }
+.setting .head > span { min-width:0; }
+.pictures { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:10px; }
+.pictures button { min-width:0; padding:3px; border:2px solid #4a4a4a; border-radius:6px; background:#000000d0; }
+.pictures button:hover { border-color:#b98127; }
+.pictures button[aria-pressed=true] { border-color:#ffd860; background:linear-gradient(90deg,#08668f,#0c3447 65%,#101a20); }
+.pictures img, .pictures .none { display:grid; place-items:center; width:100%; aspect-ratio:960/550; object-fit:cover; border-radius:3px; background:#111; color:var(--gold); font:400 24px "Black Chancery",serif; }
+.pictures .name { display:block; padding:3px 2px 1px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; }
 .recent { display:grid; gap:1px; margin-top:10px; }
 .recent small { margin-bottom:4px; }
 .recent button { display:flex; justify-content:space-between; gap:8px; padding:6px 10px; border:0; background:linear-gradient(#222,#0f0f0f); text-align:left; overflow-wrap:anywhere; }

@@ -6,6 +6,8 @@ contextBridge.exposeInMainWorld('launcher', {
   state: call('state'),
   play: call('play'),
   chooseEngine: call('choose-engine'),
+  openLoginFolder: call('open-login-folder'),
+  chooseLogin: call('choose-login'),
   setEnabled: call('set-enabled'),
   setSetting: call('set-setting'),
   capturingKey: call('capturing-key'),

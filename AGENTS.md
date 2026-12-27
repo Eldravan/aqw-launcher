@@ -1,6 +1,6 @@
 # Doomgate: guia para outro agente
 
-Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 1.0.6. A lista completa de funções e eventos fica no [README](README.md).
+Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 1.0.7. A lista completa de funções e eventos fica no [README](README.md).
 
 ## 1. O que é
 
@@ -71,13 +71,19 @@ O chat fica dentro do programa da Artix, então `typing.js` usa um gancho de tec
 
 ### Ícone "sempre aceitar" nos drops
 
-Aparece na lista Custom Drops do jogo, na linha com o mouse, se um plugin ligado tiver uma opção `list` com `"suggest": "drops"`. O jogo só desenha o ✓ e o ✗ nessa linha, então `embed.js` procura as cores dos dois na tela para saber se a lista está aberta e em que altura pôr o ícone. Esperar o jogo desenhar atrasava o ícone, então `embed.js` guarda as linhas já vistas, mostra o ícone na hora e confirma em até 150 ms. O clique só vale com a linha confirmada. A janela dele deixa o mouse passar, senão o jogo esconderia os botões. O clique vira um clique no ✓ do jogo, e o `getDrop` que o jogo manda em seguida diz qual foi o item. Se a Artix mudar as cores ou o lugar dos botões, ajuste as medidas em `embed.js`.
+Aparece na lista Custom Drops do jogo, na linha com o mouse, se um plugin ligado tiver uma opção `list` com `"suggest": "drops"`. O jogo só desenha o ✓ e o ✗ nessa linha, então `embed.js` procura as cores dos dois na tela para saber se a lista está aberta e em que altura pôr o ícone. Esperar o jogo desenhar atrasava o ícone, então `embed.js` guarda as linhas já vistas, mostra o ícone na hora e confirma em até 150 ms. O clique só vale com a linha confirmada. A janela dele deixa o mouse passar, senão o jogo esconderia os botões. O clique vira um clique no ✓ do jogo, por mensagens enviadas só à janela dele (`Tap`): **nunca mova nem clique com o mouse do jogador** (`SetCursorPos`, `mouse_event`). As quatro mensagens vão juntas, porque um movimento do mouse no meio desfaz o clique. O `getDrop` que o jogo manda em seguida diz qual foi o item. Se a Artix mudar as cores ou o lugar dos botões, ajuste as medidas em `embed.js`.
+
+### Fundo do login
+
+O jogo pergunta à Artix qual é o fundo (`sBG`, em `gameversion`) e baixa o arquivo de `gamefiles/title/`. `mirror.js` faz o mesmo pedido de sempre, mas entrega ao jogo o nosso: `title.js` monta um SWF com `ui/art/login.jpg` (3840x2160) e uma classe `TitleScreen`, igual em formato ao da Artix e sem nada copiado dele. O motor encolhe imagens pulando pontos e serrilha as linhas, então `loginScreen`, em `main.js`, entrega a imagem do tamanho que o jogo tem em tela cheia naquele monitor, sem compressão. A peça precisa estar também na linha do tempo principal, senão o fundo fica preto. Nada é enviado à Artix sobre isso, e o arquivo deles no PC não muda. Se algo falhar, fica o fundo original.
+
+O jogador escolhe a imagem na aba Launcher: a do Doomgate, a original do jogo ou uma da pasta `imagens-do-login`, dentro do perfil (`login-art.js`). A lista acompanha a pasta sozinha. A janela de plugins converte a escolhida para JPEG, corta no formato 960x550 e grava em `login.jpg`, no perfil; a imagem da pasta não muda. O jogo só lê o fundo ao abrir: na tela de login ele reabre sozinho, e com a conta conectada a troca espera a próxima vez, para não derrubar ninguém. Se a imagem sair da pasta, volta a do Doomgate. As imagens do jogador nunca saem do PC.
 
 ### Atualização
 
 Há dois jeitos, e `updater.js` escolhe sozinho. Nos dois, ele confere o SHA-256 que o GitHub informa.
 
-**Leve**, a normal: baixa só o nosso código (cerca de 0,5 MB), guarda em `codigo`, no perfil, e reabre. `boot.js` passa a abrir por ele, e o programa instalado não muda. É usada se a versão tiver o arquivo `AQW-Launcher-<versão>-codigo-electron-<versão do Electron>.asar` com o mesmo Electron do programa instalado. Se o código baixado não abrir duas vezes seguidas, `boot.js` volta ao instalado, e a próxima tentativa usa o instalador. A leve não troca `boot.js` nem `light.js`: **se mudar um deles, não envie o `.asar` nessa versão**. Mantenha em `main.js` o evento `launcher-opened`, que avisa que abriu; sem ele, a versão é tratada como quebrada. Use a versão do `package.json`, e não `app.getVersion()`, que é a do programa instalado.
+**Leve**, a normal: baixa só o nosso código (cerca de 1 MB), guarda em `codigo`, no perfil, e reabre. `boot.js` passa a abrir por ele, e o programa instalado não muda. É usada se a versão tiver o arquivo `AQW-Launcher-<versão>-codigo-electron-<versão do Electron>.asar` com o mesmo Electron do programa instalado. Se o código baixado não abrir duas vezes seguidas, `boot.js` volta ao instalado, e a próxima tentativa usa o instalador. A leve não troca `boot.js` nem `light.js`: **se mudar um deles, não envie o `.asar` nessa versão**. Mantenha em `main.js` o evento `launcher-opened`, que avisa que abriu; sem ele, a versão é tratada como quebrada. Use a versão do `package.json`, e não `app.getVersion()`, que é a do programa instalado.
 
 **Completa**, quando não há `.asar` que sirva: baixa o instalador e o abre com `/S --updated --force-run`: ele instala por cima, em silêncio, e reabre o launcher. Só funciona no Windows com o launcher instalado; rodando pelo código, o botão só indica a página. A versão publicada precisa ter o instalador **fora do zip**, com o nome exato `AQW-Launcher-<versão>-instalador.exe`, e uma tag `v1.2.3`. Não mude `appId` nem o nome do produto, ou a atualização vira outro programa.
 
@@ -102,7 +108,10 @@ O jogador clica em **Atualizar os plugins**, ou atualiza o launcher: nesse caso 
 
 - Diárias, semanais, mensais (`sField`) e únicas (`bOnce`) são entregues uma vez. As outras, até 250 de uma vez.
 - Item equipado ou no banco não conta.
-- Quests sem itens, com tempo mínimo (`iTime`) ou com escolha de recompensa ficam com o jogador.
+- Quests sem itens, com tempo mínimo (`iTime` maior que zero) ou com escolha de recompensa ficam com o jogador.
+- Ao trocar de equipamento, o jogo só avisa o item novo. O que estava no mesmo lugar do corpo (`sES`, ou `strES` no aviso) sai.
+- Os dados das quests (`quests`) continuam valendo ao sair e entrar, porque o jogo pode não pedir de novo. As quests aceitas, não.
+- Um pedido pode ficar sem resposta, por exemplo quando a conexão é retomada. O Auto Turn In espera 10 segundos e tenta de novo, no máximo três vezes. Uma recusa sem motivo tem só mais uma tentativa. Quando a conexão é retomada (`~R`), o launcher avisa de novo as quests prontas (`remind`).
 
 ## 3. Como criar um plugin
 
@@ -270,6 +279,8 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 | Aceitar drops pedia sem parar um item já no limite | Com o item cheio no banco, o jogo continua dropando e recusa cada pedido. `game-state.js` compara a quantidade com o `iStk` do item; antes de o jogador abrir o banco, vale a primeira recusa: `getDrop` com `bSuccess: 0`, `bBank: 1` e `iQtyNow`, a quantidade no banco |
 | Clique no ícone "sempre aceitar" pedia o item duas vezes | O clique entra na lista, e o plugin pedia o mesmo item junto com o jogo; `acceptDrop` agora recusa enquanto o pedido do jogador espera resposta (`isTaking`) |
 | Ícone "sempre aceitar" aparecia com fade | O Windows anima a janela ao mostrar, cerca de 0,2 s, e desligar isso com `DWMWA_TRANSITIONS_FORCEDISABLED` não funcionou; a janela fica aberta e `embed.js` só muda a opacidade, sem passar pelo Electron |
+| Clique no ícone "sempre aceitar" movia o mouse do jogador | Usava `SetCursorPos` e `mouse_event`; agora `Tap`, em `embed.js`, manda as mensagens do clique só para a janela do jogo |
+| Quest pronta que não era completada | Eram onze causas, no plugin e no launcher, com os testes de cada uma: [issue 2](https://github.com/Eldravan/aqw-launcher/issues/2) |
 | Atividade sumia ao reabrir | Ficava só na memória; agora vai para `atividade.json`, no perfil |
 | Launcher poderia não abrir depois de atualizar | O instalador baixado ainda estava em uso ao ser apagado; `updater.js` ignora esse erro e tenta de novo depois |
 | `app.quit()` não fecha o launcher | A janela de plugins cancela o próprio fechamento para só se esconder; feche `win`, que derruba a outra |
@@ -283,6 +294,8 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 
 ## 7. O que falta
 
+- Confirmar que o fundo do login volta ao sair da conta. A escolha da imagem já foi usada no jogo.
+- Confirmar no jogo as correções da 1.0.7: o Auto Turn In e o clique no ícone "sempre aceitar" sem mexer no mouse. O clique já funcionou no motor da Artix, com uma tela de teste.
 - Confirmar no jogo que a quest completa com um item retirado do banco. A leitura da lista e a contagem do item retirado já funcionaram no jogo.
 - Confirmar no jogo a sala privada do Sugerir mapas.
 - Testar a atualização leve em um launcher instalado, com o jogo aberto. Da 1.0.5 para a 1.0.6, pelo GitHub, ela já funcionou com o programa publicado e um perfil de teste.
@@ -291,11 +304,16 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 - Confirmar o ícone "sempre aceitar" em tela cheia e com a lista cheia de drops. Ele já funcionou no jogo.
 - Testar o gancho do `/join` com outros antivírus. As sugestões já funcionaram no jogo.
 - Testar no jogo a tecla de coletar drops (F9), vários drops caindo juntos e uma espera (`delay`) diferente da padrão. A tecla de completar quests (F8), a coleta automática e a espera de 1 segundo com o atraso sorteado já funcionaram.
-- Testar completar a mesma quest várias vezes, quests diárias e de member, e drops com o inventário cheio.
+- Testar quests diárias e de member, e drops com o inventário cheio.
 - Testar no Linux e no PC de outra pessoa.
 - Testar o botão **Atualizar** com uma versão publicada e o jogo aberto. Ele já funcionou com um programa de teste e um servidor local.
 
 ## 8. Histórico
+
+**1.0.7**
+- Auto Turn In 1.4.0: tenta de novo quando o pedido não sai ou fica sem resposta, e completa o que já estava pronto ao mudar as opções. O launcher também reconhece melhor quando a quest está pronta ([issue 2](https://github.com/Eldravan/aqw-launcher/issues/2)).
+- Novo fundo na tela de login, também em tela cheia, e escolha da imagem na aba Launcher: a do Doomgate, a do jogo ou uma da pasta do jogador.
+- O ícone "sempre aceitar" não mexe mais no mouse do jogador ([issue 3](https://github.com/Eldravan/aqw-launcher/issues/3)).
 
 **1.0.6**
 - Aceitar drops 1.3.0: não pede item que já está no limite nem insiste em item recusado, e pega na hora os drops que esperavam quando abre espaço ([issue 1](https://github.com/Eldravan/aqw-launcher/issues/1)).

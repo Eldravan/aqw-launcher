@@ -1,7 +1,7 @@
 {
   "name": "Auto Turn In",
   "description": "Completa as quests em que você já juntou todos os itens, sozinho ou com uma tecla. Quests em que você escolhe a recompensa ficam com você.",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "main": "main.js",
   "permissions": [
     "quests"

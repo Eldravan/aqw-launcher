@@ -31,6 +31,8 @@ Entre quests diferentes, o jogo exige pelo menos 1250 ms, mesmo com uma espera m
 
 ## Bom saber
 
+Se o servidor não responder em 10 segundos, ele tenta de novo, no máximo três vezes. Se a conexão cair antes do envio, ele completa quando ela voltar. Se o jogo recusar sem dizer o motivo, ele tenta só mais uma vez.
+
 Se você tem itens para completar a mesma quest várias vezes, ela é completada tudo de uma vez. Para aproveitar isso, desligue **Completar sozinho** e use a tecla: no automático, ela é completada logo na primeira.
 
 **Permissão:** ver e completar quests.

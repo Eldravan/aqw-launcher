@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const net = require('node:net');
 const zlib = require('node:zlib');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { EventEmitter, once } = require('node:events');
 const { Framer, frame, parseServer, parseClient } = require('../src/protocol');
@@ -207,11 +208,12 @@ test('ponte: soma um atraso sorteado de 100 a 1000 ms a cada pedido', async (t) 
   state.onServer({ cmd: 'dropItem', data: { items: { 1: { ItemID: 1, sName: 'A' }, 2: { ItemID: 2, sName: 'B' }, 3: { ItemID: 3, sName: 'C' } } } });
   const draws = [0, 0.5, 0.9999];
   t.mock.method(Math, 'random', () => draws.shift());
-  t.mock.method(Date, 'now', () => 10000);
+  let clock = 10000;
+  t.mock.method(Date, 'now', () => clock);
   const waits = [];
-  t.mock.method(globalThis, 'setTimeout', (fn, ms) => { waits.push(ms); queueMicrotask(fn); });
+  t.mock.method(globalThis, 'setTimeout', (fn, ms) => { waits.push(ms); clock += ms; queueMicrotask(fn); });
   for (const id of [1, 2, 3]) await bridge.acceptDrop(id, 600);
-  assert.deepEqual(waits, [100, 100 + 600 + 325, 1025 + 600 + 1000]);
+  assert.deepEqual(waits, [100, 600 + 325, 600 + 1000]);
 });
 
 test('espelho: aponta os servidores para a ponte e recusa sites', async (t) => {
@@ -800,4 +802,250 @@ test('drops: ao abrir espaço, os que já esperavam são pedidos na hora, uma ve
   await settle();
   await send('sellItem', { ItemID: 5, iQty: 1 });
   assert.deepEqual(asked, [5, 8, 8]);
+});
+
+// ---- Auto Turn In: cenários em que a quest ficava pronta e não era completada ----
+async function turnInPlugin(t, saved = {}, quest = {}) {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const q = { id: 5, name: 'Ossos', ready: true, times: 1, limit: null, once: false, member: false, needsRewardChoice: false, ...quest };
+  const world = { quests: [q], asked: 0, answer: async () => {} };
+  const plugin = await runPlugin(t, 'entregar-quest', { espera: 400, ...saved }, { quests: {
+    list: async () => world.quests.map((x) => ({ ...x })),
+    complete: async (id) => { world.asked++; await world.answer(id); },
+  } });
+  const flush = () => new Promise((resolve) => setImmediate(resolve));
+  const pass = async (seconds) => { for (let i = 0; i < seconds * 10; i++) { t.mock.timers.tick(100); await flush(); } };
+  await flush();
+  return { ...plugin, world, q, pass };
+}
+
+test('auto turn in: sem resposta do servidor, tenta de novo e para depois de três vezes', async (t) => {
+  const { world, pass, emit, q } = await turnInPlugin(t);
+  await pass(5);
+  assert.equal(world.asked, 1, 'não insiste enquanto espera a resposta');
+  await pass(12);
+  assert.equal(world.asked, 2);
+  await pass(120);
+  assert.equal(world.asked, 3);
+  emit('quest:ready', q); // reaceita e pronta de novo: vale como nova
+  await pass(5);
+  assert.equal(world.asked, 4);
+});
+
+test('auto turn in: se o pedido não saiu, completa quando a conexão volta', async (t) => {
+  const { world, pass, emit, notes } = await turnInPlugin(t, {}, { ready: false });
+  world.answer = async () => { throw new Error('O jogo não está conectado.'); };
+  world.quests[0].ready = true;
+  emit('quest:ready', world.quests[0]);
+  await pass(20);
+  world.answer = async (id) => { world.quests[0].ready = false; emit('quest:result', { id, name: 'Ossos', ok: true, message: '' }); };
+  const before = world.asked;
+  await pass(10);
+  assert.equal(world.asked, before + 1);
+  assert.match(notes.at(-1), /completada/);
+  await pass(60);
+  assert.equal(world.asked, before + 1, 'depois de completada, não pede mais');
+});
+
+test('auto turn in: ligar o automático ou tirar da lista completa a que já estava pronta', async (t) => {
+  const { world, pass, emit } = await turnInPlugin(t, { automatico: false, ignorar: ['Ossos'] });
+  await pass(5);
+  emit('settings', { automatico: true, tecla: 'F8', espera: 400, ignorar: ['Ossos'] });
+  await pass(5);
+  assert.equal(world.asked, 0);
+  emit('settings', { automatico: true, tecla: 'F8', espera: 400, ignorar: [] });
+  await pass(5);
+  assert.equal(world.asked, 1);
+});
+
+test('auto turn in: recusa sem motivo tenta mais uma vez; quest com limite, não', async (t) => {
+  const { world, pass, emit } = await turnInPlugin(t);
+  world.answer = async (id) => emit('quest:result', { id, name: 'Ossos', ok: false, message: '' });
+  emit('quest:result', { id: 5, name: 'Ossos', ok: false, message: '' });
+  await pass(120);
+  assert.equal(world.asked, 2);
+});
+
+test('auto turn in: quest com limite recusada não é pedida de novo', async (t) => {
+  const { world, pass, emit, notes } = await turnInPlugin(t, {}, { limit: 'daily' });
+  emit('quest:result', { id: 5, name: 'Ossos', ok: false, message: '' });
+  await pass(120);
+  assert.equal(world.asked, 1);
+  assert.match(notes.at(-1), /limite por dia/);
+});
+
+test('quest: trocar de arma ou armadura libera a anterior para a quest', () => {
+  const { s } = questState({ turnin: [{ ItemID: 10, iQty: 1 }] });
+  s.userId = 1;
+  s.onServer({ cmd: 'loadInventoryBig', data: { items: [
+    { ItemID: 10, CharItemID: 99, iQty: 1, bEquip: 1, sES: 'Weapon' }, { ItemID: 11, CharItemID: 98, iQty: 1, bEquip: 0, sES: 'Weapon' },
+    { ItemID: 12, CharItemID: 97, iQty: 1, bEquip: 1, sES: 'he' },
+  ] } });
+  s.onClient({ cmd: 'acceptQuest', args: ['5'] });
+  assert.equal(s.isReady(5), false);
+  s.onServer({ cmd: 'equipItem', data: { uid: 1, ItemID: 11, strES: 'Weapon' } });
+  assert.equal(s.isReady(5), true);
+  assert.equal(s.items.get(12).equipped, true, 'outro lugar do corpo continua');
+  assert.equal(s.items.get(11).equipped, true);
+});
+
+test('quest: aceite recusado pelo servidor não fica valendo', () => {
+  const { s, get } = questState();
+  s.onClient({ cmd: 'acceptQuest', args: ['5'] });
+  s.onServer({ cmd: 'acceptQuest', data: { bSuccess: 0, QuestID: 5 } });
+  s.onServer({ cmd: 'addItems', data: { items: { 10: { iQtyNow: 9 } } } });
+  assert.equal(get('quest:ready').length, 0);
+  s.onClient({ cmd: 'acceptQuest', args: ['5'] });
+  s.onServer({ cmd: 'acceptQuest', data: { bSuccess: 1, QuestID: 5 } });
+  assert.equal(get('quest:ready').length, 1);
+});
+
+test('quest: depois de sair e entrar, vale a quest que o jogo já conhecia', () => {
+  const { s, get } = questState();
+  s.reset(); // conexão nova; o jogo guarda os dados e não pede de novo
+  s.onClient({ cmd: 'acceptQuest', args: ['5'] });
+  s.onServer({ cmd: 'addItems', data: { items: { 10: { iQtyNow: 3 } } } });
+  assert.equal(get('quest:ready').length, 1);
+  assert.equal(get('quest:ready')[0].name, 'Ossos');
+});
+
+test('quest: tempo mínimo zero é o mesmo que não ter', () => {
+  const ready = (iTime) => {
+    const { s } = questState({ iTime });
+    s.onClient({ cmd: 'acceptQuest', args: ['5'] });
+    s.onServer({ cmd: 'addItems', data: { items: { 10: { iQtyNow: 3 } } } });
+    return s.isReady(5);
+  };
+  assert.deepEqual([ready(null), ready(0), ready('0'), ready(30)], [true, true, true, false]);
+});
+
+test('ponte: conta também a quest que o jogador completou para respeitar o mínimo do jogo', async (t) => {
+  t.mock.method(Math, 'random', () => 0);
+  const state = new GameState();
+  const bridge = new Bridge(state);
+  const sent = [];
+  bridge.current = { tcp: { readyState: 'open', write: () => sent.push(Date.now()) } };
+  state.onServer({ cmd: 'moveToArea', data: { areaId: 7 } });
+  state.onServer({ cmd: 'getQuests', data: { quests: { 5: { QuestID: 5, turnin: [{ ItemID: 8, iQty: 1 }] }, 6: { QuestID: 6, turnin: [{ ItemID: 9, iQty: 1 }] } } } });
+  state.onServer({ cmd: 'addItems', data: { items: { 8: { iQty: 1 }, 9: { iQty: 1 } } } });
+  for (const id of ['5', '6']) state.onClient({ cmd: 'acceptQuest', args: [id] });
+  const start = Date.now();
+  bridge.fromPlayer({ cmd: 'tryQuestComplete', args: ['6'] });
+  await assert.rejects(bridge.completeQuest(6), /já pediu/);
+  await bridge.completeQuest(5, 400);
+  assert.ok(sent[0] - start >= 1250, `intervalo de ${sent[0] - start} ms`);
+});
+
+test('quest: arma comprada no jogo também é liberada ao trocar', () => {
+  const { s } = questState({ turnin: [{ ItemID: 20, iQty: 1 }] });
+  s.userId = 1;
+  s.onClient({ cmd: 'acceptQuest', args: ['5'] });
+  s.onClient({ cmd: 'buyItem', args: ['20'] });
+  s.onServer({ cmd: 'buyItem', data: { bitSuccess: 1, CharItemID: 50, iQty: 1 } }); // vem sem dizer o lugar do corpo
+  s.onServer({ cmd: 'equipItem', data: { uid: 1, ItemID: 20, strES: 'Weapon' } });
+  assert.equal(s.isReady(5), false);
+  s.onServer({ cmd: 'equipItem', data: { uid: 1, ItemID: 10, strES: 'Weapon' } });
+  assert.equal(s.isReady(5), true);
+});
+
+test('quest: dados incompletos de uma quest não travam as outras', () => {
+  const { s, get } = questState();
+  s.onServer({ cmd: 'getQuests', data: { quests: { 1: null, 2: { QuestID: 2, sName: 'Quebrada', turnin: [null] }, 6: { QuestID: 6, sName: 'Boa', turnin: [{ ItemID: 10, iQty: 1 }] } } } });
+  for (const id of ['2', '6']) s.onClient({ cmd: 'acceptQuest', args: [id] });
+  assert.deepEqual(get('quest:ready').map((q) => q.name), ['Boa']);
+});
+
+test('ponte: conexão retomada avisa de novo as quests prontas', async (t) => {
+  let peer;
+  const server = net.createServer((sock) => { peer = sock; sock.on('error', () => {}); }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const state = new GameState();
+  const bridge = new Bridge(state, { allowHost: () => true });
+  t.after(() => { bridge.close(); peer?.destroy(); server.close(); });
+  state.onServer({ cmd: 'getQuests', data: { quests: { 5: { QuestID: 5, sName: 'Q', turnin: [{ ItemID: 8, iQty: 1 }] } } } });
+  state.onServer({ cmd: 'addItems', data: { items: { 8: { iQty: 1 } } } });
+  const ready = [];
+  state.on('event', (name, data) => { if (name === 'quest:ready') ready.push(data.id); });
+  state.onClient({ cmd: 'acceptQuest', args: ['5'] });
+  assert.deepEqual(ready, [5]);
+  const game = net.connect(await bridge.portFor('127.0.0.1', server.address().port), '127.0.0.1');
+  await Promise.all([once(server, 'connection'), once(game, 'connect')]);
+  game.write(frame('~rtok,9,3,1'));
+  await once(peer, 'data');
+  peer.write(frame('~R4'));
+  await once(game, 'data');
+  await settle();
+  assert.deepEqual(ready, [5, 5]);
+});
+
+test('ponte: a espera pelo jogador não junta dois pedidos dos plugins', async (t) => {
+  t.mock.method(Math, 'random', () => 0);
+  const state = new GameState();
+  const bridge = new Bridge(state);
+  const sent = [];
+  bridge.current = { tcp: { readyState: 'open', write: () => sent.push(Date.now()) } };
+  state.onServer({ cmd: 'moveToArea', data: { areaId: 7 } });
+  state.onServer({ cmd: 'getQuests', data: { quests: Object.fromEntries([5, 6].map((id) => [id, { QuestID: id, turnin: [{ ItemID: id, iQty: 1 }] }])) } });
+  state.onServer({ cmd: 'addItems', data: { items: { 5: { iQty: 1 }, 6: { iQty: 1 } } } });
+  for (const id of ['5', '6']) state.onClient({ cmd: 'acceptQuest', args: [id] });
+  bridge.fromPlayer({ cmd: 'tryQuestComplete', args: ['99'] });
+  await Promise.all([bridge.completeQuest(5, 400), bridge.completeQuest(6, 400)]);
+  assert.ok(sent[1] - sent[0] >= 1245, `intervalo de ${sent[1] - sent[0]} ms`);
+});
+
+test('login: o fundo é nosso, e o pedido à Artix continua igual', async (t) => {
+  const { titleScreen } = require('../src/title');
+  const jpeg = fs.readFileSync(path.join(__dirname, '..', 'ui', 'art', 'login.jpg'));
+  const swf = titleScreen(jpeg);
+  assert.equal(swf.toString('latin1', 0, 3), 'FWS');
+  assert.equal(swf.readUInt32LE(4), swf.length);
+  assert.ok(swf.includes(jpeg) && swf.includes('TitleScreen'));
+  assert.throws(() => titleScreen(Buffer.from('não é foto')), /JPEG/);
+  const small = titleScreen({ width: 2, height: 1, bgra: Buffer.from([1, 2, 3, 255, 4, 5, 6, 255]) }); // sem perdas
+  assert.equal(small.readUInt32LE(4), small.length);
+  const at = small.indexOf(Buffer.from([1, 0, 5, 2, 0, 1, 0]));
+  assert.deepEqual([...zlib.inflateSync(small.subarray(at + 7))], [0, 3, 2, 1, 0, 6, 5, 4]);
+
+  const asked = [];
+  let title = () => swf;
+  const mirror = new Mirror({ bridge: {}, title: () => title(), fetch: async (url) => { asked.push(url); return new Response('original'); } });
+  t.after(() => mirror.close());
+  const port = await mirror.listen();
+  const get = async (file) => Buffer.from(await (await fetch(`http://127.0.0.1:${port}/game/gamefiles/${file}`)).arrayBuffer());
+  assert.ok((await get('title/Generic2.swf')).equals(swf));
+  assert.deepEqual(asked, ['https://game.aq.com/game/gamefiles/title/Generic2.swf']);
+  assert.equal((await get('maps/battleon.swf')).toString(), 'original');
+  title = () => { throw new Error('sem imagem'); }; // sem a nossa imagem, fica a do jogo
+  assert.equal((await get('title/Outro.swf')).toString(), 'original');
+});
+
+test('login: a imagem escolhida vem da pasta do jogador', (t) => {
+  const { LoginArt } = require('../src/login-art');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'login-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const own = path.join(__dirname, '..', 'ui', 'art', 'login.jpg');
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, 0, 55, 0, 96, 1, 1, 0x11, 0, 0xff, 0xd9]);
+  const dir = path.join(root, 'imagens');
+  const config = { login: '' };
+  const art = new LoginArt({ dir, ready: path.join(root, 'login.jpg'), own, config });
+  assert.deepEqual(art.state(), { images: [], current: '' }); // sem a pasta
+  fs.mkdirSync(dir);
+  for (const name of ['foto 10.PNG', 'foto 2.webp', 'nota.txt']) fs.writeFileSync(path.join(dir, name), 'x');
+  fs.mkdirSync(path.join(dir, 'pasta.png'));
+  assert.deepEqual(art.images().map(({ name }) => name), ['foto 2.webp', 'foto 10.PNG']);
+
+  assert.ok(art.screen().includes(fs.readFileSync(own)));
+  art.choose('foto 2.webp', new Uint8Array(jpeg));
+  assert.equal(art.state().current, 'foto 2.webp');
+  assert.ok(art.screen().includes(jpeg));
+  for (const [name, data] of [['../fora.png', jpeg], ['nota.txt', jpeg], ['foto 10.PNG', Buffer.from('não é foto')], ['foto 10.PNG', null]]) {
+    assert.throws(() => art.choose(name, data));
+  }
+  assert.equal(config.login, 'foto 2.webp'); // a recusada não muda nada
+  art.choose(':jogo');
+  assert.equal(art.screen(), null);
+  config.login = 'foto 2.webp';
+  fs.rmSync(path.join(dir, 'foto 2.webp')); // apagada da pasta: volta a do Doomgate
+  assert.equal(art.state().current, '');
+  assert.ok(art.screen().includes(fs.readFileSync(own)));
 });

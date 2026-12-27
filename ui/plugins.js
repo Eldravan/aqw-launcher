@@ -200,11 +200,71 @@ function pluginsField() {
     el('button', { className: 'red', textContent: step === 'error' ? 'Tentar de novo' : 'Atualizar', disabled: working, onclick: () => launcher.updatePlugins() }));
 }
 
+let login = { images: [], current: '' }; // imagens da pasta e a escolhida
+let loginView = null; // fica pronta entre um desenho e outro, para as miniaturas não piscarem
+
+/** Converte para JPEG no formato da tela do jogo (960x550), cortando as sobras e sem ampliar. */
+async function loginJpeg(src) {
+  const image = new Image();
+  image.src = src;
+  await image.decode();
+  const { naturalWidth: w, naturalHeight: h } = image;
+  const width = Math.min(w, h * 960 / 550);
+  const height = width * 550 / 960;
+  const canvas = el('canvas', { width: Math.max(1, Math.round(Math.min(3840, width))) });
+  canvas.height = Math.max(1, Math.round(canvas.width * 550 / 960));
+  const pen = canvas.getContext('2d');
+  pen.fillRect(0, 0, canvas.width, canvas.height); // fundo preto para as transparentes
+  pen.imageSmoothingQuality = 'high';
+  pen.drawImage(image, (w - width) / 2, (h - height) / 2, width, height, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise((resolve) => { canvas.toBlob(resolve, 'image/jpeg', 1); });
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+function loginField() {
+  const message = el('small', { textContent: engine.online
+    ? 'Coloque suas imagens na pasta e escolha uma. Como você está jogando, a troca aparece quando o jogo abrir de novo.'
+    : 'Coloque suas imagens na pasta e escolha uma. As deitadas e grandes ficam melhores.' });
+  message.setAttribute('role', 'status');
+  const choice = (name, label, src, convert) => {
+    const picture = src ? el('img', { src, alt: '', loading: 'lazy', decoding: 'async' }) : el('span', { className: 'none', textContent: 'AQW' });
+    const button = el('button', { title: label }, picture, el('span', { className: 'name', textContent: label }));
+    button.setAttribute('aria-pressed', name === login.current);
+    button.dataset.focus = `login ${name}`;
+    button.onclick = async () => {
+      if (grid.dataset.busy) return; // uma troca por vez
+      grid.dataset.busy = 'true';
+      message.textContent = 'Trocando a imagem…';
+      let jpeg = null;
+      try { if (convert) jpeg = await loginJpeg(src); } catch { message.textContent = `Não deu para abrir ${name}. Tente outra imagem.`; delete grid.dataset.busy; return; }
+      try {
+        await launcher.chooseLogin(name, jpeg);
+        message.textContent = engine.online ? 'Pronto. A imagem aparece quando o jogo abrir de novo.' : 'Pronto.';
+      } catch { message.textContent = 'Não deu para trocar a imagem. Tente de novo.'; }
+      delete grid.dataset.busy;
+    };
+    return button;
+  };
+  const grid = el('div', { className: 'pictures' });
+  const draw = () => {
+    const focused = grid.contains(document.activeElement) ? document.activeElement.dataset.focus : null;
+    grid.replaceChildren(choice('', 'Doomgate', 'art/login.jpg'), choice(':jogo', 'Original do jogo'),
+      ...login.images.map(({ name, changed }) => choice(name, name.replace(/\.[^.]+$/, ''), `login-image/${encodeURIComponent(name)}?${changed}`, true)));
+    if (focused) grid.querySelector(`[data-focus="${CSS.escape(focused)}"]`)?.focus();
+  };
+  draw();
+  const node = el('div', { className: 'setting' }, el('div', { className: 'head' }, el('span', {}, 'Imagem da tela de login', message),
+    el('button', { className: 'red', textContent: 'Abrir pasta', onclick: () => launcher.openLoginFolder() })), grid);
+  return { node, draw };
+}
+
 function drawLauncher() {
+  loginView ??= loginField();
   const change = el('button', { className: 'red', textContent: engine.path ? 'Trocar' : 'Escolher', onclick: () => launcher.chooseEngine() });
   const about = 'O programa oficial da Artix, que abre o jogo. Só troque se ele mudou de pasta ou de versão.'
     + (engine.running ? ' Ao trocar, o jogo fecha e abre de novo.' : '');
   $('detail').replaceChildren(el('div', { className: 'setting row' }, el('span', {}, 'Launcher da Artix', el('small', { textContent: about }), el('small', { textContent: engine.path ?? 'Nenhum escolhido.' })), change),
+  loginView.node,
   updateField(),
   pluginsField(),
   el('div', { className: 'setting' }, `Doomgate ${version}`, el('small', {
@@ -238,9 +298,14 @@ function render(state) {
   version = state.version;
   $('status').dataset.online = online;
   $('status').textContent = online ? 'Conectado ao jogo' : running ? 'Jogo aberto' : 'Jogo fechado';
-  if (engine.path !== state.engine || engine.running !== running) {
-    engine = { path: state.engine, running };
+  if (engine.path !== state.engine || engine.running !== running || engine.online !== online) {
+    if (engine.online !== online) loginView = null; // o aviso muda
+    engine = { path: state.engine, running, online };
     if (tab === 'launcher') drawLauncher();
+  }
+  if (JSON.stringify(login) !== JSON.stringify(state.login)) {
+    login = state.login;
+    loginView?.draw();
   }
   if (JSON.stringify(update) !== JSON.stringify(state.update)) {
     update = state.update;
