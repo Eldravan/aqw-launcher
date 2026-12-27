@@ -220,34 +220,40 @@ test('espelho: aponta os servidores para a ponte e recusa sites', async (t) => {
 
 test('espelho: repassa a identificação que o jogo manda ao abrir o banco', async (t) => {
   let sent;
-  const mirror = new Mirror({ fetch: async (_url, init) => { sent = init.headers; return new Response('[]'); } });
+  const reply = '[ {"ItemID": "77"} ]\n';
+  const mirror = new Mirror({ fetch: async (_url, init) => { sent = init.headers; return new Response(reply); } });
   const port = await mirror.listen();
   t.after(() => mirror.close());
-  await globalThis.fetch(`http://127.0.0.1:${port}/game/api/char/bank`, { method: 'POST', body: 'a=1', headers: { ccid: '7', token: 'abc', cookie: 'x=1' } });
+  const got = await globalThis.fetch(`http://127.0.0.1:${port}/game/api/char/bank`, { method: 'POST', body: 'a=1', headers: { ccid: '7', token: 'abc', cookie: 'x=1' } });
+  assert.equal(await got.text(), reply, 'a resposta segue igual');
   assert.equal(sent.ccid, '7');
   assert.equal(sent.token, 'abc');
   assert.equal(sent.referer, 'https://game.aq.com/game/');
   for (const name of ['host', 'cookie', 'connection', 'content-length', 'origin']) assert.equal(sent[name], undefined);
 });
 
-test('espelho: um item da quest retirado do banco passa a contar', async (t) => {
+test('espelho: anota o banco sem pedir nada a mais, e o item retirado conta para a quest', async (t) => {
   const { s } = questState({ turnin: [{ ItemID: 77, iQty: 2 }] });
   s.onClient({ cmd: 'acceptQuest', args: ['5'] });
-  const item = { ItemID: '77', CharItemID: '9', sName: 'Osso', iQty: '2' };
-  for (const [index, reply] of [[item], { items: [item] }, 'erro', [null]].entries()) {
-    const text = typeof reply === 'string' ? reply : JSON.stringify(reply);
-    const mirror = new Mirror({ fetch: async () => new Response(text) });
-    mirror.on('bank', (items) => s.onServer({ cmd: 'loadBank', data: { items } }));
+  const list = '[ {"ItemID": "77", "CharItemID": "9", "sName": "Osso", "iQty": "2"} ]';
+  const open = async (reply, listening) => {
+    const sent = [];
+    const mirror = new Mirror({ fetch: async (url, init) => { sent.push([url, init.method, String(init.body), init.headers]); return new Response(reply); } });
+    if (listening) mirror.on('bank', (items) => s.onServer({ cmd: 'loadBank', data: { items } }));
     const port = await mirror.listen();
     t.after(() => mirror.close());
-    const got = await globalThis.fetch(`http://127.0.0.1:${port}/game/api/char/bank`, { method: 'POST', body: 'a=1' });
-    assert.equal(await got.text(), text, 'a resposta segue igual');
-    if (index > 1) continue;
-    assert.equal(s.isReady(5), false);
-    s.onServer({ cmd: 'bankToInv', data: { ItemID: 77 } });
-    assert.equal(s.isReady(5), true);
-    s.onServer({ cmd: 'bankFromInv', data: { ItemID: 77, bSuccess: 1 } });
-  }
+    const got = await globalThis.fetch(`http://127.0.0.1:${port}/game/api/char/bank?v=1`, { method: 'POST', body: 'a=1', headers: { ccid: '7', token: 'abc' } });
+    assert.equal(await got.text(), reply, 'a resposta segue igual');
+    return sent;
+  };
+  for (const reply of ['erro', '[null]', '{}', 'null']) await open(reply, true);
+  assert.equal(s.isReady(5), false);
+  const reading = await open(list, true);
+  assert.equal(reading.length, 1);
+  assert.deepEqual(reading, await open(list, false), 'o pedido é o mesmo, lendo ou não');
+  assert.equal(s.isReady(5), false);
+  s.onServer({ cmd: 'bankToInv', data: { ItemID: 77 } });
+  assert.equal(s.isReady(5), true);
 });
 
 test('espelho: abre o jogo pelo Loader4, como o launcher oficial', () => {
@@ -464,6 +470,73 @@ test('o exemplo do guia no README funciona', async (t) => {
   events.drop({ id: 1, name: 'Bone', qty: 1 });
   events.drop({ id: 1, name: 'Bone', qty: 2 });
   assert.deepEqual(notes, ['Bone: 1', 'Bone: 3']);
+});
+
+test('atualização dos plugins: troca só os mais novos do hub, e nada se algo não confere', async (t) => {
+  const { PluginUpdater, unzip } = require('../src/plugin-updater');
+  const root = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'aqw-'));
+  t.after(() => fs.rmSync(root, { recursive: true }));
+  const zip = (files) => { // o mínimo do formato, com e sem compactação
+    const [parts, index] = [[], []];
+    let at = 0;
+    Object.entries(files).forEach(([name, text], i) => {
+      const data = Buffer.from(text);
+      const packed = i % 2 ? data : zlib.deflateRawSync(data);
+      const head = Buffer.alloc(30); head.writeUInt32LE(0x04034b50); head.writeUInt16LE(name.length, 26);
+      const row = Buffer.alloc(46); row.writeUInt32LE(0x02014b50); row.writeUInt16LE(i % 2 ? 0 : 8, 10); row.writeUInt32LE(packed.length, 20);
+      row.writeUInt32LE(data.length, 24); row.writeUInt16LE(name.length, 28); row.writeUInt32LE(at, 42);
+      parts.push(head, Buffer.from(name), packed); index.push(row, Buffer.from(name)); at += 30 + name.length + packed.length;
+    });
+    const end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50); end.writeUInt16LE(Object.keys(files).length, 10); end.writeUInt32LE(at, 16);
+    return Buffer.concat([...parts, ...index, end]);
+  };
+  const plugin = (version, more = {}) => ({ 'plugin.json': JSON.stringify({ name: 'Um', version, main: 'main.js', ...more }), 'main.js': `// ${version}` });
+  for (const name of ['../fora.js', '/raiz.js', 'a/../../b.js', 'C:x.js', 'a\\\\b.js']) assert.throws(() => unzip(zip({ [name]: 'x' })), /problema/);
+  assert.throws(() => unzip(Buffer.alloc(50)), /problema/);
+
+  const dir = path.join(root, 'plugins');
+  const put = (id, files) => { fs.mkdirSync(path.join(dir, id), { recursive: true }); for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, id, name), text); };
+  const read = (id, name = 'main.js') => fs.readFileSync(path.join(dir, id, name), 'utf8');
+  const saved = { um: { enabled: true, settings: { cor: 'azul' } } };
+  const manager = new PluginManager({ dir, config: { get: (id) => saved[id] ?? {}, set() {} }, bridge: {}, state: new EventEmitter(), createHost: () => ({ send() {}, close() {} }) });
+  t.after(() => manager.stopAll());
+  const run = async (assets, { status = 200, change = {} } = {}) => {
+    manager.scan();
+    const zips = Object.fromEntries(Object.entries(assets).map(([id, files]) => [`${id}.zip`, zip(files)]));
+    const base = 'https://github.com/Eldravan/aqw-launcher/releases/download/v9.0.0/';
+    const list = Object.entries(zips).map(([name, data]) => ({ name, size: data.length, browser_download_url: base + name, digest: `sha256:${require('node:crypto').createHash('sha256').update(data).digest('hex')}`, ...change }));
+    const updater = new PluginUpdater({ plugins: manager, temp: path.join(root, 'temp'), backup: path.join(root, 'antigos'),
+      fetch: async (url) => (url.startsWith('https://api.') ? new Response(JSON.stringify({ tag_name: 'v9.0.0', assets: list }), { status }) : new Response(zips[url.slice(base.length)])) });
+    await updater.run();
+    assert.equal(fs.existsSync(path.join(root, 'temp')), false);
+    return updater.state;
+  };
+  put('um', { ...plugin('1.0.0'), 'velho.js': 'x' });
+  put('meu', plugin('1.0.0'));
+  const settings = { cor: { type: 'text' } };
+  const hub = { um: plugin('1.1.0', { permissions: ['chat'], settings }), novo: plugin('1.0.0') };
+
+  for (const change of [{ digest: `sha256:${'0'.repeat(64)}` }, { digest: null }, { size: 5 }, { browser_download_url: 'https://exemplo.com/um.zip' }]) {
+    assert.equal((await run(hub, { change })).step, 'error');
+    assert.equal(read('um'), '// 1.0.0');
+  }
+  assert.match((await run({ um: { 'plugin.json': '{}' } })).text, /Não deu para atualizar Um/); // não abriria
+  assert.match((await run(hub, { status: 403 })).text, /tente de novo mais tarde/);
+  assert.equal(read('um'), '// 1.0.0');
+
+  const done = await run(hub);
+  assert.deepEqual([done.step, done.changed, done.text], ['done', true, 'Atualizado: Um 1.1.0 (agora também pode: Ler o chat).']);
+  assert.equal(read('um'), '// 1.1.0');
+  assert.equal(fs.existsSync(path.join(dir, 'um', 'velho.js')), false);
+  assert.equal(fs.readFileSync(path.join(root, 'antigos', 'um', 'main.js'), 'utf8'), '// 1.0.0');
+  assert.equal(read('meu'), '// 1.0.0'); // não está no hub
+  assert.equal(fs.existsSync(path.join(dir, 'novo')), false); // não instala o que o jogador não tem
+  assert.equal(manager.plugins.get('um').version, '1.1.0');
+  assert.equal(manager.isEnabled('um'), true);
+  assert.equal(manager.settings('um').cor, 'azul');
+  assert.equal((await run(hub)).text, 'Seus plugins já estão em dia.');
+  assert.equal((await run({ um: plugin('1.0.5') })).changed, false); // nunca volta para uma versão antiga
+  assert.match((await run({})).text, /Nenhum/);
 });
 
 test('atualização: compara versões, confere o arquivo e só então instala', async (t) => {

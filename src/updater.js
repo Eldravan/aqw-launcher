@@ -13,12 +13,28 @@ const STALL = 30000; // ms sem receber nada
 
 const numbers = (version) => String(version).match(/^v?(\d+)\.(\d+)\.(\d+)$/)?.slice(1).map(Number) ?? null;
 
+const isVersion = (version) => numbers(version) !== null;
+
 /** A versão a é mais nova que a b? */
 function isNewer(a, b) {
   const [x, y] = [numbers(a), numbers(b)];
   if (!x || !y) return false;
   const at = x.findIndex((n, i) => n !== y[i]);
   return at !== -1 && x[at] > y[at];
+}
+
+/** A versão mais recente, como o GitHub responde. */
+async function fetchRelease(fetch) {
+  const response = await fetch(LATEST, { headers: { accept: 'application/vnd.github+json', 'user-agent': 'AQW-Launcher' }, signal: AbortSignal.timeout(20000) });
+  if (response.status === 403 || response.status === 429) throw new Error('muitas buscas seguidas; tente de novo mais tarde');
+  if (!response.ok) throw new Error(`o GitHub respondeu ${response.status}`);
+  return response.json();
+}
+
+/** O erro em palavras simples. */
+function explain(error) {
+  const offline = error.name === 'TimeoutError' || error.name === 'AbortError' || error.message === 'fetch failed' || error.message === 'terminated';
+  return offline ? 'a conexão falhou' : error.message;
 }
 
 /** Dados da versão publicada: { version, url, size, sha256 }. */
@@ -52,20 +68,15 @@ class Updater extends EventEmitter {
     if (this.busy) return;
     this.busy = true;
     try { await job(); }
-    catch (error) {
-      const offline = error.name === 'TimeoutError' || error.name === 'AbortError' || error.message === 'fetch failed' || error.message === 'terminated';
-      this.#set({ step: 'error', text: offline ? 'a conexão falhou' : error.message });
-    } finally { this.busy = false; }
+    catch (error) { this.#set({ step: 'error', text: explain(error) }); }
+    finally { this.busy = false; }
   }
 
   check() {
     return this.#work(async () => {
       this.release = null;
       this.#set({ step: 'checking' });
-      const response = await this.fetch(LATEST, { headers: { accept: 'application/vnd.github+json', 'user-agent': 'AQW-Launcher' }, signal: AbortSignal.timeout(20000) });
-      if (response.status === 403 || response.status === 429) throw new Error('muitas buscas seguidas; tente de novo mais tarde');
-      if (!response.ok) throw new Error(`o GitHub respondeu ${response.status}`);
-      const release = readRelease(await response.json());
+      const release = readRelease(await fetchRelease(this.fetch));
       if (!isNewer(release.version, this.version)) { this.#set({ step: 'current' }); return; }
       this.release = release;
       this.#set({ step: 'found', version: release.version, install: Boolean(this.canInstall && release.url) });
@@ -119,4 +130,4 @@ class Updater extends EventEmitter {
   }
 }
 
-module.exports = { Updater, isNewer, readRelease };
+module.exports = { DOWNLOADS, Updater, explain, fetchRelease, isNewer, isVersion, readRelease };

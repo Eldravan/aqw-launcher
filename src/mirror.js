@@ -72,7 +72,7 @@ class Mirror extends EventEmitter {
       return body;
     }
     if (pathname === '/game/api/char/bank') {
-      // O banco chega por aqui, e não pela ponte. Só avisa: a resposta segue igual para o jogo.
+      // Só anota no PC o que há no banco. Não faz pedido nenhum, e a resposta segue igual para o jogo.
       try {
         const data = JSON.parse(body.toString('utf8'));
         this.emit('bank', data?.items ?? data);

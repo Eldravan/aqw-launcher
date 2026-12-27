@@ -19,7 +19,7 @@ Os plugins funcionam dentro do [Doomgate](../README.md). A versão para Linux ai
 3. Coloque lá a pasta do plugin. Se baixou todos, copie as pastas que estão dentro de `todos-os-plugins`.
 4. Clique no botão das **duas setinhas**, ao lado de **Abrir pasta** (na versão 1.0.0, **Procurar**), e ligue os que for usar.
 
-Para atualizar um plugin, faça o mesmo e substitua os arquivos. Suas opções continuam.
+Para atualizar, abra a aba **Launcher** da janela de plugins e, em **Atualizar os plugins**, clique em **Atualizar**. Até a versão 1.0.3 do launcher, baixe o zip e substitua a pasta. Suas opções continuam nos dois casos.
 
 ## Quer pôr o seu aqui?
 

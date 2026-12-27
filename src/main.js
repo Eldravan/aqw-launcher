@@ -13,6 +13,7 @@ const { createQuestLog } = require('./quest-log');
 const { Suggester } = require('./suggest');
 const { createTyping } = require('./typing');
 const { Updater } = require('./updater');
+const { PluginUpdater } = require('./plugin-updater');
 const { WikiMaps } = require('./wiki-maps');
 
 const UI_DIR = path.join(__dirname, '..', 'ui');
@@ -44,8 +45,9 @@ function createConfig(file) {
   try { data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* primeira execução */ }
   const plugins = new Map(Object.entries(data.plugins ?? {}));
   let engine = typeof data.engine === 'string' ? data.engine : null;
+  let updatePlugins = data.updatePlugins === true; // o launcher foi atualizado: faltam os plugins
   const save = () => {
-    fs.writeFileSync(`${file}.tmp`, JSON.stringify({ engine, plugins: Object.fromEntries(plugins) }, null, 2));
+    fs.writeFileSync(`${file}.tmp`, JSON.stringify({ engine, ...(updatePlugins ? { updatePlugins } : {}), plugins: Object.fromEntries(plugins) }, null, 2));
     fs.renameSync(`${file}.tmp`, file);
   };
   return {
@@ -53,6 +55,8 @@ function createConfig(file) {
     set: (id, value) => { plugins.set(id, value); save(); },
     get engine() { return engine && fs.existsSync(engine) ? engine : null; },
     set engine(value) { engine = value; save(); },
+    get updatePlugins() { return updatePlugins; },
+    set updatePlugins(value) { updatePlugins = value; save(); },
   };
 }
 
@@ -132,11 +136,19 @@ app.whenReady().then(async () => {
     canInstall: process.platform === 'win32' && app.isPackaged,
     // O instalador espera o launcher fechar, instala por cima e abre de novo.
     run: (file) => new Promise((resolve, reject) => {
+      config.updatePlugins = true; // ao abrir de novo, os plugins também são atualizados
       const child = spawn(file, ['/S', '--updated', '--force-run'], { detached: true, stdio: 'ignore' });
-      child.once('error', () => reject(new Error('o Windows não deixou abrir o instalador')));
+      child.once('error', () => { config.updatePlugins = false; reject(new Error('o Windows não deixou abrir o instalador')); });
       child.once('spawn', () => { child.unref(); resolve(); win?.close(); });
     }),
   });
+  const pluginUpdater = new PluginUpdater({
+    plugins, temp: path.join(userData, 'atualizacao-plugins'), backup: path.join(userData, 'plugins-anteriores'), fetch: (url, init) => fetch(url, init),
+  });
+  const updatePlugins = async () => {
+    await pluginUpdater.run();
+    if (pluginUpdater.state.changed) note(pluginUpdater.state.text);
+  };
   await mirror.listen();
 
   let online = false;
@@ -152,7 +164,7 @@ app.whenReady().then(async () => {
   } catch { /* nenhum aviso ainda */ }
   const snapshot = () => ({
     engine: config.engine, running: engine.running, online,
-    version: app.getVersion(), update: updater.state, embedded: Boolean(embedder), plugins: plugins.list(), recentDrops, activity,
+    version: app.getVersion(), update: updater.state, pluginUpdate: pluginUpdater.state, embedded: Boolean(embedder), plugins: plugins.list(), recentDrops, activity,
   });
   const refresh = () => toUi('state', snapshot());
   const note = (text, plugin = 'Launcher') => {
@@ -163,6 +175,7 @@ app.whenReady().then(async () => {
   };
 
   updater.on('change', refresh);
+  pluginUpdater.on('change', refresh);
   plugins.on('notify', (n) => note(n.text, n.plugin));
   // As teclas só valem com o jogo conectado e na frente; fora dele, ficam livres para o Windows.
   const refused = new Set();
@@ -310,6 +323,7 @@ app.whenReady().then(async () => {
   fromUi('close-plugins', () => hideManager());
   fromUi('check-update', () => updater.check());
   fromUi('install-update', () => updater.install());
+  fromUi('update-plugins', updatePlugins);
   fromUi('open-release', () => shell.openExternal('https://github.com/Eldravan/aqw-launcher/releases/latest'));
   fromUi('open-folder', () => shell.openPath(pluginsDir));
   ipcMain.handle('plugin:call', async (event, method, arg) => {
@@ -451,6 +465,7 @@ app.whenReady().then(async () => {
   if (configButton) embedder?.config(configButton.getNativeWindowHandle());
   syncBadge(true);
   plugins.scan();
+  if (config.updatePlugins) { config.updatePlugins = false; updatePlugins(); }
   await win.loadURL('launcher://app/');
   play();
 });

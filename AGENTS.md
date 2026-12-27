@@ -1,6 +1,6 @@
 # Doomgate: guia para outro agente
 
-Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 1.0.3. A lista completa de funções e eventos fica no [README](README.md).
+Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 1.0.4. A lista completa de funções e eventos fica no [README](README.md).
 
 ## 1. O que é
 
@@ -31,6 +31,7 @@ Motor da Artix  ⇄  Launcher (espelho + ponte)  ⇄  Servidores da Artix
 | `typing.js` | Windows: percebe `/join` no chat e escreve o nome escolhido com Tab |
 | `suggest.js` | Escolhe os mapas que combinam com o texto |
 | `wiki-maps.js` | Procura mapas novos na AQW Wiki, quando o jogador pede |
+| `plugin-updater.js` | Atualiza pelo GitHub os plugins que o jogador já tem |
 | `updater.js` | Atualiza o launcher instalado pelo GitHub, quando o jogador pede |
 | `quest-log.js` | Registro para testes (`--quest-log`) |
 
@@ -74,9 +75,15 @@ Aparece na lista Custom Drops do jogo, na linha com o mouse, se um plugin ligado
 
 `updater.js` lê a versão mais recente no GitHub, baixa o instalador, confere o SHA-256 que o GitHub informa e o abre com `/S --updated --force-run`: ele instala por cima, em silêncio, e reabre o launcher. Só funciona no Windows com o launcher instalado; rodando pelo código, o botão só indica a página. A versão publicada precisa ter o instalador **fora do zip**, com o nome exato `AQW-Launcher-<versão>-instalador.exe`, e uma tag `v1.2.3`. Não mude `appId` nem o nome do produto, ou a atualização vira outro programa.
 
-O launcher se chama **Doomgate**; até a 1.0.1, era AQW Launcher. O nome antigo continua, de propósito, no repositório, no `productName` e no nome do instalador. Trocar qualquer um deles quebra o botão **Atualizar** de quem já instalou, ou muda a pasta das opções e dos plugins. Os plugins do jogador não são trocados: ele baixa os novos no hub.
+O launcher se chama **Doomgate**; até a 1.0.1, era AQW Launcher. O nome antigo continua, de propósito, no repositório, no `productName` e no nome do instalador. Trocar qualquer um deles quebra o botão **Atualizar** de quem já instalou, ou muda a pasta das opções e dos plugins.
 
 Para testar sem publicar, gere duas versões de uma cópia com outro `appId`, `productName` e `shortcutName`, e aponte `LATEST` e `DOWNLOADS` da cópia para um servidor local. Com o nome verdadeiro, o teste mexeria no launcher e no atalho de quem usa o computador.
+
+### Atualização dos plugins
+
+`plugin-updater.js` baixa da mesma versão o `<pasta>.zip` de cada plugin instalado que também está no hub, confere o SHA-256 e compara o `version` dos dois `plugin.json`. Só troca se o publicado for mais novo, então **aumente o `version` sempre que mudar um plugin**. Ele não instala plugins que o jogador não tem. A pasta antiga vai para `plugins-anteriores`, no perfil, e as opções não mudam, porque ficam no `config.json`.
+
+O jogador clica em **Atualizar os plugins**, ou atualiza o launcher: nesse caso `updatePlugins` fica marcado no `config.json`, e os plugins são trocados quando o launcher reabre. Um plugin novo pode cair em um launcher antigo. Se ele precisar de uma função nova, deve continuar funcionando sem ela e avisar, como faz o `sugerir-mapas`.
 
 ### Mensagens
 
@@ -252,7 +259,7 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 | Botão sobre o jogo fica maior que o pedido | O Windows não aceita janela tão pequena; usar uma maior e recortar com `setShape` |
 | Clique no botão não faz nada com o jogo na frente | O Windows só entrega o soltar do mouse; usar `mouseup`, não `click` |
 | Alt+Enter desencaixa o jogo | O motor estica só a janela dele; o launcher captura a tecla e entra ele mesmo em tela cheia |
-| Banco do jogo abria vazio | O jogo pede os itens por HTTP, em `/game/api/char/bank`, com os cabeçalhos `ccid` e `token`, e `mirror.js` só repassava três cabeçalhos fixos; agora repassa todos, menos os que só valem no PC (`LOCAL_HEADERS`). Não grave o valor deles |
+| Banco do jogo abria vazio | O jogo pede os itens por HTTP, em `/game/api/char/bank`, com os cabeçalhos `ccid` e `token`, e `mirror.js` só repassava três cabeçalhos fixos; agora repassa todos, menos os que só valem no PC (`LOCAL_HEADERS`). Não grave o valor deles. A lista é anotada só na memória, para o item retirado contar para as quests: não faça pedidos ao banco nem mude a resposta |
 | Atividade sumia ao reabrir | Ficava só na memória; agora vai para `atividade.json`, no perfil |
 | Launcher poderia não abrir depois de atualizar | O instalador baixado ainda estava em uso ao ser apagado; `updater.js` ignora esse erro e tenta de novo depois |
 | `app.quit()` não fecha o launcher | A janela de plugins cancela o próprio fechamento para só se esconder; feche `win`, que derruba a outra |
@@ -266,6 +273,9 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 
 ## 7. O que falta
 
+- Confirmar no jogo que a quest completa com um item retirado do banco. A leitura da lista e a contagem do item retirado já funcionaram no jogo.
+- Confirmar no jogo a sala privada do Sugerir mapas.
+- Atualizar o launcher instalado e ver os plugins trocados ao reabrir. As duas partes já funcionaram separadas.
 - Confirmar o ícone "sempre aceitar" em tela cheia e com a lista cheia de drops. Ele já funcionou no jogo.
 - Testar o gancho do `/join` com outros antivírus. As sugestões já funcionaram no jogo.
 - Testar no jogo a tecla de coletar drops (F9), vários drops caindo juntos e uma espera (`delay`) diferente da padrão. A tecla de completar quests (F8), a coleta automática e a espera de 1 segundo com o atraso sorteado já funcionaram.
@@ -275,8 +285,11 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 
 ## 8. Histórico
 
+**1.0.4**
+- **Atualizar os plugins**, na aba Launcher. Também acontece depois de atualizar o launcher.
+
 **1.0.3**
-- O banco do jogo volta a carregar os itens. Um item retirado dele passa a contar para as quests.
+- O banco do jogo volta a carregar os itens, e um item retirado dele conta para as quests.
 - Sugerir mapas: opção de completar com o número de uma sala privada. O launcher passa a aceitar `mapa-número` nas sugestões. Quem envia o `/join` continua sendo o jogo.
 
 **1.0.2**

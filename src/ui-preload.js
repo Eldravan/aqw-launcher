@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('launcher', {
   openFolder: call('open-folder'),
   checkUpdate: call('check-update'),
   installUpdate: call('install-update'),
+  updatePlugins: call('update-plugins'),
   openRelease: call('open-release'),
   togglePlugins: call('toggle-plugins'),
   closePlugins: call('close-plugins'),

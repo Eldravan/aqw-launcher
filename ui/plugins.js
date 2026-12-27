@@ -124,6 +124,7 @@ let plugins = [];
 let tab = 'plugins';
 let version = '';
 let update = { step: 'idle' }; // busca de versão nova
+let pluginUpdate = { step: 'idle' };
 let selected = null; // o plugin aberto à direita
 let engine = {}; // launcher da Artix: caminho e se está aberto
 let activity = [];
@@ -178,7 +179,7 @@ function updateField() {
     checking: ['Procurando…', 'Verificar'],
     current: ['Você já tem a versão mais recente.', 'Verificar', launcher.checkUpdate],
     found: update.install
-      ? [`Versão ${update.version} disponível. O jogo fecha durante a instalação, e o launcher abre de novo sozinho.`, 'Atualizar', launcher.installUpdate]
+      ? [`Versão ${update.version} disponível. O jogo fecha durante a instalação, e o launcher abre de novo sozinho, já com os plugins novos.`, 'Atualizar', launcher.installUpdate]
       : [`Versão ${update.version} disponível. Aqui não dá para instalar sozinho: baixe na página do GitHub.`, 'Abrir página', launcher.openRelease],
     downloading: [`Baixando a versão ${update.version}: ${update.percent}%`, 'Atualizar'],
     installing: ['Instalando. O launcher já abre de novo.', 'Atualizar'],
@@ -190,12 +191,22 @@ function updateField() {
     el('button', { className: 'red', textContent: label, disabled: !action, onclick: () => action() }));
 }
 
+function pluginsField() {
+  const { step, text } = pluginUpdate;
+  const working = step === 'working';
+  const message = el('small', { textContent: working ? 'Procurando e baixando…' : text ?? 'Troca os que você já tem pelos mais novos do hub. Suas opções continuam.' });
+  message.setAttribute('role', 'status');
+  return el('div', { className: 'setting row' }, el('span', {}, 'Atualizar os plugins', message),
+    el('button', { className: 'red', textContent: step === 'error' ? 'Tentar de novo' : 'Atualizar', disabled: working, onclick: () => launcher.updatePlugins() }));
+}
+
 function drawLauncher() {
   const change = el('button', { className: 'red', textContent: engine.path ? 'Trocar' : 'Escolher', onclick: () => launcher.chooseEngine() });
   const about = 'O programa oficial da Artix, que abre o jogo. Só troque se ele mudou de pasta ou de versão.'
     + (engine.running ? ' Ao trocar, o jogo fecha e abre de novo.' : '');
   $('detail').replaceChildren(el('div', { className: 'setting row' }, el('span', {}, 'Launcher da Artix', el('small', { textContent: about }), el('small', { textContent: engine.path ?? 'Nenhum escolhido.' })), change),
   updateField(),
+  pluginsField(),
   el('div', { className: 'setting' }, `Doomgate ${version}`, el('small', {
     textContent: 'Launcher não oficial de AdventureQuest Worlds com suporte a plugins. Ele abre o jogo pelo programa da Artix, e cada recurso extra é um plugin que você liga, configura ou cria.',
   })));
@@ -233,6 +244,10 @@ function render(state) {
   }
   if (JSON.stringify(update) !== JSON.stringify(state.update)) {
     update = state.update;
+    if (tab === 'launcher') drawLauncher();
+  }
+  if (JSON.stringify(pluginUpdate) !== JSON.stringify(state.pluginUpdate)) {
+    pluginUpdate = state.pluginUpdate;
     if (tab === 'launcher') drawLauncher();
   }
   const news = state.activity[0]?.time !== activity[0]?.time || state.activity.length !== activity.length;

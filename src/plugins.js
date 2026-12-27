@@ -246,4 +246,4 @@ class PluginManager extends EventEmitter {
   stopAll() { for (const id of [...this.hosts.keys()]) this.#stop(id); }
 }
 
-module.exports = { PluginManager, readManifest, cleanMaps };
+module.exports = { PERMISSIONS, PluginManager, readManifest, cleanMaps };

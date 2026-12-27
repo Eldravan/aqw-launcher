@@ -36,7 +36,9 @@ O programa da Artix não vem junto: cada pessoa baixa no [site da Artix](https:/
 
 No Windows, abra a janela de plugins, vá na aba **Launcher** e clique em **Verificar**. Se houver uma versão nova, clique em **Atualizar**: o launcher baixa do GitHub, confere o arquivo, instala por cima e abre de novo. O jogo fecha durante a instalação. Suas opções e seus plugins continuam.
 
-Isso existe a partir da versão 1.0.1. Quem usa uma anterior precisa baixar e instalar essa uma vez. Os plugins não são atualizados junto: baixe os novos no [hub](plugins/README.md).
+Isso existe a partir da versão 1.0.1. Quem usa uma anterior precisa baixar e instalar essa uma vez.
+
+**Os plugins:** na mesma aba, em **Atualizar os plugins**, clique em **Atualizar**. O launcher troca os que você já tem pelos mais novos do [hub](plugins/README.md), e suas opções continuam. Isso existe a partir da versão 1.0.4 e, dela em diante, também acontece sozinho quando você atualiza o launcher. A versão trocada fica guardada em `plugins-anteriores`, na pasta de dados do launcher. Plugins que não estão no hub não mudam.
 
 ## Plugins
 
