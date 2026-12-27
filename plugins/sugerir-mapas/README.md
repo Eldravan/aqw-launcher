@@ -2,6 +2,8 @@
 
 Mostra os mapas que combinam enquanto você escreve `/join` no chat. Só funciona no Windows.
 
+**[Baixar este plugin](https://github.com/Eldravan/aqw-launcher/releases/latest/download/sugerir-mapas.zip)** · [como instalar](https://github.com/Eldravan/aqw-launcher/tree/main/plugins#como-instalar)
+
 ## Como usar
 
 1. Ligue o plugin na janela de plugins.

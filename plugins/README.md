@@ -1,0 +1,26 @@
+# Hub de plugins
+
+Baixe só os plugins que quiser, ou todos de uma vez. Clique no nome de um plugin para ver como ele funciona e as opções.
+
+[<img src="../assets/baixar-todos.svg" width="152" alt="Baixar todos">](https://github.com/Eldravan/aqw-launcher/releases/latest/download/todos-os-plugins.zip)
+
+| | Plugin | Sistema | |
+| --- | --- | --- | --- |
+| <img src="entregar-quest/icon.svg" width="48" alt=""> | **[Auto Turn In](entregar-quest/README.md)**<br>Completa a quest quando você junta todos os itens, sozinho ou com uma tecla. | Windows e Linux | [<img src="../assets/baixar.svg" width="104" alt="Baixar Auto Turn In">](https://github.com/Eldravan/aqw-launcher/releases/latest/download/entregar-quest.zip) |
+| <img src="aceitar-drops/icon.svg" width="48" alt=""> | **[Aceitar drops](aceitar-drops/README.md)**<br>Aceita os itens da sua lista, sozinho ou com uma tecla. No Windows, põe um botão "sempre aceitar" nos drops do jogo. | Windows e Linux | [<img src="../assets/baixar.svg" width="104" alt="Baixar Aceitar drops">](https://github.com/Eldravan/aqw-launcher/releases/latest/download/aceitar-drops.zip) |
+| <img src="sugerir-mapas/icon.svg" width="48" alt=""> | **[Sugerir mapas](sugerir-mapas/README.md)**<br>Sugere mapas quando você escreve `/join` no chat. Tab completa o nome. | Windows | [<img src="../assets/baixar.svg" width="104" alt="Baixar Sugerir mapas">](https://github.com/Eldravan/aqw-launcher/releases/latest/download/sugerir-mapas.zip) |
+
+Os plugins funcionam dentro do [AQW Launcher](../README.md). A versão para Linux ainda não foi testada.
+
+## Como instalar
+
+1. Clique no zip com o botão direito e em **Extrair Tudo**.
+2. No launcher, abra a janela de plugins e clique em **Abrir pasta**.
+3. Coloque lá a pasta do plugin. Se baixou todos, copie as pastas que estão dentro de `todos-os-plugins`.
+4. Clique em **Procurar** e ligue os que for usar.
+
+Para atualizar um plugin, faça o mesmo e substitua os arquivos. Suas opções continuam.
+
+## Quer pôr o seu aqui?
+
+Veja [como criar um plugin](../README.md#como-criar-um-plugin) e [como compartilhar](../README.md#compartilhar-seu-plugin).

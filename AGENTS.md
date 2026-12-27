@@ -113,7 +113,7 @@ npm run dist:win
 | --- | --- |
 | `src/` | Código do launcher |
 | `ui/` | Telas: abertura, janela de plugins e botão. `art/` tem os desenhos (feitos para o launcher, não copiados do jogo) e `fonts/`, a Black Chancery |
-| `plugins/` | Plugins que acompanham o launcher |
+| `plugins/` | Plugins que acompanham o launcher. O `README.md` é o hub de download; cada plugin novo ganha uma linha lá |
 | `test/` | Testes |
 
 O perfil guarda opções, plugins instalados e login salvo. Nunca publique o conteúdo dele.
@@ -123,7 +123,7 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 1. Aumente a versão no `package.json` e no `package-lock.json`.
 2. Copie o projeto para uma pasta de caminho curto e rode `npm run dist:win` lá.
 3. Teste o programa gerado com um perfil vazio.
-4. Monte o zip com o instalador, `LEIA-ME.txt` e `plugins/`.
+4. Monte o zip com o instalador, `LEIA-ME.txt` e `plugins/`. Monte também um zip por plugin, com o nome da pasta (`aceitar-drops.zip`) e os arquivos direto na raiz, para o "Extrair Tudo" do Windows criar a pasta certa. Junte as pastas de todos em `todos-os-plugins.zip`. Os botões do [hub](plugins/README.md) apontam para a versão mais recente, então toda versão precisa ter todos esses zips.
 5. Envie o código, crie a versão no GitHub e baixe sem login para comparar o arquivo.
 
 ## 5. Problemas já resolvidos

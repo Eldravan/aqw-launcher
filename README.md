@@ -27,13 +27,13 @@ O programa da Artix não vem junto: cada pessoa baixa no [site da Artix](https:/
 
 ## Plugins
 
-Clique no nome para ver como usar e todas as opções.
+**[Abrir o hub de plugins](plugins/README.md)** para baixar um por um ou todos de uma vez. O zip do launcher já traz todos.
 
 | | Plugin | O que faz |
 | --- | --- | --- |
-| <img src="plugins/entregar-quest/icon.svg" width="40" alt=""> | [Auto Turn In](plugins/entregar-quest/README.md) | Completa a quest quando você junta todos os itens, sozinho ou com uma tecla |
-| <img src="plugins/aceitar-drops/icon.svg" width="40" alt=""> | [Aceitar drops](plugins/aceitar-drops/README.md) | Aceita os itens da sua lista, sozinho ou com uma tecla |
-| <img src="plugins/sugerir-mapas/icon.svg" width="40" alt=""> | [Sugerir mapas](plugins/sugerir-mapas/README.md) | Sugere mapas quando você escreve `/join` no chat (só no Windows) |
+| <img src="plugins/entregar-quest/icon.svg" width="40" alt=""> | [Auto Turn In](plugins/entregar-quest/README.md) | Completa a quest quando você junta todos os itens, sozinho ou com uma tecla. |
+| <img src="plugins/aceitar-drops/icon.svg" width="40" alt=""> | [Aceitar drops](plugins/aceitar-drops/README.md) | Aceita os itens da sua lista, sozinho ou com uma tecla. No Windows, põe um botão "sempre aceitar" nos drops do jogo. |
+| <img src="plugins/sugerir-mapas/icon.svg" width="40" alt=""> | [Sugerir mapas](plugins/sugerir-mapas/README.md) | Sugere mapas quando você escreve `/join` no chat. Tab completa o nome. |
 
 No Windows, o jogo fica dentro da janela do launcher. No Linux, ele abre em uma janela separada; deixe o launcher aberto, porque a conexão passa por ele.
 
@@ -180,11 +180,12 @@ Cada plugin roda isolado: não acessa arquivos, internet, senha nem outros plugi
 **Neste repositório:**
 
 1. Faça um fork e coloque a pasta do seu plugin dentro de `plugins/`, com `README.md` e ícone.
-2. Teste no jogo. Com `npm start -- --plugins=plugins`, o launcher abre direto do código.
-3. Rode `npm test`.
-4. Abra um pull request dizendo o que o plugin faz, quais permissões usa e o que você testou.
+2. Ponha seu plugin na tabela do [hub](plugins/README.md), copiando uma linha.
+3. Teste no jogo. Com `npm start -- --plugins=plugins`, o launcher abre direto do código.
+4. Rode `npm test`.
+5. Abra um pull request dizendo o que o plugin faz, quais permissões usa e o que você testou.
 
-Envie só a pasta do plugin, com um ícone feito por você ou de uso livre. Se ele precisar de uma função que não existe, abra uma issue antes. O [guia para IA](AGENTS.md) explica o projeto por dentro.
+Envie só a pasta do plugin e a linha do hub, com um ícone feito por você ou de uso livre. Se ele precisar de uma função que não existe, abra uma issue antes. O [guia para IA](AGENTS.md) explica o projeto por dentro.
 
 ## Desenvolvimento
 

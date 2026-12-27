@@ -369,7 +369,9 @@ test('drops: "sempre aceitar" entra só na lista de plugins ligados, sem repetir
 
 test('plugins que acompanham o launcher têm README e ícone', () => {
   const root = path.join(__dirname, '..', 'plugins');
-  for (const id of fs.readdirSync(root)) {
+  const hub = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+  for (const { name: id } of fs.readdirSync(root, { withFileTypes: true }).filter((entry) => entry.isDirectory())) {
+    assert.ok(hub.includes(`/releases/latest/download/${id}.zip`), `${id}: falta no hub (plugins/README.md)`);
     assert.ok(readManifest(path.join(root, id)).icon, `${id}: falta o ícone`);
     assert.ok(fs.existsSync(path.join(root, id, 'README.md')), `${id}: falta o README.md`);
   }

@@ -2,6 +2,8 @@
 
 Aceita os drops que estão na sua lista, sozinho ou com uma tecla. Os outros continuam na tela, para você decidir.
 
+**[Baixar este plugin](https://github.com/Eldravan/aqw-launcher/releases/latest/download/aceitar-drops.zip)** · [como instalar](https://github.com/Eldravan/aqw-launcher/tree/main/plugins#como-instalar)
+
 ## Como usar
 
 1. Ligue o plugin na janela de plugins.

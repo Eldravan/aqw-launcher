@@ -2,6 +2,8 @@
 
 Completa as quests aceitas quando você já tem todos os itens, sozinho ou com uma tecla.
 
+**[Baixar este plugin](https://github.com/Eldravan/aqw-launcher/releases/latest/download/entregar-quest.zip)** · [como instalar](https://github.com/Eldravan/aqw-launcher/tree/main/plugins#como-instalar)
+
 ## Como usar
 
 1. Ligue o plugin na janela de plugins.
