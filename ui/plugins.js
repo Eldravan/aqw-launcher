@@ -143,6 +143,7 @@ let tab = 'plugins';
 let version = '';
 let update = { step: 'idle' }; // busca de versão nova
 let pluginUpdate = { step: 'idle' };
+let hub = { step: 'idle', items: [] }; // plugins publicados
 let selected = null; // o plugin aberto à direita
 let engine = {}; // launcher da Artix: caminho e se está aberto
 let activity = [];
@@ -177,7 +178,48 @@ function openTab(name) {
   tab = name;
   for (const button of $('tabs').children) button.setAttribute('aria-selected', button.dataset.tab === tab);
   $('side').hidden = tab !== 'plugins';
+  $('detail').scrollTop = 0;
   drawDetail();
+  if (tab === 'hub') launcher.loadHub();
+}
+
+/** Um plugin do hub: baixar, ou abrir as opções se o jogador já tem. */
+function hubItem(item) {
+  const mine = plugins.find((p) => p.id === item.id);
+  const { name, description, version: number, icon, permissions = [] } = mine ?? item;
+  const about = [mine && 'Você já tem', number && `versão ${number}`, permissions.length && `pode: ${permissions.join(', ')}`].filter(Boolean).join(' · ');
+  const problem = mine ? mine.error : item.problem ?? item.error;
+  const button = el('button', { className: 'red', textContent: mine ? 'Abrir' : item.working ? 'Baixando…' : 'Baixar', disabled: !mine && Boolean(item.error || item.working) || hub.step === 'working' });
+  button.setAttribute('aria-label', `${button.textContent} ${name}`);
+  button.dataset.focus = `hub ${item.id}`;
+  button.onclick = () => {
+    if (!mine) { launcher.installPlugin(item.id); return; }
+    selected = item.id;
+    drawList();
+    openTab('plugins');
+  };
+  return el('div', { className: 'setting row hub' }, el('img', { src: icon ?? 'art/plugin.svg', alt: '' }),
+    el('span', {}, el('b', { textContent: name }), description ? el('small', { textContent: description }) : '', about ? el('small', { textContent: about }) : '',
+      problem ? el('small', { className: 'error', textContent: problem }) : ''), button);
+}
+
+function drawHub() {
+  const focused = $('detail').contains(document.activeElement) ? document.activeElement.dataset.focus : null;
+  const at = $('detail').scrollTop;
+  const name = (item) => (plugins.find((p) => p.id === item.id) ?? item).name ?? item.id;
+  const has = (item) => plugins.some((p) => p.id === item.id);
+  const items = [...hub.items].sort((a, b) => has(a) - has(b) || name(a).localeCompare(name(b), 'pt-BR')); // primeiro, os que faltam
+  const text = {
+    idle: 'Procurando…', working: 'Procurando…', error: hub.text,
+    done: items.every(has) ? 'Você já tem todos os plugins do hub.' : 'Escolha um e clique em Baixar. Ele vem desligado; ligue na aba Plugins.',
+  }[hub.step];
+  const message = el('small', { textContent: text });
+  message.setAttribute('role', 'status');
+  const again = el('button', { className: 'red', textContent: hub.step === 'error' ? 'Tentar de novo' : 'Procurar', disabled: hub.step === 'working', onclick: () => launcher.loadHub(true) });
+  again.dataset.focus = 'hub procurar';
+  $('detail').replaceChildren(el('div', { className: 'setting row' }, el('span', {}, 'Plugins do Doomgate, no GitHub', message), again), ...items.map(hubItem));
+  $('detail').scrollTop = at;
+  if (focused) $('detail').querySelector(`[data-focus="${CSS.escape(focused)}"]`)?.focus();
 }
 
 function drawActivity() {
@@ -296,9 +338,10 @@ function drawDetail() {
   listViews.clear();
   if (tab === 'activity') { drawActivity(); return; }
   if (tab === 'launcher') { drawLauncher(); return; }
+  if (tab === 'hub') { drawHub(); return; }
   const plugin = plugins.find((p) => p.id === selected);
   if (!plugin) {
-    $('detail').replaceChildren(el('p', { textContent: 'Nenhum plugin instalado. Abra a pasta, coloque a pasta do plugin lá dentro e clique nas duas setinhas ao lado.' }));
+    $('detail').replaceChildren(el('p', { textContent: 'Nenhum plugin instalado. Baixe na aba Hub, ou coloque a pasta do plugin na pasta de plugins e clique nas duas setinhas ao lado.' }));
     return;
   }
   const parts = [el('h2', { textContent: plugin.name })];
@@ -333,6 +376,10 @@ function render(state) {
     pluginUpdate = state.pluginUpdate;
     if (tab === 'launcher') drawLauncher();
   }
+  if (JSON.stringify(hub) !== JSON.stringify(state.hub)) {
+    hub = state.hub;
+    if (tab === 'hub') drawHub();
+  }
   const news = state.activity[0]?.time !== activity[0]?.time || state.activity.length !== activity.length;
   activity = state.activity;
   if (news && tab === 'activity') drawActivity();
@@ -351,7 +398,7 @@ function render(state) {
   plugins = state.plugins.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
   if (!plugins.some((p) => p.id === selected)) selected = plugins[0]?.id ?? null;
   drawList();
-  if (tab === 'plugins') drawDetail();
+  if (tab === 'plugins' || tab === 'hub') drawDetail();
 }
 
 $('search').oninput = drawList;

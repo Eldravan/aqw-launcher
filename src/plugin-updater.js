@@ -44,6 +44,26 @@ function unzip(zip) {
   return files;
 }
 
+/** Baixa o zip de um plugin publicado, confere com o SHA-256 do GitHub e devolve os arquivos dele. */
+async function download(fetch, { browser_download_url: url, size, digest }) {
+  if (!String(url).startsWith(DOWNLOADS) || !/^sha256:[0-9a-f]{64}$/.test(digest) || !(size > 0 && size <= MAX_ZIP)) throw new Error('o GitHub respondeu em um formato diferente');
+  const response = await fetch(url, { signal: AbortSignal.timeout(30000) });
+  if (!response.ok) throw new Error(`o GitHub respondeu ${response.status}`);
+  const data = Buffer.from(await response.arrayBuffer());
+  if (data.length !== size || `sha256:${crypto.createHash('sha256').update(data).digest('hex')}` !== digest) throw new Error('o arquivo baixado não confere com o do GitHub');
+  return unzip(data);
+}
+
+/** Grava os arquivos em uma pasta nova. */
+function unpack(files, dir) {
+  fs.rmSync(dir, { recursive: true, force: true });
+  for (const { name, data } of files) {
+    const file = path.join(dir, name);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, data);
+  }
+}
+
 class PluginUpdater extends EventEmitter {
   /** plugins: o PluginManager. temp e backup: pastas próprias, fora da de plugins. */
   constructor({ plugins, temp, backup, fetch }) {
@@ -83,14 +103,8 @@ class PluginUpdater extends EventEmitter {
   }
 
   async #update(plugin, asset) {
-    const files = unzip(await this.#download(asset));
     const fresh = path.join(this.temp, plugin.id);
-    fs.rmSync(fresh, { recursive: true, force: true });
-    for (const { name, data } of files) {
-      const file = path.join(fresh, name);
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      fs.writeFileSync(file, data);
-    }
+    unpack(await download(this.fetch, asset), fresh);
     const next = readManifest(fresh); // recusa um plugin que não abriria
     // Sem uma versão para comparar, só troca o que já não funciona.
     if (isVersion(plugin.version) ? !isNewer(next.version, plugin.version) : !plugin.error) return null;
@@ -111,15 +125,6 @@ class PluginUpdater extends EventEmitter {
       throw error;
     }
   }
-
-  async #download({ browser_download_url: url, size, digest }) {
-    if (!String(url).startsWith(DOWNLOADS) || !/^sha256:[0-9a-f]{64}$/.test(digest) || !(size > 0 && size <= MAX_ZIP)) throw new Error('o GitHub respondeu em um formato diferente');
-    const response = await this.fetch(url, { signal: AbortSignal.timeout(30000) });
-    if (!response.ok) throw new Error(`o GitHub respondeu ${response.status}`);
-    const data = Buffer.from(await response.arrayBuffer());
-    if (data.length !== size || `sha256:${crypto.createHash('sha256').update(data).digest('hex')}` !== digest) throw new Error('o arquivo baixado não confere com o do GitHub');
-    return data;
-  }
 }
 
-module.exports = { PluginUpdater, unzip };
+module.exports = { PluginUpdater, download, unpack, unzip };

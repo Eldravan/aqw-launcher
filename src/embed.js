@@ -51,21 +51,29 @@ public static class Embed {
   [DllImport("gdi32.dll")] static extern IntPtr CreateRoundRectRgn(int l, int t, int r, int b, int w, int h);
   [DllImport("gdi32.dll")] static extern int CombineRgn(IntPtr to, IntPtr a, IntPtr b, int mode);
   [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr h);
+  [DllImport(User)] static extern IntPtr WindowFromPoint(Pos p);
+  [DllImport(User)] static extern IntPtr GetAncestor(IntPtr h, uint k);
   [DllImport(User)] static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
 
   // ---- "Sempre aceitar" na lista de drops do jogo ----
   // O jogo desenha o certo verde e o X vermelho so na linha com o mouse. Achar os dois diz
   // que a lista esta aberta e em que altura fica a linha. Medidas do palco, 960x550.
-  const double Yes = 552.9, YesEdge = 546.5, NoEdge = 566.8, Always = 533.2;
-  static IntPtr drop; static bool dropOn, dropHover, dropDown, dropFast, dropSure, dropPress; static int dropY, dropTick, dropLook, guessEnd, rowTop, rowEnd; static double rowStep, rowScale; static Pos dropMouse;
+  const double Yes = 552.9, YesEdge = 546.5, Always = 533.2;
+  static IntPtr drop; static bool dropOn, dropHover, dropDown, dropFast, dropSure, dropPress; static int dropY, dropTick, dropLook, dropSeen, guessEnd, rowTop, rowEnd; static double rowStep, rowScale; static Pos dropMouse;
 
-  // Meio da linha, contando do comeco da faixa, ou -1.
-  public static int FindRow(Color[] green, Color[] red, double s) {
-    for (int i = 0, run = 0; i <= green.Length; i++) {
-      bool hit = i < green.Length && green[i].G > 95 && green[i].R < 70 && green[i].B < 70 && red[i].R > 85 && red[i].G < 50 && red[i].B < 50;
-      if (hit) { run++; continue; }
-      if (run > 9 * s && run < 18 * s) return i - 1 - run / 2;
-      run = 0;
+  // Meio da linha, contando do comeco da foto, ou -1. Olha quatro colunas de cada botao, longe do desenho do meio, e bastam
+  // duas: um defeito em uma coluna, como o entalhe preto que o X as vezes tem, nao esconde a linha.
+  static readonly double[] RowSpots = { .8, 2.3, 10.7, 12.2, 20, 21.5, 29.7, 31.2 };
+  public static int FindRow(Bitmap b, double s) {
+    for (int y = 0, run = 0, reds = 0; y <= b.Height; y++) {
+      int green = 0, red = 0;
+      for (int i = 0; y < b.Height && i < 8; i++) {
+        Color c = b.GetPixel((int)(RowSpots[i] * s), y);
+        if (i < 4) { if (c.G > 95 && c.R < 70 && c.B < 70) green++; } else if (c.R > 85 && c.G < 50 && c.B < 50) red++;
+      }
+      if (green > 1) { run++; if (red > 1) reds++; continue; }
+      if (run > 9 * s && run < 18 * s && reds * 2 > run) return y - 1 - run / 2;
+      run = reds = 0;
     }
     return -1;
   }
@@ -97,17 +105,20 @@ public static class Embed {
     if (!over) dropPress = false; else if (pressed) dropPress = true;
     if (dropPress && dropSure) { dropPress = false; Accept(game, left, s, m); return; } // so clica com a linha confirmada
     if (++dropTick % 3 == 0 || dropFast || !dropSure) {
-      int x0 = (int)(left + YesEdge * s), w = (int)((NoEdge - YesEdge) * s) + 1, y0 = (int)(m.Y - 24 * s), h = (int)(48 * s);
-      var green = new Color[h]; var red = new Color[h];
-      using (var b = new Bitmap(w, h)) {
-        using (var q = Graphics.FromImage(b)) q.CopyFromScreen(x0, y0, 0, 0, b.Size);
-        for (int i = 0; i < h; i++) { green[i] = b.GetPixel(0, i); red[i] = b.GetPixel(w - 1, i); }
+      int row, y0 = (int)(m.Y - 24 * s);
+      using (var b = new Bitmap((int)(32 * s) + 1, (int)(48 * s))) {
+        using (var q = Graphics.FromImage(b)) q.CopyFromScreen((int)(left + YesEdge * s), y0, 0, 0, b.Size);
+        row = FindRow(b, s);
       }
-      int row = FindRow(green, red, s), found = row < 0 ? -1 : y0 + row;
+      int found = row < 0 ? -1 : y0 + row;
       bool waiting = dropOn && !dropSure && guessEnd - Now > 0;
       if (waiting && (found < 0 || Math.Abs(found - dropY) > 2 * s)) { DropState(true, over); return; } // o jogo ainda nao mudou de linha
       if (dropOn && !dropSure && (found < 0 || Math.Abs(found - dropY) > 2 * s)) { rowTop = 0; rowStep = 0; }
-      if (found < 0) { DropState(false, false); return; }
+      if (found < 0) { // uma leitura que falha sozinha nao apaga o icone
+        if (!dropOn || !dropSure || Now - dropSeen > 80) DropState(false, false);
+        return;
+      }
+      dropSeen = Now;
       LearnRow(found, s);
       dropSure = true;
       ShowDrop(found, left, s, game);
@@ -155,9 +166,31 @@ public static class Embed {
 
   // Clica so para o jogo: as mensagens vao para a janela dele, e o mouse do jogador nao se mexe.
   // Vai tudo junto porque o jogador pode mexer o mouse: um movimento no meio desfaz o clique.
+  static void Press(IntPtr game, int x, int y) { Mouse(game, 0x200, x, y); Mouse(game, 0x201, x, y); Mouse(game, 0x200, x, y); Mouse(game, 0x202, x, y); }
   public static void Tap(IntPtr game, int x, int y) {
-    Mouse(game, 0x200, x, y); Mouse(game, 0x201, x, y); Mouse(game, 0x200, x, y); Mouse(game, 0x202, x, y);
+    Press(game, x, y);
     Pos m; GetCursorPos(out m); Mouse(game, 0x200, m.X, m.Y);
+  }
+
+  // ---- Descricao das skills ----
+  // O jogo abre o quadro branco com o mouse em cima da skill. Uma janela invisivel cobre a barra e recebe o mouse no lugar
+  // dele. Cada clique do jogador ali vira um clique no mesmo ponto do jogo, que depois ve o mouse fora do palco.
+  // Um toque rapido demais escapa de MouseDown; a pagina da janela avisa ao soltar (tap), e skillSent evita repetir o clique.
+  static IntPtr skills; static bool skillDown, skillIn, skillTap, skillSent; static Pos skillPos; static int skillTaps, skillX, skillY, skillAt;
+  static void Skills(IntPtr game, Rect g, bool on) {
+    double s = Math.Min(g.R / 960.0, g.B / 550.0); // a area, 270x43, e a mesma de main.js
+    int x = on ? (int)(g.L + (g.R - 960 * s) / 2 + 345 * s) : -32000, y = (int)(g.T + (g.B - 550 * s) / 2 + 485 * s);
+    if (x != skillX || y != skillY) { skillX = x; skillY = y; SetWindowPos(skills, IntPtr.Zero, x, y, 0, 0, 0x4015); }
+    bool down = MouseDown(), click = (down && !skillDown) || taps != skillTaps; skillDown = down; skillTaps = taps;
+    if (on) KeepAbove(skills, game);
+    Pos m; GetCursorPos(out m); bool over = on && GetAncestor(WindowFromPoint(m), 2) == skills;
+    if (over) skillPos = m;
+    if (down) skillAt = Now; else if (Now - skillAt > 400) skillSent = false;
+    if (skillTap) { skillTap = false; if (!click && !skillSent) { click = over = on; m = skillPos; } else if (!click) skillSent = false; }
+    else if (click) { skillSent = over; skillAt = Now; }
+    if (over && click) Press(game, m.X, m.Y);
+    if (over && (click || !skillIn)) Mouse(game, 0x200, g.L - 9, g.T - 9);
+    skillIn = over;
   }
 
   // ---- Em que tela o jogo esta ----
@@ -181,8 +214,8 @@ public static class Embed {
     {9,53,243,228,192}, {16,54,243,228,192}, {93,52,255,21,21}, {25,74,255,255,0} // envelope, vida e "!"
   };
   // O bit baixo diz que houve um clique desde a ultima pergunta, mesmo que ja tenha acabado.
-  static bool tapped;
-  static bool MouseDown() { int k = GetAsyncKeyState(1); if ((k & 1) != 0) tapped = true; return (k & 0x8000) != 0; }
+  static bool tapped; static int taps;
+  static bool MouseDown() { int k = GetAsyncKeyState(1); if ((k & 1) != 0) { tapped = true; taps++; } return (k & 0x8000) != 0; }
 
   static string look = ""; static bool seen; static int seenCount, seenAt;
   static IntPtr frame; static bool frameOn, bag, menu, menuOn, menuLost, plateDown; static int plateUntil, menuAt; static double clickX, clickY, mouseX, mouseY, menuX, menuY;
@@ -636,6 +669,8 @@ public static class Embed {
           frame = next; frameOn = false; bag = false; menu = false; edgeOn = false; edgeX = None; menuOn = false; nextX = None; skipNext = false; openX = None; menuWas = false; lostAt = 0; cut = ""; want = early = tip = told = ""; tipFirm = false; last = new Rect();
         }
         else if (part[0] == "look") { look = part[1]; seen = false; seenCount = 0; }
+        else if (part[0] == "skills") { skills = (IntPtr)long.Parse(part[1]); skillX = 0; }
+        else if (part[0] == "tap") skillTap = true;
         else if (part[0] == "drops") { drop = (IntPtr)long.Parse(part[1]); if (drop == IntPtr.Zero) DropState(false, false); }
       }
       // Avisa quando o jogo ou o launcher vai para a frente ou deixa de estar.
@@ -679,6 +714,7 @@ public static class Embed {
             if (drop != IntPtr.Zero) Drops(game, now);
             if (look != "" && (nowActive || Owner(front) == parent)) Look(now); // tambem com a janela de plugins na frente
             FrameState();
+            if (skills != IntPtr.Zero) Skills(game, now, nowActive && look == "jogo" && seen);
           } catch (System.ComponentModel.Win32Exception) { } // tela bloqueada: nao da para olhar
         }
         if (wantFocus) { if (GetForegroundWindow() == parent) Focus(parent, game); wantFocus = false; }
@@ -700,7 +736,7 @@ const COMMAND = SCRIPT.split(/\r?\n/).map((line) => line.replace(/\s\/\/ .*$/, '
 const handleNumber = (handle) => String(handle.length === 8 ? handle.readBigInt64LE() : handle.readInt32LE());
 
 /**
- * Devolve { game(pid), button(handle), config(handle), cover(handle), drops(handle), frame(handle), look(tela), focus() }. Só funciona no Windows. Chame game()
+ * Devolve { game(pid), button(handle), config(handle), cover(handle), drops(handle), skills(handle), tap(), frame(handle), look(tela), focus() }. Só funciona no Windows. Chame game()
  * com o jogo já rodando: se a janela mudar antes disso, o motor trava.
  */
 function createEmbedder(handle, { onEmbedded, onActive, onFull, onDrop, onView, onBag, onCut, onTip, onProblem }) {
@@ -729,6 +765,8 @@ function createEmbedder(handle, { onEmbedded, onActive, onFull, onDrop, onView, 
     game: (pid) => send(`game ${pid}`),
     button: (window) => send(`button ${handleNumber(window)}`),
     drops: (window) => send(`drops ${window ? handleNumber(window) : 0}`), // ícone na lista de drops; null desliga
+    skills: (window) => send(`skills ${window ? handleNumber(window) : 0}`), // camada sobre a barra de skills; null tira
+    tap: () => send('tap'), // o jogador soltou o mouse nessa camada
     frame: (window) => send(`frame ${window ? handleNumber(window) : 0}`), // moldura da placa do personagem; null tira
     cover: (window) => send(`cover ${window ? handleNumber(window) : 0}`), // janela de plugins, que pode ficar em cima da placa
     config: (window) => send(`config ${handleNumber(window)}`),

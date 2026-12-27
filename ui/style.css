@@ -74,6 +74,9 @@ h2::after { content:""; flex:1; min-width:20px; height:1px; background:linear-gr
 .setting.row .red { flex:none; }
 .setting textarea, .setting input[type=text] { display:block; width:100%; margin-top:8px; resize:vertical; }
 .setting input[type=number] { flex:none; width:84px; text-align:center; }
+.setting.hub > span { flex:1; }
+.setting.hub img { flex:none; width:40px; height:40px; }
+.setting small.error { color:var(--red); }
 .setting .head { display:flex; align-items:center; justify-content:space-between; gap:14px; }
 .setting .head > span { min-width:0; }
 .pictures { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:10px; }
@@ -107,6 +110,7 @@ h2::after { content:""; flex:1; min-width:20px; height:1px; background:linear-gr
 .badge:hover .piece { fill:#ffd860; }
 .badge:active .piece { fill:#b98a2f; }
 .over-game { background:none; }
+.skill-cover { background:#000; cursor:pointer; }
 .over-game .badge { inset:0 auto auto 0; transition:opacity .13s; }
 .over-game .badge.behind { opacity:0; transition-duration:.09s; }
 

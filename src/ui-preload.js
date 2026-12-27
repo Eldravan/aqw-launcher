@@ -16,9 +16,12 @@ contextBridge.exposeInMainWorld('launcher', {
   checkUpdate: call('check-update'),
   installUpdate: call('install-update'),
   updatePlugins: call('update-plugins'),
+  loadHub: call('load-hub'),
+  installPlugin: call('install-plugin'),
   openRelease: call('open-release'),
   togglePlugins: call('toggle-plugins'),
   closePlugins: call('close-plugins'),
+  tapSkill: call('tap-skill'),
   on: (name, fn) => {
     if (['state', 'size', 'suggest', 'hover', 'nameplate', 'bag', 'cut', 'behind', 'motion'].includes(name)) ipcRenderer.on(`ui:${name}`, (_e, data) => fn(data));
   },

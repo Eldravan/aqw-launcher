@@ -28,8 +28,8 @@ O programa da Artix não vem junto: cada pessoa baixa no [site da Artix](https:/
 1. Baixe e extraia o Artix Games Launcher (testado com a versão 9.3.0).
 2. Instale e abra o Doomgate. O Windows pode avisar que não conhece o programa, porque ele não tem assinatura digital.
 3. Clique em **Escolher o launcher da Artix** e selecione o executável (no Linux, o AppImage). Só precisa fazer isso uma vez: o AQW abre em seguida e, nas próximas vezes, abre direto.
-4. Para usar plugins, clique em **Configurações**, na tela de login, ou, já no jogo, no botão redondo com a peça de quebra-cabeça, junto do retrato do personagem. Na janela que abre, clique em **Abrir pasta** e coloque lá a pasta de cada plugin.
-5. Clique no botão das **duas setinhas**, ao lado de **Abrir pasta**, para atualizar a lista, e ligue os que for usar. Clique no nome de um plugin para ver as opções dele. O jogo continua aberto enquanto isso.
+4. Para usar plugins, clique em **Configurações**, na tela de login, ou, já no jogo, no botão redondo com a peça de quebra-cabeça, junto do retrato do personagem. Na janela que abre, vá na aba **Hub** e clique em **Baixar** nos que quiser (a partir da versão 1.0.10). Se preferir, clique em **Abrir pasta**, na aba **Plugins**, e coloque lá a pasta de cada plugin.
+5. Ligue os que for usar, na aba **Plugins**. Se colocou alguma pasta à mão, clique antes no botão das **duas setinhas**, ao lado de **Abrir pasta**. Clique no nome de um plugin para ver as opções dele. O jogo continua aberto enquanto isso.
 6. No Windows, Alt+Enter liga e desliga a tela cheia.
 
 ### Atualizar
@@ -52,6 +52,7 @@ O zip do launcher já traz todos. Para baixar só os que quiser, abra o hub:
 | <img src="plugins/aceitar-drops/icon.svg" width="40" alt=""> | [Aceitar drops](plugins/aceitar-drops/README.md) | Aceita os itens da sua lista, sozinho ou com uma tecla. No Windows, põe um botão "sempre aceitar" nos drops do jogo. |
 | <img src="plugins/sugerir-mapas/icon.svg" width="40" alt=""> | [Sugerir mapas](plugins/sugerir-mapas/README.md) | Sugere mapas quando você escreve `/join` no chat. Tab completa o nome. |
 | <img src="plugins/moldura/icon.svg" width="40" alt=""> | [Nameplates](plugins/moldura/README.md) | Troca a borda da placa do seu personagem. Visível apenas para o usuário. |
+| <img src="plugins/esconder-descricao/icon.svg" width="40" alt=""> | [Esconder descrição das skills](plugins/esconder-descricao/README.md) | Tira o quadro branco que aparece no canto quando o mouse passa pela barra de skills. |
 
 No Windows, o jogo fica dentro da janela do launcher. No Linux, ele abre em uma janela separada; deixe o launcher aberto, porque a conexão passa por ele.
 
@@ -140,7 +141,7 @@ Confira o resultado no jogo antes de compartilhar: a IA pode errar.
 | `main` | Arquivo do código (obrigatório). É um módulo JavaScript e pode usar `await` direto |
 | `description` | O que ele faz, em uma ou duas frases |
 | `author`, `version` | Quem fez e a versão |
-| `permissions` | O que ele pode usar: `drops`, `quests`, `chat`, `maps` e `nameplate`. Peça só o necessário; o jogador vê a lista |
+| `permissions` | O que ele pode usar: `drops`, `quests`, `chat`, `maps`, `nameplate` e `skills`. Peça só o necessário; o jogador vê a lista |
 | `settings` | As opções que o jogador pode mudar |
 
 Cada opção tem `type`, `label`, `help` e `default`. Os tipos são:
@@ -171,6 +172,7 @@ Cada opção tem `type`, `label`, `help` e `default`. Os tipos são:
 | `aqw.maps.found()` | `maps` | Mapas achados nas buscas anteriores |
 | `aqw.nameplate.show(imagem, efeitos)` | `nameplate` | Põe uma moldura na placa do personagem: um SVG ou PNG transparente da pasta do plugin, de até 1 MB. Ela ocupa o canto de 215x104 do palco do jogo, que mede 960x550; use a mesma proporção. Devolve `false` se não der para mostrar neste computador. `efeitos` é opcional: uma lista de até 8, como `{ type: 'pulse', x, y, size, color }`. Os tipos são `pulse` (um ponto que acende e apaga), `shine` (um reflexo que corre pela moldura, sem `x` e `y`) e `embers` (brasas que sobem, só acima da placa). A cor vai como `#ff8a1e`. Precisa do Doomgate 1.0.8 |
 | `aqw.nameplate.hide()` | `nameplate` | Tira a moldura |
+| `aqw.skills.hideTips(esconder)` | `skills` | Com `true`, ou sem nada, a descrição não abre com o mouse na barra de skills; com `false`, volta. Devolve `false` se não der neste computador. Precisa do Doomgate 1.0.10 |
 
 Todas devolvem uma promessa, menos `aqw.on`.
 

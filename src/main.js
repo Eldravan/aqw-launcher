@@ -16,6 +16,7 @@ const { Suggester } = require('./suggest');
 const { createTyping } = require('./typing');
 const { Updater } = require('./updater');
 const { PluginUpdater } = require('./plugin-updater');
+const { PluginHub } = require('./plugin-hub');
 const { WikiMaps } = require('./wiki-maps');
 const { version } = require('../package.json'); // app.getVersion() é a do programa instalado, que pode ser mais antiga
 
@@ -39,9 +40,10 @@ let manager; // janela de plugins, criada no primeiro uso
 let badge = null; // botão redondo sobre o jogo; sem foco, para não tirar o teclado dele
 let configButton = null; // "Configurações", na tela de login; sem foco
 let dropIcon = null; // "sempre aceitar" na lista de drops do jogo; sem foco
+let skillCover = null; // recebe o mouse no lugar da barra de skills do jogo, para a descrição não abrir; sem foco
 let plate = null; // moldura na placa do personagem, de um plugin; sem foco e sem mouse
 let popup = null; // sugestões de mapas em cima do chat; sem foco
-const uiWindows = () => [win, manager, badge, configButton, popup, dropIcon, plate].filter((w) => w && !w.isDestroyed());
+const uiWindows = () => [win, manager, badge, configButton, popup, dropIcon, plate, skillCover].filter((w) => w && !w.isDestroyed());
 const toUi = (name, data) => { for (const w of uiWindows()) w.webContents.send(`ui:${name}`, data); };
 
 function createConfig(file) {
@@ -168,6 +170,7 @@ app.whenReady().then(async () => {
   const pluginUpdater = new PluginUpdater({
     plugins, temp: path.join(userData, 'atualizacao-plugins'), backup: path.join(userData, 'plugins-anteriores'), fetch: (url, init) => fetch(url, init),
   });
+  const hub = new PluginHub({ plugins, temp: path.join(userData, 'hub'), fetch: (url, init) => fetch(url, init) });
   const updatePlugins = async () => {
     await pluginUpdater.run();
     if (pluginUpdater.state.changed) note(pluginUpdater.state.text);
@@ -187,7 +190,7 @@ app.whenReady().then(async () => {
   } catch { /* nenhum aviso ainda */ }
   const snapshot = () => ({
     engine: config.engine, running: engine.running, online,
-    version, update: updater.state, pluginUpdate: pluginUpdater.state, embedded: Boolean(embedder), plugins: plugins.list(), recentDrops, activity, login: loginArt.state(),
+    version, update: updater.state, pluginUpdate: pluginUpdater.state, hub: hub.state, embedded: Boolean(embedder), plugins: plugins.list(), recentDrops, activity, login: loginArt.state(),
   });
   const refresh = () => toUi('state', snapshot());
   const note = (text, plugin = 'Launcher') => {
@@ -199,6 +202,7 @@ app.whenReady().then(async () => {
 
   updater.on('change', refresh);
   pluginUpdater.on('change', refresh);
+  hub.on('change', refresh);
   plugins.on('notify', (n) => note(n.text, n.plugin));
   // As teclas só valem com o jogo conectado e na frente; fora dele, ficam livres para o Windows.
   const refused = new Set();
@@ -291,6 +295,13 @@ app.whenReady().then(async () => {
     if (!wanted) plate?.hide();
   };
   plugins.on('nameplate', syncPlate);
+  const syncSkills = () => {
+    const wanted = Boolean(online && plugins.tipless.size && skillCover && embedder);
+    if (wanted && !skillCover.isVisible()) skillCover.showInactive();
+    embedder?.skills(wanted ? skillCover.getNativeWindowHandle() : null);
+    if (!wanted) skillCover?.hide();
+  };
+  plugins.on('skills', syncSkills);
   const onDrop = (what) => {
     if (what === 'always') { alwaysUntil = Date.now() + 2000; return; }
     if (!dropIcon) return;
@@ -305,7 +316,7 @@ app.whenReady().then(async () => {
   plugins.on('change', syncDrops);
   plugins.on('keys', syncKeys);
   plugins.on('change', () => { refresh(); syncKeys(); });
-  bridge.on('status', (value) => { online = value; refresh(); syncKeys(); syncTyping(); syncDrops(); syncPlate(); syncBadge(); });
+  bridge.on('status', (value) => { online = value; refresh(); syncKeys(); syncTyping(); syncDrops(); syncPlate(); syncSkills(); syncBadge(); });
   state.on('event', (name, drop) => {
     if (name !== 'drop' || !drop.name) return;
     const old = recentDrops.indexOf(drop.name);
@@ -336,6 +347,11 @@ app.whenReady().then(async () => {
   const ui = session.fromPartition('launcher-ui');
   ui.protocol.handle('launcher', (request) => {
     const { pathname } = new URL(request.url);
+    const [, published] = pathname.match(/^\/hub-icon\/([a-z0-9-]+)$/) ?? [];
+    if (published) {
+      const icon = hub.icons.get(published);
+      return new Response(icon ?? null, { status: icon ? 200 : 404, headers: { 'content-type': MIME['.svg'], 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'" } });
+    }
     const [, plugin] = pathname.match(/^\/plugin-icon\/([a-z0-9-]+)$/) ?? [];
     if (plugin) {
       const icon = plugins.iconFile(plugin); // aparece só como imagem, então não roda nada
@@ -392,10 +408,17 @@ app.whenReady().then(async () => {
   fromUi('capturing-key', (on) => { capturing = Boolean(on); syncKeys(); });
   fromUi('rescan', () => plugins.scan());
   fromUi('toggle-plugins', () => toggleManager());
+  fromUi('tap-skill', () => embedder?.tap());
   fromUi('close-plugins', () => hideManager());
   fromUi('check-update', () => updater.check());
   fromUi('install-update', () => updater.install());
   fromUi('update-plugins', updatePlugins);
+  fromUi('load-hub', (again) => hub.load(again === true));
+  fromUi('install-plugin', async (id) => {
+    const name = await hub.install(String(id));
+    if (name) note(`${name}: baixado do hub. Ligue na aba Plugins.`);
+    return Boolean(name);
+  });
   fromUi('open-release', () => shell.openExternal('https://github.com/Eldravan/aqw-launcher/releases/latest'));
   fromUi('open-folder', () => shell.openPath(pluginsDir));
   ipcMain.handle('plugin:call', async (event, method, arg) => {
@@ -465,6 +488,7 @@ app.whenReady().then(async () => {
     configButton?.webContents.send('ui:size', scale);
     plate?.webContents.send('ui:size', scale);
     plate?.setSize(Math.ceil(215 * scale), Math.ceil(104 * scale)); // o canto do palco que a moldura pode usar
+    skillCover?.setSize(Math.ceil(270 * scale), Math.ceil(43 * scale));
   };
   win.on('resize', sizeBadge);
   // Logo acima da caixa do chat, nas medidas do palco do jogo (960x550, centralizado).
@@ -503,6 +527,16 @@ app.whenReady().then(async () => {
     plate.loadURL('launcher://app/nameplate.html').then(() => { sizeBadge(); syncPlate(); syncMotion(); });
     plate.on('closed', () => { plate = null; });
     plugins.nameplates = true;
+    skillCover = new BrowserWindow({
+      parent: win, x: -32000, y: -32000, width: 270, height: 43, minWidth: 1, minHeight: 1, show: false, frame: false, transparent: true, hasShadow: false, thickFrame: false,
+      focusable: false, skipTaskbar: true, webPreferences: uiPreferences,
+    });
+    lockDown(skillCover.webContents);
+    skillCover.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    skillCover.setOpacity(1 / 255); // invisível: com zero, o Windows deixaria o mouse passar
+    skillCover.loadURL('launcher://app/skills.html').then(() => { sizeBadge(); syncSkills(); });
+    skillCover.on('closed', () => { skillCover = null; });
+    plugins.skillTips = true;
     badge = new BrowserWindow({
       parent: win, width: 100, height: 100, show: false, frame: false, transparent: true, hasShadow: false, thickFrame: false,
       resizable: false, focusable: false, skipTaskbar: true, webPreferences: { ...uiPreferences, backgroundThrottling: false },
@@ -534,7 +568,9 @@ app.whenReady().then(async () => {
         badge?.hide();
         configButton?.hide();
         plugins.nameplates = false;
+        plugins.skillTips = false;
         syncPlate();
+        syncSkills();
         syncTyping();
         active = true;
         syncKeys();

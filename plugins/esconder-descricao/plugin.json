@@ -1,0 +1,7 @@
+{
+  "name": "Esconder descrição das skills",
+  "description": "Tira o quadro branco que aparece no canto quando o mouse passa pela barra de skills.",
+  "version": "1.0.0",
+  "main": "main.js",
+  "permissions": ["skills"]
+}

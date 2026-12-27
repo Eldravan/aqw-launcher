@@ -16,6 +16,20 @@ const { PluginManager, readManifest } = require('../src/plugins');
 const { Suggester } = require('../src/suggest');
 const { WikiMaps } = require('../src/wiki-maps');
 
+const zip = (files) => { // o mínimo do formato, com e sem compactação
+  const [parts, index] = [[], []];
+  let at = 0;
+  Object.entries(files).forEach(([name, text], i) => {
+    const data = Buffer.from(text);
+    const packed = i % 2 ? data : zlib.deflateRawSync(data);
+    const head = Buffer.alloc(30); head.writeUInt32LE(0x04034b50); head.writeUInt16LE(name.length, 26);
+    const row = Buffer.alloc(46); row.writeUInt32LE(0x02014b50); row.writeUInt16LE(i % 2 ? 0 : 8, 10); row.writeUInt32LE(packed.length, 20);
+    row.writeUInt32LE(data.length, 24); row.writeUInt16LE(name.length, 28); row.writeUInt32LE(at, 42);
+    parts.push(head, Buffer.from(name), packed); index.push(row, Buffer.from(name)); at += 30 + name.length + packed.length;
+  });
+  const end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50); end.writeUInt16LE(Object.keys(files).length, 10); end.writeUInt32LE(at, 16);
+  return Buffer.concat([...parts, ...index, end]);
+};
 const json = (o) => JSON.stringify({ t: 'xt', b: { r: -1, o } });
 
 test('protocolo: mensagens partidas, compactadas e com acento', () => {
@@ -506,6 +520,31 @@ test('moldura: mostra a escolhida, só com imagens da pasta do plugin, e some ao
   assert.equal(plugins.nameplate, null);
 });
 
+test('descrição das skills: esconde só com a permissão e volta ao desligar', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aqw-'));
+  t.after(() => fs.rmSync(dir, { recursive: true }));
+  for (const id of ['esconder-descricao', 'moldura']) fs.cpSync(path.join(__dirname, '..', 'plugins', id), path.join(dir, id), { recursive: true });
+  const saved = new Map(); const config = { get: (id) => saved.get(id) ?? {}, set: (id, value) => saved.set(id, value) };
+  const plugins = new PluginManager({ dir, config, state: new GameState(), createHost: () => ({ send() {}, close() {} }) });
+  plugins.scan();
+  plugins.setEnabled('esconder-descricao', true);
+  plugins.setEnabled('moldura', true);
+  let changes = 0; const notes = [];
+  plugins.on('skills', () => { changes++; });
+  const aqw = { notify: (text) => notes.push(text), skills: { hideTips: (hide = true) => plugins.call('esconder-descricao', 'skills.hideTips', hide) } };
+  const main = new ((async () => {}).constructor)('aqw', fs.readFileSync(path.join(dir, 'esconder-descricao', 'main.js'), 'utf8'));
+  await main(aqw);
+  assert.equal(notes.length, 1, 'avisa se o computador não consegue');
+  plugins.skillTips = true;
+  await main(aqw);
+  assert.equal(notes.length, 1);
+  assert.deepEqual([...plugins.tipless], ['esconder-descricao']);
+  await assert.rejects(plugins.call('moldura', 'skills.hideTips', true), /permissão/);
+  plugins.setEnabled('esconder-descricao', false);
+  assert.equal(plugins.tipless.size, 0);
+  assert.equal(changes, 3);
+});
+
 test('plugins que acompanham o launcher têm README e ícone', () => {
   const root = path.join(__dirname, '..', 'plugins');
   const hub = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
@@ -543,20 +582,6 @@ test('atualização dos plugins: troca só os mais novos do hub, e nada se algo 
   const { PluginUpdater, unzip } = require('../src/plugin-updater');
   const root = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'aqw-'));
   t.after(() => fs.rmSync(root, { recursive: true }));
-  const zip = (files) => { // o mínimo do formato, com e sem compactação
-    const [parts, index] = [[], []];
-    let at = 0;
-    Object.entries(files).forEach(([name, text], i) => {
-      const data = Buffer.from(text);
-      const packed = i % 2 ? data : zlib.deflateRawSync(data);
-      const head = Buffer.alloc(30); head.writeUInt32LE(0x04034b50); head.writeUInt16LE(name.length, 26);
-      const row = Buffer.alloc(46); row.writeUInt32LE(0x02014b50); row.writeUInt16LE(i % 2 ? 0 : 8, 10); row.writeUInt32LE(packed.length, 20);
-      row.writeUInt32LE(data.length, 24); row.writeUInt16LE(name.length, 28); row.writeUInt32LE(at, 42);
-      parts.push(head, Buffer.from(name), packed); index.push(row, Buffer.from(name)); at += 30 + name.length + packed.length;
-    });
-    const end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50); end.writeUInt16LE(Object.keys(files).length, 10); end.writeUInt32LE(at, 16);
-    return Buffer.concat([...parts, ...index, end]);
-  };
   const plugin = (version, more = {}) => ({ 'plugin.json': JSON.stringify({ name: 'Um', version, main: 'main.js', ...more }), 'main.js': `// ${version}` });
   for (const name of ['../fora.js', '/raiz.js', 'a/../../b.js', 'C:x.js', 'a\\\\b.js']) assert.throws(() => unzip(zip({ [name]: 'x' })), /problema/);
   assert.throws(() => unzip(Buffer.alloc(50)), /problema/);
@@ -604,6 +629,67 @@ test('atualização dos plugins: troca só os mais novos do hub, e nada se algo 
   assert.equal((await run(hub)).text, 'Seus plugins já estão em dia.');
   assert.equal((await run({ um: plugin('1.0.5') })).changed, false); // nunca volta para uma versão antiga
   assert.match((await run({})).text, /Nenhum/);
+});
+
+test('hub: mostra os publicados e instala só o escolhido, desligado e sem reiniciar os outros', async (t) => {
+  const { PluginHub } = require('../src/plugin-hub');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aqw-'));
+  t.after(() => fs.rmSync(root, { recursive: true }));
+  const dir = path.join(root, 'plugins');
+  const plugin = (name, more = {}) => ({ 'plugin.json': JSON.stringify({ name, version: '1.0.0', description: `Faz ${name}`, main: 'main.js', ...more }), 'main.js': '//', 'icon.svg': '<svg/>' });
+  fs.mkdirSync(path.join(dir, 'meu'), { recursive: true });
+  for (const [name, text] of Object.entries(plugin('Meu'))) fs.writeFileSync(path.join(dir, 'meu', name), text);
+  const saved = { meu: { enabled: true }, novo: { enabled: true, settings: { cor: 'azul' } } }; // já teve o "novo" antes
+  const started = [];
+  const manager = new PluginManager({ dir, config: { get: (id) => saved[id] ?? {}, set: (id, value) => { saved[id] = value; } }, bridge: {}, state: new EventEmitter(),
+    createHost: ({ id }) => { started.push(id); return { send() {}, close() { started.push(`fechou ${id}`); } }; } });
+  manager.scan();
+  t.after(() => manager.stopAll());
+
+  const source = { meu: plugin('Meu'), novo: plugin('Novo', { permissions: ['chat'], settings: { cor: { type: 'text' } } }), futuro: plugin('Futuro', { permissions: ['voar'] }),
+    trocado: plugin('Trocado'), depois: plugin('Depois', { settings: { x: { type: 'inventado' } } }) };
+  const zips = { ...Object.fromEntries(Object.entries(source).map(([id, files]) => [`${id}.zip`, zip(files)])), 'todos-os-plugins.zip': zip({ 'meu/main.js': '//' }), 'AQW-Launcher-9.0.0-windows.zip': Buffer.from('x') };
+  const base = 'https://github.com/Eldravan/aqw-launcher/releases/download/v9.0.0/';
+  const digest = (data) => `sha256:${require('node:crypto').createHash('sha256').update(data).digest('hex')}`;
+  const asked = []; let status = 200;
+  const raw = 'https://raw.githubusercontent.com/Eldravan/aqw-launcher/v9.0.0/plugins/';
+  const hub = new PluginHub({ plugins: manager, temp: path.join(root, 'hub'), fetch: async (url) => {
+    if (url.startsWith(base)) { asked.push(url.slice(base.length)); return new Response(zips[url.slice(base.length)]); }
+    if (url.startsWith(raw)) { const [id, name] = url.slice(raw.length).split('/'); return new Response(source[id][name]); }
+    asked.push('lista');
+    return new Response(JSON.stringify({ tag_name: 'v9.0.0', assets: Object.entries(zips).map(([name, data]) => ({ name, size: data.length, browser_download_url: base + name, digest: digest(name === 'trocado.zip' ? Buffer.from('outro') : data) })) }), { status });
+  } });
+
+  status = 403;
+  await hub.load();
+  assert.equal(hub.state.step, 'error');
+  assert.match(hub.state.text, /tente de novo mais tarde/);
+  status = 200; asked.length = 0;
+  await hub.load();
+  await hub.load();
+  assert.deepEqual(asked, ['lista'], 'ver a lista não baixa nenhum plugin, e abrir a aba de novo não procura outra vez');
+  const item = (id) => hub.state.items.find((one) => one.id === id);
+  assert.deepEqual(hub.state.items.map((one) => one.id).sort(), ['depois', 'futuro', 'meu', 'novo', 'trocado']);
+  assert.deepEqual([item('novo').name, item('novo').description, item('novo').permissions, item('novo').icon], ['Novo', 'Faz Novo', ['Ler o chat'], 'hub-icon/novo']);
+  assert.deepEqual([item('futuro').name, /Doomgate mais novo/.test(item('futuro').error)], ['Futuro', true]);
+
+  for (const id of ['futuro', 'meu', 'nada', '../fora']) assert.equal(await hub.install(id), null);
+  assert.deepEqual(asked, ['lista']);
+  assert.deepEqual(await Promise.all([hub.install('novo'), hub.install('novo')]), ['Novo', null], 'dois cliques baixam uma vez');
+  assert.deepEqual(asked, ['lista', 'novo.zip'], 'baixa só o escolhido');
+  assert.deepEqual(fs.readdirSync(dir).sort(), ['meu', 'novo']);
+  assert.deepEqual([manager.isEnabled('novo'), manager.settings('novo').cor], [false, 'azul']);
+  assert.deepEqual(started, ['meu'], 'os outros continuam rodando');
+
+  assert.equal(await hub.install('trocado'), null);
+  assert.match(item('trocado').problem, /não confere/);
+  assert.equal(await hub.install('depois'), null);
+  assert.match(item('depois').problem, /Doomgate mais novo/);
+  manager.plugins.delete('novo'); // a pasta existe, mas a lista ainda não sabe
+  assert.equal(await hub.install('novo'), null);
+  assert.match(item('novo').problem, /já existe uma pasta/);
+  assert.deepEqual(fs.readdirSync(dir).sort(), ['meu', 'novo']);
+  assert.deepEqual(fs.readdirSync(path.join(root, 'hub')), []);
 });
 
 test('atualização: compara versões, confere o arquivo e só então instala', async (t) => {
@@ -1099,4 +1185,30 @@ test('login: a imagem escolhida vem da pasta do jogador', (t) => {
   fs.rmSync(path.join(dir, 'foto 2.webp')); // apagada da pasta: volta a do Doomgate
   assert.equal(art.state().current, '');
   assert.ok(art.screen().includes(fs.readFileSync(own)));
+});
+
+test('sempre aceitar: acha a linha do drop em qualquer tamanho, com ou sem o entalhe no X', { skip: process.platform !== 'win32' }, () => {
+  const { COMMAND } = require('../src/embed.js');
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'linha-')), 'linha.ps1');
+  // Desenha os botões nas medidas do jogo. entalhe: o risco preto que às vezes corta o lado do X.
+  fs.writeFileSync(file, `${COMMAND.replace(/^\[Embed\]::Run.*$/m, '')}
+Add-Type -AssemblyName System.Drawing
+$ruins = @(); $n = 0
+foreach ($caso in 'inteiro', 'entalhe', 'sem o X') { for ($s = 0.8; $s -lt 2.4; $s += 0.02) {
+  $b = New-Object Drawing.Bitmap ([int][math]::Floor(32 * $s) + 1), ([int][math]::Floor(48 * $s)); $g = [Drawing.Graphics]::FromImage($b); $g.Clear([Drawing.Color]::FromArgb(38, 38, 37))
+  $verde = New-Object Drawing.SolidBrush ([Drawing.Color]::FromArgb(0, 153, 0)); $vermelho = New-Object Drawing.SolidBrush ([Drawing.Color]::FromArgb(153, 0, 0))
+  $g.FillRectangle($verde, [single](-1 * $s), [single](18 * $s), [single](15.5 * $s), [single](12 * $s))
+  if ($caso -ne 'sem o X') { $g.FillRectangle($vermelho, [single](17.7 * $s), [single](18 * $s), [single](16 * $s), [single](12 * $s)) }
+  if ($caso -eq 'entalhe') { $g.FillRectangle([Drawing.Brushes]::Black, [single](17 * $s), [single](21 * $s), [single](3.6 * $s), [single](3 * $s)) }
+  $y = [Embed]::FindRow($b, $s); $n++
+  $certo = if ($caso -eq 'sem o X') { $y -eq -1 } else { [math]::Abs($y - 24 * $s) -lt 2 * $s }
+  if (!$certo) { $ruins += "$caso $s = $y" }
+  $g.Dispose(); $b.Dispose()
+} }
+"$n casos, ruins: $($ruins -join '; ')"
+`, 'utf8');
+  try {
+    const out = require('node:child_process').execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', file], { encoding: 'utf8', windowsHide: true, timeout: 40000 });
+    assert.match(out.trim(), /^2\d\d casos, ruins:$/);
+  } finally { fs.rmSync(path.dirname(file), { recursive: true, force: true }); }
 });

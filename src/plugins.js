@@ -11,6 +11,7 @@ const PERMISSIONS = {
   chat: 'Ler o chat',
   maps: 'Sugerir mapas quando você escreve /join',
   nameplate: 'Pôr uma moldura na placa do seu personagem',
+  skills: 'Esconder a descrição das skills',
 };
 const EVENT_PERMISSION = {
   drop: 'drops', 'drop:result': 'drops', 'drop:free': 'drops',
@@ -125,6 +126,8 @@ class PluginManager extends EventEmitter {
     this.plugins = new Map();
     this.hosts = new Map();
     this.suggested = new Map(); // id do plugin -> mapas para sugerir no /join
+    this.skillTips = false; // main.js liga quando dá para esconder a descrição das skills
+    this.tipless = new Set(); // plugins que a escondem
     this.plates = new Map(); // id do plugin -> { image, effects } da moldura da placa
     state.on('event', (name, data) => this.#broadcast(name, data));
   }
@@ -135,15 +138,32 @@ class PluginManager extends EventEmitter {
     fs.mkdirSync(this.dir, { recursive: true });
     for (const entry of fs.readdirSync(this.dir, { withFileTypes: true })) {
       if (!entry.isDirectory()) continue;
-      const dir = path.join(this.dir, entry.name);
-      if (!fs.existsSync(path.join(dir, 'plugin.json'))) continue;
-      try {
-        this.plugins.set(entry.name, readManifest(dir));
-      } catch (error) {
-        this.plugins.set(entry.name, { id: entry.name, name: entry.name, error: error.message });
-      }
+      if (fs.existsSync(path.join(this.dir, entry.name, 'plugin.json'))) this.#read(entry.name);
     }
     for (const plugin of this.plugins.values()) if (this.isEnabled(plugin.id)) this.#start(plugin);
+    this.emit('change');
+  }
+
+  #read(id) {
+    try {
+      this.plugins.set(id, readManifest(path.join(this.dir, id)));
+    } catch (error) {
+      this.plugins.set(id, { id, name: id, error: error.message });
+    }
+  }
+
+  /** Copia um plugin novo para a pasta e o põe na lista, desligado, sem reiniciar os outros. */
+  add(id, from) {
+    const dir = path.join(this.dir, id);
+    if (fs.existsSync(dir)) fail('já existe uma pasta com esse nome; clique nas duas setinhas, na aba Plugins');
+    try {
+      fs.cpSync(from, dir, { recursive: true });
+    } catch (error) {
+      fs.rmSync(dir, { recursive: true, force: true });
+      throw error;
+    }
+    this.config.set(id, { ...this.config.get(id), enabled: false }); // as opções de antes continuam
+    this.#read(id);
     this.emit('change');
   }
 
@@ -268,6 +288,11 @@ class PluginManager extends EventEmitter {
         this.emit('nameplate');
         return this.nameplates; // false: este computador não mostra a moldura
       }
+      case 'skills.hideTips':
+        need('skills');
+        if (arg) this.tipless.add(id); else this.tipless.delete(id);
+        this.emit('skills');
+        return this.skillTips; // false: este computador não consegue
       case 'nameplate.hide': need('nameplate'); if (this.plates.delete(id)) this.emit('nameplate'); return true;
       default: return fail(`Função desconhecida: ${method}`);
     }
@@ -290,6 +315,7 @@ class PluginManager extends EventEmitter {
     this.hosts.delete(id);
     if (this.suggested.delete(id)) this.emit('maps');
     if (this.plates.delete(id)) this.emit('nameplate');
+    if (this.tipless.delete(id)) this.emit('skills');
   }
 
   stopAll() { for (const id of [...this.hosts.keys()]) this.#stop(id); }

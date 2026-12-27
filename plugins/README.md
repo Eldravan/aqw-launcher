@@ -10,10 +10,15 @@ Baixe só os plugins que quiser, ou todos de uma vez. Clique no nome de um plugi
 | <img src="aceitar-drops/icon.svg" width="48" alt=""> | **[Aceitar drops](aceitar-drops/README.md)**<br>Aceita os itens da sua lista, sozinho ou com uma tecla. No Windows, põe um botão "sempre aceitar" nos drops do jogo. | Windows e Linux | [<img src="../assets/baixar.svg" width="104" alt="Baixar Aceitar drops">](https://github.com/Eldravan/aqw-launcher/releases/latest/download/aceitar-drops.zip) |
 | <img src="sugerir-mapas/icon.svg" width="48" alt=""> | **[Sugerir mapas](sugerir-mapas/README.md)**<br>Sugere mapas quando você escreve `/join` no chat. Tab completa o nome. | Windows | [<img src="../assets/baixar.svg" width="104" alt="Baixar Sugerir mapas">](https://github.com/Eldravan/aqw-launcher/releases/latest/download/sugerir-mapas.zip) |
 | <img src="moldura/icon.svg" width="48" alt=""> | **[Nameplates](moldura/README.md)**<br>Troca a borda da placa do seu personagem. São quatro molduras, cada uma estática ou animada. Visível apenas para o usuário. | Windows | [<img src="../assets/baixar.svg" width="104" alt="Baixar Nameplates">](https://github.com/Eldravan/aqw-launcher/releases/latest/download/moldura.zip) |
+| <img src="esconder-descricao/icon.svg" width="48" alt=""> | **[Esconder descrição das skills](esconder-descricao/README.md)**<br>Tira o quadro branco que aparece no canto quando o mouse passa pela barra de skills. | Windows | [<img src="../assets/baixar.svg" width="104" alt="Baixar Esconder descrição das skills">](https://github.com/Eldravan/aqw-launcher/releases/latest/download/esconder-descricao.zip) |
 
 Os plugins funcionam dentro do [Doomgate](../README.md). A versão para Linux ainda não foi testada.
 
 ## Como instalar
+
+**Pelo launcher:** a partir da versão 1.0.10, abra a janela de plugins, vá na aba **Hub** e clique em **Baixar**. O plugin vem desligado: ligue na aba **Plugins**.
+
+**Pelo zip:**
 
 1. Clique no zip com o botão direito e em **Extrair Tudo**.
 2. No launcher, abra a janela de plugins e clique em **Abrir pasta**.

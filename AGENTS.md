@@ -1,6 +1,6 @@
 # Doomgate: guia para outro agente
 
-Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 1.0.9. A lista completa de funções e eventos fica no [README](README.md).
+Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 1.0.10. A lista completa de funções e eventos fica no [README](README.md).
 
 ## 1. O que é
 
@@ -32,6 +32,7 @@ Motor da Artix  ⇄  Launcher (espelho + ponte)  ⇄  Servidores da Artix
 | `suggest.js` | Escolhe os mapas que combinam com o texto |
 | `wiki-maps.js` | Procura mapas novos na AQW Wiki, quando o jogador pede |
 | `plugin-updater.js` | Atualiza pelo GitHub os plugins que o jogador já tem |
+| `plugin-hub.js` | Aba Hub: mostra os plugins publicados e baixa os que o jogador escolher |
 | `boot.js` | Primeiro arquivo a rodar: escolhe entre o código instalado e o de uma atualização leve |
 | `light.js` | Guarda e confere o código da atualização leve |
 | `updater.js` | Atualiza o launcher instalado pelo GitHub, quando o jogador pede |
@@ -44,12 +45,13 @@ O jogo cobre a janela do launcher inteira. Por isso, tudo que aparece sobre ele 
 | Arquivos | O que é |
 | --- | --- |
 | `index.html`, `app.js` | Abertura: escolher o launcher da Artix na primeira vez |
-| `plugins.html`, `plugins.js` | Janela de plugins, com as abas Plugins, Atividade e Launcher |
+| `plugins.html`, `plugins.js` | Janela de plugins, com as abas Plugins, Hub, Atividade e Launcher |
 | `button.html`, `button.js` | Botão redondo, junto do retrato do personagem |
 | `config.html`, `config.js` | Botão **Configurações**, no canto de baixo do login |
 | `drop.html`, `drop.js` | Ícone "sempre aceitar" nos drops |
 | `suggest.html`, `suggest.js` | Lista de mapas do `/join` |
 | `nameplate.html`, `nameplate.js` | Moldura na placa do personagem |
+| `skills.html`, `skills.js` | Camada invisível sobre a barra de skills |
 
 Os dois botões abrem a mesma janela de plugins. Quando cada um aparece:
 
@@ -72,7 +74,15 @@ O chat fica dentro do programa da Artix, então `typing.js` usa um gancho de tec
 
 ### Ícone "sempre aceitar" nos drops
 
-Aparece na lista Custom Drops do jogo, na linha com o mouse, se um plugin ligado tiver uma opção `list` com `"suggest": "drops"`. O jogo só desenha o ✓ e o ✗ nessa linha, então `embed.js` procura as cores dos dois na tela para saber se a lista está aberta e em que altura pôr o ícone. Esperar o jogo desenhar atrasava o ícone, então `embed.js` guarda as linhas já vistas, mostra o ícone na hora e confirma em até 150 ms. O clique só vale com a linha confirmada. A janela dele deixa o mouse passar, senão o jogo esconderia os botões. O clique vira um clique no ✓ do jogo, por mensagens enviadas só à janela dele (`Tap`): **nunca mova nem clique com o mouse do jogador** (`SetCursorPos`, `mouse_event`). As quatro mensagens vão juntas, porque um movimento do mouse no meio desfaz o clique. O `getDrop` que o jogo manda em seguida diz qual foi o item. Se a Artix mudar as cores ou o lugar dos botões, ajuste as medidas em `embed.js`.
+Aparece na lista Custom Drops do jogo, na linha com o mouse, se um plugin ligado tiver uma opção `list` com `"suggest": "drops"`. O jogo só desenha o ✓ e o ✗ nessa linha, então `embed.js` procura as cores dos dois na tela para saber se a lista está aberta e em que altura pôr o ícone. `FindRow` olha quatro colunas de cada botão e se contenta com duas, porque o motor do jogo às vezes desenha um entalhe preto na lateral dos botões, conforme o tamanho da janela; e uma leitura que falha sozinha, por até 80 ms, não apaga o ícone. Esperar o jogo desenhar atrasava o ícone, então `embed.js` guarda as linhas já vistas, mostra o ícone na hora e confirma em até 150 ms. O clique só vale com a linha confirmada. A janela dele deixa o mouse passar, senão o jogo esconderia os botões. O clique vira um clique no ✓ do jogo, por mensagens enviadas só à janela dele (`Tap`): **nunca mova nem clique com o mouse do jogador** (`SetCursorPos`, `mouse_event`). As quatro mensagens vão juntas, porque um movimento do mouse no meio desfaz o clique. O `getDrop` que o jogo manda em seguida diz qual foi o item. Se a Artix mudar as cores ou o lugar dos botões, ajuste as medidas em `embed.js`.
+
+### Descrição das skills
+
+O jogo abre um quadro branco com o mouse em cima de uma skill. A opção **Disable ToolTips** do próprio jogo não o tira. Um plugin com a permissão `skills` chama `skills.hideTips`, e `main.js` mostra uma janela quase transparente (opacidade 1/255: com zero, o Windows deixaria o mouse passar) sobre a barra inteira, então vale para qualquer classe. Ela recebe o mouse no lugar do jogo, e `Skills`, em `embed.js`, repassa cada clique ao mesmo ponto, por mensagens (`Press`), e depois põe o mouse do jogo fora do palco. Nada disso move o mouse do jogador.
+
+- **Um clique, um envio:** o clique sai no apertar, visto por `MouseDown`. Um toque muito rápido escapa dele, então a página avisa ao soltar (`tap`), e `skillSent` evita o envio em dobro.
+- **Quando liga:** só com o jogo na frente e o retrato à vista. Fora disso, a janela vai para fora da tela.
+- A área, 270x43 a partir de `345,485`, está em `embed.js` e em `main.js`: mude os dois juntos.
 
 ### Moldura na placa do personagem
 
@@ -115,6 +125,10 @@ Para testar sem publicar, gere duas versões de uma cópia com outro `appId`, `p
 `plugin-updater.js` baixa da mesma versão o `<pasta>.zip` de cada plugin instalado que também está no hub, confere o SHA-256 e compara o `version` dos dois `plugin.json`. Só troca se o publicado for mais novo, então **aumente o `version` sempre que mudar um plugin**. Ele não instala plugins que o jogador não tem. A pasta antiga vai para `plugins-anteriores`, no perfil, e as opções não mudam, porque ficam no `config.json`.
 
 O jogador clica em **Atualizar os plugins**, ou atualiza o launcher: nesse caso `updatePlugins` fica marcado no `config.json`, e os plugins são trocados quando o launcher reabre. Um plugin novo pode cair em um launcher antigo. Se ele precisar de uma função nova, deve continuar funcionando sem ela e avisar, como faz o `sugerir-mapas`.
+
+### Hub dentro do launcher
+
+A aba **Hub** lista os `<pasta>.zip` da versão mais recente do GitHub, menos `todos-os-plugins.zip`. Um plugin novo aparece sozinho quando o zip dele é publicado; não há outra lista para atualizar. O nome, a descrição, as permissões e o ícone vêm do `plugin.json` e do `icon.svg` da pasta `plugins/<pasta>`, no código da mesma tag: ver a lista não baixa nenhum plugin. Só procura na primeira vez que a aba abre ou no botão **Procurar**. **Baixar** traz só o zip escolhido, confere o SHA-256 em uma pasta à parte (`hub`, no perfil) e o copia para a pasta de plugins com `PluginManager.add`, que não reinicia os outros. O plugin sempre entra desligado, e as opções antigas dele, se houver, continuam. Um plugin que pede algo que o launcher não conhece aparece com o aviso para atualizar o Doomgate. Nada disso passa pela Artix.
 
 ### Mensagens
 
@@ -218,12 +232,12 @@ Ordem das formas: corpo do baú, tampa, brilho e fecho.
 
 Se você não consegue ver imagens, entregue mesmo assim e avise que o ícone precisa ser conferido por uma pessoa.
 
-Modelos: [aceitar-drops](plugins/aceitar-drops/icon.svg) (saco e ✓), [entregar-quest](plugins/entregar-quest/icon.svg) (pergaminho com "!" e ✓), [sugerir-mapas](plugins/sugerir-mapas/icon.svg) (mapa e marcador) e [moldura](plugins/moldura/icon.svg) (placa do personagem).
+Modelos: [aceitar-drops](plugins/aceitar-drops/icon.svg) (saco e ✓), [entregar-quest](plugins/entregar-quest/icon.svg) (pergaminho com "!" e ✓), [sugerir-mapas](plugins/sugerir-mapas/icon.svg) (mapa e marcador), [moldura](plugins/moldura/icon.svg) (placa do personagem) e [esconder-descricao](plugins/esconder-descricao/icon.svg) (balão riscado).
 
 
 ### Cuidados
 
-- Peça só as permissões que usar: `drops`, `quests`, `chat`, `maps` ou `nameplate`.
+- Peça só as permissões que usar: `drops`, `quests`, `chat`, `maps`, `nameplate` ou `skills`.
 - Uma opção `key` só funciona com o jogo conectado e na frente.
 - Se o plugin age sozinho, dê a opção de desligar o automático e usar só a tecla, como fazem `entregar-quest` e `aceitar-drops`.
 - Escute `settings` para aplicar mudanças na hora.
@@ -298,6 +312,7 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 | Submenu do chat atrás da moldura em alguns tamanhos | O risco entre as linhas do menu nem sempre é desenhado; `LowWindow` olha só a borda e o cinza |
 | Banco do jogo abria vazio | O jogo pede os itens por HTTP, em `/game/api/char/bank`, com os cabeçalhos `ccid` e `token`, e `mirror.js` só repassava três cabeçalhos fixos; agora repassa todos, menos os que só valem no PC (`LOCAL_HEADERS`). Não grave o valor deles. A lista é anotada só na memória, para o item retirado contar para as quests: não faça pedidos ao banco nem mude a resposta |
 | Aceitar drops pedia sem parar um item já no limite | Com o item cheio no banco, o jogo continua dropando e recusa cada pedido. `game-state.js` compara a quantidade com o `iStk` do item; antes de o jogador abrir o banco, vale a primeira recusa: `getDrop` com `bSuccess: 0`, `bBank: 1` e `iQtyNow`, a quantidade no banco |
+| Ícone "sempre aceitar" sumia em alguns tamanhos de janela | A leitura era de uma coluna só, e o entalhe preto que o motor às vezes desenha no X caía nela; `FindRow` agora olha oito colunas ([issue 11](https://github.com/Eldravan/aqw-launcher/issues/11)) |
 | Clique no ícone "sempre aceitar" pedia o item duas vezes | O clique entra na lista, e o plugin pedia o mesmo item junto com o jogo; `acceptDrop` agora recusa enquanto o pedido do jogador espera resposta (`isTaking`) |
 | Ícone "sempre aceitar" aparecia com fade | O Windows anima a janela ao mostrar, cerca de 0,2 s, e desligar isso com `DWMWA_TRANSITIONS_FORCEDISABLED` não funcionou; a janela fica aberta e `embed.js` só muda a opacidade, sem passar pelo Electron |
 | Clique no ícone "sempre aceitar" movia o mouse do jogador | Usava `SetCursorPos` e `mouse_event`; agora `Tap`, em `embed.js`, manda as mensagens do clique só para a janela do jogo |
@@ -316,7 +331,8 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 ## 7. O que falta
 
 - Confirmar no jogo a moldura da placa: em cutscene, com um inimigo selecionado, com efeitos ativos e com uma janela do jogo arrastada para cima dela. O menu do personagem, a Mailbox, o banco, o mapa, as quests, a Class Overview, o inventário, as opções e o livro já foram conferidos no jogo. Emotes e Exclamations, em nove tamanhos de janela e em tela cheia; as outras, só em janela.
-- Confirmar no jogo a saída da tela cheia pelo botão **Full Screen** do próprio jogo. A entrada por ele e a saída com Alt+Enter já funcionaram.
+- Corrigir a saída da tela cheia pelo botão **Full Screen** do próprio jogo: na 1.0.9 ele não sai. A entrada por ele e a saída com Alt+Enter já funcionaram.
+- Testar o Esconder descrição das skills em tela cheia e com outras classes. Já funcionou com Warrior e Mage, em janela, de 978x584 a 1920x973.
 - Confirmar que o fundo do login volta ao sair da conta. A escolha da imagem já foi usada no jogo.
 - Confirmar no jogo as correções da 1.0.7: o Auto Turn In e o clique no ícone "sempre aceitar" sem mexer no mouse. O clique já funcionou no motor da Artix, com uma tela de teste.
 - Confirmar no jogo que a quest completa com um item retirado do banco. A leitura da lista e a contagem do item retirado já funcionaram no jogo.
@@ -332,6 +348,11 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 - Testar o botão **Atualizar** com uma versão publicada e o jogo aberto. Ele já funcionou com um programa de teste e um servidor local.
 
 ## 8. Histórico
+
+**1.0.10**
+- Plugin Esconder descrição das skills: tira o quadro branco que aparece com o mouse na barra de skills. Para quem cria plugins: permissão `skills`.
+- Aba **Hub** na janela de plugins: o jogador escolhe um plugin que não tem e o baixa direto do launcher.
+- O ícone "sempre aceitar" aparece em qualquer tamanho de janela ([issue 11](https://github.com/Eldravan/aqw-launcher/issues/11)).
 
 **1.0.9**
 - O botão de plugins não muda mais de lugar com o mouse no ícone do Travel Menu, e some mais rápido quando o menu abre ([issue 10](https://github.com/Eldravan/aqw-launcher/issues/10)).
