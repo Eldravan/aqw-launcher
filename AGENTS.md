@@ -1,6 +1,6 @@
 # Doomgate: guia para outro agente
 
-Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 1.0.8. A lista completa de funções e eventos fica no [README](README.md).
+Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 1.0.9. A lista completa de funções e eventos fica no [README](README.md).
 
 ## 1. O que é
 
@@ -83,7 +83,7 @@ Um plugin com a permissão `nameplate` escolhe uma imagem da pasta dele, e o lau
 - **Bolsa de drops:** só aparece às vezes, embaixo do retrato. A classe `.plate` abre um furo pequeno em `51,86.5`, por onde `HasBag` vê a cor dela e avisa a página para abrir o recorte.
 - **Quando aparece:** a moldura cobre os pontos de `Portrait`, então, com ela ligada, vale a lista `Framed`, só com pontos que nenhuma moldura pode cobrir. Se mudar um desenho, deixe sem nada a área de `88.8,31` a `197.4,79.7` (acima de `y=48`, só até `x=187`): é onde o detector mede. `embed.js` olha a tela a cada 50 ms e muda só a opacidade, para ela sumir logo quando uma cutscene começa.
 - **Janelas do jogo na placa:** `WindowCorner` acha as de borda marrom, como a Mailbox, e a moldura some só atrás delas. As que começam em cima do retrato, como o banco, ficam com `LeftWindow`. A procura vem antes da do menu, porque o fundo escuro de uma janela parece o dele. `LowWindow` cuida das que só cobrem a parte de baixo: Class Overview, lista de quests, mapa do mundo (a ponta direita) e os submenus Emotes e Exclamations do balão do chat. Se algo desconhecido cobrir dois destes três, a carta, a vida e o "!", a moldura some inteira.
-- **Travel Menu minimizado:** vira um ícone vermelho no canto, onde fica o botão de plugins. `HasPin` o acha, a moldura abre espaço e o botão vai para o lado até o ícone sumir, com ou sem moldura. Ela só olha pontos que nenhuma moldura cobre: o dourado escuro das molduras é igual ao marrom da borda, e o corte ficava piscando. O jogo clareia o ícone com o mouse em cima, então `HasPin` aceita as duas cores: só com a apagada, o botão ficava indo e voltando.
+- **Travel Menu minimizado:** vira um ícone vermelho no canto, onde fica o botão de plugins. `HasPin` o acha, a moldura abre espaço e o botão vai para o lado até o ícone sumir, com ou sem moldura. Ela só olha pontos que nenhuma moldura cobre: o dourado escuro das molduras é igual ao marrom da borda, e o corte ficava piscando. O jogo clareia o ícone com o mouse em cima, em degradê, então `Pinned` aceita uma faixa de cores e procura a listra clara em vários pontos: uma cor exata falhava em alguns tamanhos de janela, e o botão mudava de lugar com o mouse parado. O botão só volta ao lugar normal quando o Travel Menu fecha, e troca de lugar enquanto está escondido.
 - **Efeitos:** o plugin manda uma lista (`pulse`, `shine`, `embers`), `cleanEffects` confere os valores e `nameplate.js` desenha por cima da imagem, a uns 24 quadros por segundo. `pulse` e `shine` só pintam em cima do desenho, e `embers` só acima de `y=20`: um efeito nunca pode passar na área que o detector mede nem na frente do que o jogo escreve. `syncMotion`, em `main.js`, para a animação quando a moldura não está à vista ou o jogo não está na frente.
 - **Dois cortes:** o da página (`nameplate.js`, mensagem `cut`) é suave: some em 70 ms e volta em 130 ms. O da janela (`SetWindowRgn`) é seco. O suave começa no palpite, antes de o jogo desenhar; o seco só entra com a peça já na tela, para a moldura nunca ficar na frente dela. Use os dois: só a página atrasa uns quadros e pisca, só a janela some de repente.
 - **Aviso "Mailbox":** só a carta tem aviso. Ele abre 250 ms depois de o mouse entrar nela, mede 53x26, fica colado à esquerda e com o topo 41.5 acima de onde o mouse cruzou o **último contorno** da carta (aro, miolo ou envelope); depois de aberto, não anda mais até o mouse sair. `Mail` guarda essa altura, `Tip` começa a abrir o espaço aos 110 ms e depois confere com `TipTop`, que mede o branco na coluna 4. O nosso botão some junto. Se o aviso não vier, tudo volta. Vale também com a moldura desligada.
@@ -332,6 +332,9 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 - Testar o botão **Atualizar** com uma versão publicada e o jogo aberto. Ele já funcionou com um programa de teste e um servidor local.
 
 ## 8. Histórico
+
+**1.0.9**
+- O botão de plugins não muda mais de lugar com o mouse no ícone do Travel Menu, e some mais rápido quando o menu abre ([issue 10](https://github.com/Eldravan/aqw-launcher/issues/10)).
 
 **1.0.8**
 - Plugin Nameplates: quatro molduras para a placa do personagem, estáticas ou animadas, visíveis apenas para o usuário ([issue 4](https://github.com/Eldravan/aqw-launcher/issues/4)).

@@ -460,14 +460,20 @@ public static class Embed {
   // Minimizado, o Travel Menu vira um quadrado vermelho no canto, embaixo do nosso botao e da ponta da moldura. Abre
   // espaco para ele e poe o botao ao lado, ate ele sumir. Nenhuma moldura desenha nestes pontos.
   static string pin = ""; static int pinCount; static bool pinMoved;
-  public static bool HasPin(Bitmap b, double s) {
-    return Red(b, 5.9, s, 218, 68, 43) && Red(b, 10, s, 102, 0, 0) || Red(b, 5.9, s, 255, 204, 153) && Red(b, 10, s, 153, 0, 0); // apagado, ou aceso com o mouse em cima
+  public static bool HasPin(Bitmap b, double s) { return Pinned(b, 9.5, s) && Pinned(b, 12.5, s); }
+  // A faixa clara de cima e o vermelho escuro embaixo dela. Com o mouse em cima, o jogo clareia os dois, em degrade.
+  static bool Pinned(Bitmap b, double x, double s) {
+    Color d = b.GetPixel((int)(x * s), (int)(11.3 * s)); if (d.R < 85 || d.R > 180 || d.G > 25 || d.B > 25) return false;
+    for (double y = 5.4; y < 8; y += 0.4) {
+      Color c = b.GetPixel((int)(x * s), (int)(y * s));
+      if (c.R > 195 && (c.G > 50 && c.G < 90 && c.B < 70 || c.G > 180 && c.G < 220 && c.B > 130 && c.B < 180)) return true;
+    }
+    return false;
   }
-  static bool Red(Bitmap b, double y, double s, int red, int green, int blue) { return Near(b, 9.5, y, 1, s, red, green, blue) && Near(b, 12.5, y, 1, s, red, green, blue); }
   // Aberto, o Travel Menu tem um botao no mesmo quadrado e cobre a placa: o nosso botao muda de lugar nessa hora, ja
   // escondido. So muda com a tela parada, e so volta com a placa a vista, para nao ficar indo e voltando.
   static void Pin(bool on, bool now) {
-    if (!on && now && !seen) pinCount = 9; // o menu fechou de vez: volta antes de o botao reaparecer
+    if (!seen && (on || now)) pinCount = 9; // com o botao escondido, muda na hora: ele ja reaparece no lugar certo
     else if (on == (pin != "") || now != seen || !(on || now)) { pinCount = 0; return; }
     if (++pinCount < 4) return;
     pinCount = 0;
@@ -514,7 +520,7 @@ public static class Embed {
       if (down && nextX != None) nextAt = Now; // o jogo abre o menu ao soltar
       plateDown = down; mouseX = px; mouseY = py;
     }
-    int wait = plateUntil - Now > 0 ? 0 : frame == IntPtr.Zero ? 120 : 50; // a moldura e grande: some mais depressa
+    int wait = plateUntil - Now > 0 ? 0 : pin != "" ? 25 : frame == IntPtr.Zero ? 120 : 50; // a moldura e grande: some mais depressa
     if (Now - seenAt < wait) return;
     seenAt = Now;
     bool login = look == "login", framed = !login && frame != IntPtr.Zero; int ox = login ? 365 : 0, oy = login ? 205 : 0;
