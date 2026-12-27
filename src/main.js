@@ -322,7 +322,7 @@ app.whenReady().then(async () => {
   };
   win = new BrowserWindow({
     width: 1138, height: 652, minWidth: 560, minHeight: 380, // a proporção do jogo
-    useContentSize: true, backgroundColor: '#000000', title: 'AQW Launcher', icon: ICON, show: false,
+    useContentSize: true, backgroundColor: '#000000', title: 'Doomgate', icon: ICON, show: false,
     webPreferences: uiPreferences,
   });
   lockDown(win.webContents);
@@ -342,7 +342,7 @@ app.whenReady().then(async () => {
       const inside = (at, size, start, room) => Math.round(Math.max(start, Math.min(at, start + room - size)));
       manager = new BrowserWindow({
         parent: win, minimizable: false, // do launcher: em tela cheia, não chama a barra de tarefas
-        width, height, frame: false, transparent: true, hasShadow: false, resizable: false, title: 'Plugins do AQW Launcher', icon: ICON, show: false,
+        width, height, frame: false, transparent: true, hasShadow: false, resizable: false, title: 'Plugins do Doomgate', icon: ICON, show: false,
         x: inside(near.x + (near.width - width) / 2, width, workArea.x, workArea.width),
         y: inside(near.y + (near.height - height) / 2, height, workArea.y, workArea.height),
         webPreferences: uiPreferences,

@@ -24,7 +24,7 @@ class Engine extends EventEmitter {
     return [
       '--config', dir('motor'), '--cache-directory', dir('motor-cache'), '--save-directory', dir('motor-dados'),
       '--tcp-connections', 'allow', '--open-url-mode', 'confirm',
-      '--title', 'AQW Launcher', url,
+      '--title', 'Doomgate', url,
     ];
   }
 

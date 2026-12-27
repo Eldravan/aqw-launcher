@@ -1,10 +1,10 @@
 <p align="center">
-  <img src="assets/icon.png" width="160" alt="Ícone do AQW Launcher: guerreira ruiva de capuz">
+  <img src="assets/icon.png" width="160" alt="Ícone do Doomgate: guerreira ruiva de capuz">
 </p>
 
-<h1 align="center">AQW Launcher</h1>
+<h1 align="center">Doomgate</h1>
 
-<p align="center">Launcher não oficial de AdventureQuest Worlds com suporte a plugins, para Windows e Linux.</p>
+<p align="center">Launcher não oficial de AdventureQuest Worlds com suporte a plugins, para Windows e Linux.<br>Até a versão 1.0.1, ele se chamava AQW Launcher.</p>
 
 <p align="center">
   <a href="plugins/README.md"><img src="assets/hub.svg" width="248" alt="Hub de plugins"></a>
@@ -26,7 +26,7 @@ O programa da Artix não vem junto: cada pessoa baixa no [site da Artix](https:/
 ## Como usar
 
 1. Baixe e extraia o Artix Games Launcher (testado com a versão 9.3.0).
-2. Instale e abra o AQW Launcher. O Windows pode avisar que não conhece o programa, porque ele não tem assinatura digital.
+2. Instale e abra o Doomgate. O Windows pode avisar que não conhece o programa, porque ele não tem assinatura digital.
 3. Clique em **Escolher o launcher da Artix** e selecione o executável (no Linux, o AppImage). Só precisa fazer isso uma vez: o AQW abre em seguida e, nas próximas vezes, abre direto.
 4. Para usar plugins, clique em **Configurações**, na tela de login, ou, já no jogo, no botão redondo com a peça de quebra-cabeça, junto do retrato do personagem. Na janela que abre, clique em **Abrir pasta** e coloque lá a pasta de cada plugin.
 5. Clique no botão das **duas setinhas**, ao lado de **Abrir pasta**, para atualizar a lista, e ligue os que for usar. Clique no nome de um plugin para ver as opções dele. O jogo continua aberto enquanto isso.
@@ -112,7 +112,7 @@ aqw.on('drop', (drop) => {
 Copie o texto abaixo, troque a última linha pela sua ideia e envie para a IA que você usa. Se ela não abrir links, envie junto os arquivos [README.md](README.md) e [AGENTS.md](AGENTS.md).
 
 ```text
-Crie um plugin para o AQW Launcher. Antes, leia:
+Crie um plugin para o Doomgate. Antes, leia:
 https://raw.githubusercontent.com/Eldravan/aqw-launcher/main/README.md
 https://raw.githubusercontent.com/Eldravan/aqw-launcher/main/AGENTS.md
 

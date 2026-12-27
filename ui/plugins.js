@@ -196,7 +196,7 @@ function drawLauncher() {
     + (engine.running ? ' Ao trocar, o jogo fecha e abre de novo.' : '');
   $('detail').replaceChildren(el('div', { className: 'setting row' }, el('span', {}, 'Launcher da Artix', el('small', { textContent: about }), el('small', { textContent: engine.path ?? 'Nenhum escolhido.' })), change),
   updateField(),
-  el('div', { className: 'setting' }, `AQW Launcher ${version}`, el('small', {
+  el('div', { className: 'setting' }, `Doomgate ${version}`, el('small', {
     textContent: 'Launcher não oficial de AdventureQuest Worlds com suporte a plugins. Ele abre o jogo pelo programa da Artix, e cada recurso extra é um plugin que você liga, configura ou cria.',
   })));
 }

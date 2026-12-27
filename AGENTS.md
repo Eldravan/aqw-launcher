@@ -1,6 +1,6 @@
-# AQW Launcher: guia para outro agente
+# Doomgate: guia para outro agente
 
-Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 1.0.1. A lista completa de funções e eventos fica no [README](README.md).
+Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 1.0.2. A lista completa de funções e eventos fica no [README](README.md).
 
 ## 1. O que é
 
@@ -72,7 +72,9 @@ Aparece na lista Custom Drops do jogo, na linha com o mouse, se um plugin ligado
 
 ### Atualização
 
-`updater.js` lê a versão mais recente no GitHub, baixa o instalador, confere o SHA-256 que o GitHub informa e o abre com `/S --updated --force-run`: ele instala por cima, em silêncio, e reabre o launcher. Só funciona no Windows com o launcher instalado; rodando pelo código, o botão só indica a página. A versão publicada precisa ter o instalador **fora do zip**, com o nome exato `AQW-Launcher-<versão>-instalador.exe`, e uma tag `v1.2.3`. Não mude `appId` nem o nome do produto, ou a atualização vira outro programa. Os plugins do jogador não são trocados: ele baixa os novos no hub.
+`updater.js` lê a versão mais recente no GitHub, baixa o instalador, confere o SHA-256 que o GitHub informa e o abre com `/S --updated --force-run`: ele instala por cima, em silêncio, e reabre o launcher. Só funciona no Windows com o launcher instalado; rodando pelo código, o botão só indica a página. A versão publicada precisa ter o instalador **fora do zip**, com o nome exato `AQW-Launcher-<versão>-instalador.exe`, e uma tag `v1.2.3`. Não mude `appId` nem o nome do produto, ou a atualização vira outro programa.
+
+O launcher se chama **Doomgate**; até a 1.0.1, era AQW Launcher. O nome antigo continua, de propósito, no repositório, no `productName` e no nome do instalador. Trocar qualquer um deles quebra o botão **Atualizar** de quem já instalou, ou muda a pasta das opções e dos plugins. Os plugins do jogador não são trocados: ele baixa os novos no hub.
 
 Para testar sem publicar, gere duas versões de uma cópia com outro `appId`, `productName` e `shortcutName`, e aponte `LATEST` e `DOWNLOADS` da cópia para um servidor local. Com o nome verdadeiro, o teste mexeria no launcher e no atalho de quem usa o computador.
 
@@ -271,6 +273,9 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 - Testar o botão **Atualizar** com uma versão publicada e o jogo aberto. Ele já funcionou com um programa de teste e um servidor local.
 
 ## 8. Histórico
+
+**1.0.2**
+- O launcher passa a se chamar Doomgate. Repositório, `productName` e nome do instalador continuam os mesmos.
 
 **1.0.1**
 - Botão **Configurações** na tela de login, para mexer nos plugins antes de entrar.

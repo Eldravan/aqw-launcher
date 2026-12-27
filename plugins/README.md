@@ -10,7 +10,7 @@ Baixe só os plugins que quiser, ou todos de uma vez. Clique no nome de um plugi
 | <img src="aceitar-drops/icon.svg" width="48" alt=""> | **[Aceitar drops](aceitar-drops/README.md)**<br>Aceita os itens da sua lista, sozinho ou com uma tecla. No Windows, põe um botão "sempre aceitar" nos drops do jogo. | Windows e Linux | [<img src="../assets/baixar.svg" width="104" alt="Baixar Aceitar drops">](https://github.com/Eldravan/aqw-launcher/releases/latest/download/aceitar-drops.zip) |
 | <img src="sugerir-mapas/icon.svg" width="48" alt=""> | **[Sugerir mapas](sugerir-mapas/README.md)**<br>Sugere mapas quando você escreve `/join` no chat. Tab completa o nome. | Windows | [<img src="../assets/baixar.svg" width="104" alt="Baixar Sugerir mapas">](https://github.com/Eldravan/aqw-launcher/releases/latest/download/sugerir-mapas.zip) |
 
-Os plugins funcionam dentro do [AQW Launcher](../README.md). A versão para Linux ainda não foi testada.
+Os plugins funcionam dentro do [Doomgate](../README.md). A versão para Linux ainda não foi testada.
 
 ## Como instalar
 
