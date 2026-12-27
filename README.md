@@ -34,7 +34,7 @@ O programa da Artix não vem junto: cada pessoa baixa no [site da Artix](https:/
 
 ### Atualizar
 
-No Windows, abra a janela de plugins, vá na aba **Launcher** e clique em **Verificar**. Se houver uma versão nova, clique em **Atualizar**: o launcher baixa do GitHub, confere o arquivo, instala por cima e abre de novo. O jogo fecha durante a instalação. Suas opções e seus plugins continuam.
+No Windows, abra a janela de plugins, vá na aba **Launcher** e clique em **Verificar**. Se houver uma versão nova, clique em **Atualizar**: o launcher baixa do GitHub, confere o arquivo e abre de novo. O jogo fecha nessa hora. A partir da versão 1.0.5, quase sempre ele baixa menos de 1 MB e reabre em poucos segundos; quando a base do programa muda, ele baixa cerca de 120 MB e instala por cima. Suas opções e seus plugins continuam.
 
 Isso existe a partir da versão 1.0.1. Quem usa uma anterior precisa baixar e instalar essa uma vez.
 

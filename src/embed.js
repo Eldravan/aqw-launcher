@@ -39,6 +39,7 @@ public static class Embed {
   [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
   [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
 
+  [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr h, uint key, byte alpha, uint flags);
   [DllImport("user32.dll")] static extern bool GetCursorPos(out Pos p);
   [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] static extern short GetAsyncKeyState(int k);
@@ -48,7 +49,7 @@ public static class Embed {
   // O jogo desenha o certo verde e o X vermelho so na linha com o mouse. Achar os dois diz
   // que a lista esta aberta e em que altura fica a linha. Medidas do palco, 960x550.
   const double Yes = 552.9, YesEdge = 546.5, NoEdge = 566.8, Always = 533.2;
-  static IntPtr drop; static bool dropOn, dropHover, dropDown; static int dropY, dropTick;
+  static IntPtr drop; static bool dropOn, dropHover, dropDown, dropFast, dropSure, dropPress; static int dropY, dropTick, dropLook, guessEnd, rowTop, rowEnd; static double rowStep, rowScale; static Pos dropMouse;
 
   // Meio da linha, contando do comeco da faixa, ou -1.
   public static int FindRow(Color[] green, Color[] red, double s) {
@@ -61,8 +62,10 @@ public static class Embed {
     return -1;
   }
 
+  // Mostra e esconde o icone daqui mesmo, pela opacidade: passar pelo Electron atrasa, e mostrar
+  // a janela faz o Windows animar.
   static void DropState(bool on, bool hover) {
-    if (on != dropOn) { dropOn = on; Console.WriteLine(on ? "drop on" : "drop off"); }
+    if (on != dropOn) { dropOn = on; SetLayeredWindowAttributes(drop, 0, (byte)(on ? 255 : 0), 2); Console.WriteLine(on ? "drop on" : "drop off"); }
     if (hover != dropHover) { dropHover = hover; Console.WriteLine(hover ? "drop hover" : "drop out"); }
   }
 
@@ -71,22 +74,60 @@ public static class Embed {
     Pos m; GetCursorPos(out m); double x = (m.X - left) / s, y = (m.Y - top) / s;
     bool down = (GetAsyncKeyState(1) & 0x8000) != 0, pressed = down && !dropDown; dropDown = down;
     if (GetForegroundWindow() != game || x < 350 || x > 607 || y < 150 || y > 488) { DropState(false, false); return; }
+    if (s != rowScale) { rowScale = s; rowStep = 0; rowTop = 0; }
+    int time = Environment.TickCount;
+    // A linha so muda com o mouse: olha sem parar logo depois de ele se mexer, e menos com ele parado.
+    if (m.X != dropMouse.X || m.Y != dropMouse.Y) { dropMouse = m; dropLook = time + 250; }
+    dropFast = dropLook - time > 0;
+
+    // Esperar o jogo desenhar a linha atrasa o icone. Em uma linha ja vista, ou entre duas ja
+    // vistas, mostra na hora e confere depois; se em 150 ms nao confirmar, esquece as linhas.
+    int guess = GuessRow(m.Y, s);
+    if (guess >= 0 && (!dropOn || Math.Abs(guess - dropY) > 2 * s)) { dropSure = false; guessEnd = time + 150; ShowDrop(guess, left, s, game); }
+
     bool over = dropOn && Math.Abs(x - Always) < 8.5 && Math.Abs(m.Y - dropY) < 8 * s;
-    if (over && pressed) { Accept(left, s, m); return; }
-    if (++dropTick % 3 == 0) {
+    if (!over) dropPress = false; else if (pressed) dropPress = true;
+    if (dropPress && dropSure) { dropPress = false; Accept(left, s, m); return; } // so clica com a linha confirmada
+    if (++dropTick % 3 == 0 || dropFast || !dropSure) {
       int x0 = (int)(left + YesEdge * s), w = (int)((NoEdge - YesEdge) * s) + 1, y0 = (int)(m.Y - 24 * s), h = (int)(48 * s);
       var green = new Color[h]; var red = new Color[h];
       using (var b = new Bitmap(w, h)) {
         using (var q = Graphics.FromImage(b)) q.CopyFromScreen(x0, y0, 0, 0, b.Size);
         for (int i = 0; i < h; i++) { green[i] = b.GetPixel(0, i); red[i] = b.GetPixel(w - 1, i); }
       }
-      int row = FindRow(green, red, s);
-      if (row < 0) { DropState(false, false); return; }
-      dropY = y0 + row;
-      Rect r; GetWindowRect(drop, out r); // o icone fica no meio, com o centro a 12 medidas do fim da janela
-      SetWindowPos(drop, IntPtr.Zero, (int)(left + Always * s - (r.R - r.L) / 2.0), (int)(dropY - (r.B - r.T) + 12 * s), 0, 0, 0x4015);
-      DropState(true, over);
-    } else if (dropOn) DropState(true, over);
+      int row = FindRow(green, red, s), found = row < 0 ? -1 : y0 + row;
+      bool waiting = dropOn && !dropSure && guessEnd - Environment.TickCount > 0;
+      if (waiting && (found < 0 || Math.Abs(found - dropY) > 2 * s)) { DropState(true, over); return; } // o jogo ainda nao mudou de linha
+      if (dropOn && !dropSure && (found < 0 || Math.Abs(found - dropY) > 2 * s)) { rowTop = 0; rowStep = 0; }
+      if (found < 0) { DropState(false, false); return; }
+      LearnRow(found, s);
+      dropSure = true;
+      ShowDrop(found, left, s, game);
+    }
+    if (dropOn) DropState(true, over);
+  }
+
+  // Guarda as linhas ja vistas: a de cima, a de baixo e a distancia entre duas vizinhas.
+  static void LearnRow(int y, double s) {
+    if (rowTop == 0) { rowTop = rowEnd = y; return; }
+    double gap = Math.Min(Math.Abs(y - rowTop), Math.Abs(y - rowEnd));
+    if (gap > 10 * s && (rowStep == 0 || gap < rowStep - 2 * s)) rowStep = gap;
+    rowTop = Math.Min(rowTop, y); rowEnd = Math.Max(rowEnd, y);
+  }
+
+  // A linha ja vista em que o mouse esta, ou -1.
+  static int GuessRow(int y, double s) {
+    if (rowTop == 0) return -1;
+    double row = rowStep == 0 ? rowTop : rowTop + Math.Round((y - rowTop) / rowStep) * rowStep;
+    return Math.Abs(y - row) < 7 * s && row > rowTop - 2 * s && row < rowEnd + 2 * s ? (int)Math.Round(row) : -1;
+  }
+
+  static void ShowDrop(int y, double left, double s, IntPtr game) {
+    dropY = y;
+    Rect r; GetWindowRect(drop, out r); // o icone fica no meio, com o centro a 12 medidas do fim da janela
+    SetWindowPos(drop, IntPtr.Zero, (int)(left + Always * s - (r.R - r.L) / 2.0), (int)(dropY - (r.B - r.T) + 12 * s), 0, 0, dropOn ? 0x4015u : 0x0015u); // ao aparecer, espera chegar no lugar
+    if (!dropOn) KeepAbove(drop, game);
+    DropState(true, dropHover);
   }
 
   // Um clique do jogador no icone vira um clique no certo do proprio jogo, na mesma linha.
@@ -248,12 +289,14 @@ public static class Embed {
         if (config != IntPtr.Zero && IsWindowVisible(config)) KeepAbove(config, game);
         if (now.R > 0 && now.B > 0 && !IsIconic(parent)) {
           try {
+            dropFast = false;
             if (drop != IntPtr.Zero) Drops(game, now);
             if (look != "" && nowActive) Look(now);
           } catch (System.ComponentModel.Win32Exception) { } // tela bloqueada: nao da para olhar
         }
         if (wantFocus) { if (GetForegroundWindow() == parent) Focus(parent, game); wantFocus = false; }
-        if (DwmFlush() != 0) Thread.Sleep(10); // uma vez por quadro da tela
+        if (dropFast) Thread.Sleep(1);
+        else if (DwmFlush() != 0) Thread.Sleep(10); // uma vez por quadro da tela
       } else Thread.Sleep(pid == 0 ? 50 : 5);
     }
   }

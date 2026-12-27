@@ -588,8 +588,52 @@ test('atualização: compara versões, confere o arquivo e só então instala', 
   for (const options of [{ info: release({ browser_download_url: 'https://exemplo.com/x.exe' }) }, { info: release({ digest: null }) }, { canInstall: false }]) {
     ({ updater, ran } = make(options));
     await updater.check();
-    assert.deepEqual(updater.state, { step: 'found', version: '1.2.0', install: false });
+    assert.deepEqual(updater.state, { step: 'found', version: '1.2.0', install: false, light: false });
     await updater.install();
     assert.equal(ran.length, 0);
   }
+});
+
+test('atualização leve: guarda só o código, volta ao instalado se ele falhar e usa o instalador depois', async (t) => {
+  const { Updater } = require('../src/updater');
+  const light = require('../src/light');
+  const root = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'aqw-'));
+  t.after(() => fs.rmSync(root, { recursive: true }));
+  const dir = path.join(root, 'codigo');
+  const code = Buffer.from('codigo de mentira');
+  const setup = Buffer.from('instalador de mentira');
+  const asset = (name, data) => ({ name, size: data.length, browser_download_url: `https://github.com/Eldravan/aqw-launcher/releases/download/v1.2.0/${name}`,
+    digest: `sha256:${require('node:crypto').createHash('sha256').update(data).digest('hex')}` });
+  const release = { tag_name: 'v1.2.0', assets: [asset('AQW-Launcher-1.2.0-instalador.exe', setup), asset('AQW-Launcher-1.2.0-codigo-electron-45.0.0.asar', code)] };
+  const update = async ({ electron = '45.0.0', body = code } = {}) => {
+    const did = [];
+    const updater = new Updater({ version: '1.0.0', canInstall: true, dir: path.join(root, 'atualizacao'), light: { dir, electron },
+      run: async (file) => { did.push(`instalador ${fs.readFileSync(file)}`); }, restart: async () => { did.push('reabrir'); },
+      fetch: async (url) => (url.startsWith('https://api.') ? new Response(JSON.stringify(release)) : new Response(url.endsWith('.asar') ? body : setup)) });
+    await updater.check();
+    await updater.install();
+    return [...did, updater.state.step];
+  };
+  const installed = { version: '1.0.0', electron: '45.0.0' };
+
+  // Outro Electron: só o instalador serve. Arquivo trocado: nada é guardado.
+  assert.deepEqual(await update({ electron: '46.0.0' }), ['instalador instalador de mentira', 'installing']);
+  assert.deepEqual(await update({ body: Buffer.from('codigo de mentirx') }), ['error']);
+  assert.equal(light.pick(dir, installed), null);
+
+  assert.deepEqual(await update(), ['reabrir', 'installing']);
+  const file = path.join(dir, '1.2.0.asar');
+  assert.equal(light.pick(dir, { ...installed, electron: '46.0.0' }), null);
+  assert.equal(light.pick(dir, installed), file);
+  light.settle(dir, '1.2.0'); // abriu até o fim: a conta recomeça
+  assert.equal(light.pick(dir, installed), file);
+  assert.equal(light.pick(dir, installed), file);
+  assert.equal(light.pick(dir, installed), null); // duas aberturas sem chegar ao fim
+  assert.deepEqual(await update(), ['instalador instalador de mentira', 'installing']);
+
+  // Arquivo estragado no disco não abre; uma instalação igual ou mais nova apaga o que foi baixado.
+  light.save(dir, { version: '1.2.0', electron: '45.0.0', sha256: '0'.repeat(64) }, code);
+  assert.equal(light.pick(dir, installed), null);
+  assert.equal(light.pick(dir, { ...installed, version: '1.2.0' }), null);
+  assert.equal(fs.existsSync(dir), false);
 });

@@ -9,6 +9,7 @@ const { EventEmitter } = require('node:events');
 const LATEST = 'https://api.github.com/repos/Eldravan/aqw-launcher/releases/latest';
 const DOWNLOADS = 'https://github.com/Eldravan/aqw-launcher/releases/download/';
 const MAX_SIZE = 500 * 1024 * 1024;
+const MAX_CODE = 20 * 1024 * 1024;
 const STALL = 30000; // ms sem receber nada
 
 const numbers = (version) => String(version).match(/^v?(\d+)\.(\d+)\.(\d+)$/)?.slice(1).map(Number) ?? null;
@@ -37,21 +38,31 @@ function explain(error) {
   return offline ? 'a conexão falhou' : error.message;
 }
 
-/** Dados da versão publicada: { version, url, size, sha256 }. */
-function readRelease(release) {
+/** O arquivo publicado com esse nome, se der para conferir: { url, size, sha256 }. */
+function findAsset(release, name, max) {
+  const asset = (release.assets ?? []).find((a) => a.name === name);
+  const sha256 = asset?.digest?.match(/^sha256:([0-9a-f]{64})$/)?.[1];
+  const ok = sha256 && asset.browser_download_url.startsWith(DOWNLOADS) && asset.size > 0 && asset.size <= max;
+  return ok ? { url: asset.browser_download_url, size: asset.size, sha256 } : null;
+}
+
+/**
+ * Dados da versão publicada: { version, url, size, sha256, code }. `code` é só o nosso código, para
+ * a atualização leve, e só existe se foi feito para o mesmo Electron do programa instalado.
+ */
+function readRelease(release, electron) {
   const version = numbers(release?.tag_name)?.join('.');
   if (!version) throw new Error('o GitHub respondeu em um formato diferente');
-  const asset = (release.assets ?? []).find((a) => a.name === `AQW-Launcher-${version}-instalador.exe`);
-  const sha256 = asset?.digest?.match(/^sha256:([0-9a-f]{64})$/)?.[1];
-  const ok = sha256 && asset.browser_download_url.startsWith(DOWNLOADS) && asset.size > 0 && asset.size <= MAX_SIZE;
-  return { version, ...(ok ? { url: asset.browser_download_url, size: asset.size, sha256 } : {}) };
+  const code = electron ? findAsset(release, `AQW-Launcher-${version}-codigo-electron-${electron}.asar`, MAX_CODE) : null;
+  return { version, ...findAsset(release, `AQW-Launcher-${version}-instalador.exe`, MAX_SIZE), ...(code ? { code } : {}) };
 }
 
 class Updater extends EventEmitter {
-  /** canInstall: só no Windows, com o launcher instalado. run(arquivo) abre o instalador e fecha o launcher. */
-  constructor({ version, dir, canInstall, fetch, run }) {
+  /** canInstall: só no Windows, com o launcher instalado. run(arquivo) abre o instalador e fecha o
+   * launcher. light { dir, electron } e restart(): onde guardar o código da atualização leve, e abrir de novo. */
+  constructor({ version, dir, canInstall, fetch, run, light = null, restart }) {
     super();
-    Object.assign(this, { version, dir, canInstall, fetch, run, release: null, busy: false });
+    Object.assign(this, { version, dir, canInstall, fetch, run, light, restart, release: null, busy: false });
     this.state = { step: 'idle' };
     this.#clean();
     setTimeout(() => { if (!this.busy) this.#clean(); }, 20000).unref(); // logo após atualizar, ele ainda está aberto
@@ -76,24 +87,30 @@ class Updater extends EventEmitter {
     return this.#work(async () => {
       this.release = null;
       this.#set({ step: 'checking' });
-      const release = readRelease(await fetchRelease(this.fetch));
+      const release = readRelease(await fetchRelease(this.fetch), this.light?.electron);
       if (!isNewer(release.version, this.version)) { this.#set({ step: 'current' }); return; }
+      // Se o código desta versão já foi baixado e não abriu aqui, vai pelo instalador.
+      if (release.code && require('./light').failed(this.light.dir, release.version, this.version)) delete release.code;
       this.release = release;
-      this.#set({ step: 'found', version: release.version, install: Boolean(this.canInstall && release.url) });
+      this.#set({ step: 'found', version: release.version, install: Boolean(this.canInstall && (release.code || release.url)), light: Boolean(release.code) });
     });
   }
 
   install() {
     return this.#work(async () => {
       const { release } = this;
-      if (!this.canInstall || !release?.url) return;
+      if (!this.canInstall || !(release?.code || release?.url)) return;
       const { version } = release;
       this.#set({ step: 'downloading', version, percent: 0 });
-      const file = path.join(this.dir, `AQW-Launcher-${version}-instalador.exe`);
+      const { code } = release;
+      const file = path.join(this.dir, code ? 'codigo.novo' : `AQW-Launcher-${version}-instalador.exe`);
       try {
-        await this.#download(release, file, (percent) => this.#set({ step: 'downloading', version, percent }));
+        await this.#download(code ?? release, file, (percent) => this.#set({ step: 'downloading', version, percent }));
         this.#set({ step: 'installing', version });
-        await this.run(file);
+        if (code) {
+          require('./light').save(this.light.dir, { version, electron: this.light.electron, sha256: code.sha256 }, fs.readFileSync(file));
+          await this.restart();
+        } else await this.run(file);
       } catch (error) {
         this.#clean();
         throw error;

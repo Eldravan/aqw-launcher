@@ -1,6 +1,6 @@
 # Doomgate: guia para outro agente
 
-Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 1.0.4. A lista completa de funções e eventos fica no [README](README.md).
+Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 1.0.5. A lista completa de funções e eventos fica no [README](README.md).
 
 ## 1. O que é
 
@@ -32,6 +32,8 @@ Motor da Artix  ⇄  Launcher (espelho + ponte)  ⇄  Servidores da Artix
 | `suggest.js` | Escolhe os mapas que combinam com o texto |
 | `wiki-maps.js` | Procura mapas novos na AQW Wiki, quando o jogador pede |
 | `plugin-updater.js` | Atualiza pelo GitHub os plugins que o jogador já tem |
+| `boot.js` | Primeiro arquivo a rodar: escolhe entre o código instalado e o de uma atualização leve |
+| `light.js` | Guarda e confere o código da atualização leve |
 | `updater.js` | Atualiza o launcher instalado pelo GitHub, quando o jogador pede |
 | `quest-log.js` | Registro para testes (`--quest-log`) |
 
@@ -69,11 +71,15 @@ O chat fica dentro do programa da Artix, então `typing.js` usa um gancho de tec
 
 ### Ícone "sempre aceitar" nos drops
 
-Aparece na lista Custom Drops do jogo, na linha com o mouse, se um plugin ligado tiver uma opção `list` com `"suggest": "drops"`. O jogo só desenha o ✓ e o ✗ nessa linha, então `embed.js` procura as cores dos dois na tela para saber se a lista está aberta e em que altura pôr o ícone. A janela dele deixa o mouse passar, senão o jogo esconderia os botões. O clique vira um clique no ✓ do jogo, e o `getDrop` que o jogo manda em seguida diz qual foi o item. Se a Artix mudar as cores ou o lugar dos botões, ajuste as medidas em `embed.js`.
+Aparece na lista Custom Drops do jogo, na linha com o mouse, se um plugin ligado tiver uma opção `list` com `"suggest": "drops"`. O jogo só desenha o ✓ e o ✗ nessa linha, então `embed.js` procura as cores dos dois na tela para saber se a lista está aberta e em que altura pôr o ícone. Esperar o jogo desenhar atrasava o ícone, então `embed.js` guarda as linhas já vistas, mostra o ícone na hora e confirma em até 150 ms. O clique só vale com a linha confirmada. A janela dele deixa o mouse passar, senão o jogo esconderia os botões. O clique vira um clique no ✓ do jogo, e o `getDrop` que o jogo manda em seguida diz qual foi o item. Se a Artix mudar as cores ou o lugar dos botões, ajuste as medidas em `embed.js`.
 
 ### Atualização
 
-`updater.js` lê a versão mais recente no GitHub, baixa o instalador, confere o SHA-256 que o GitHub informa e o abre com `/S --updated --force-run`: ele instala por cima, em silêncio, e reabre o launcher. Só funciona no Windows com o launcher instalado; rodando pelo código, o botão só indica a página. A versão publicada precisa ter o instalador **fora do zip**, com o nome exato `AQW-Launcher-<versão>-instalador.exe`, e uma tag `v1.2.3`. Não mude `appId` nem o nome do produto, ou a atualização vira outro programa.
+Há dois jeitos, e `updater.js` escolhe sozinho. Nos dois, ele confere o SHA-256 que o GitHub informa.
+
+**Leve**, a normal: baixa só o nosso código (cerca de 0,5 MB), guarda em `codigo`, no perfil, e reabre. `boot.js` passa a abrir por ele, e o programa instalado não muda. É usada se a versão tiver o arquivo `AQW-Launcher-<versão>-codigo-electron-<versão do Electron>.asar` com o mesmo Electron do programa instalado. Se o código baixado não abrir duas vezes seguidas, `boot.js` volta ao instalado, e a próxima tentativa usa o instalador. A leve não troca `boot.js` nem `light.js`: **se mudar um deles, não envie o `.asar` nessa versão**. Mantenha em `main.js` o evento `launcher-opened`, que avisa que abriu; sem ele, a versão é tratada como quebrada. Use a versão do `package.json`, e não `app.getVersion()`, que é a do programa instalado.
+
+**Completa**, quando não há `.asar` que sirva: baixa o instalador e o abre com `/S --updated --force-run`: ele instala por cima, em silêncio, e reabre o launcher. Só funciona no Windows com o launcher instalado; rodando pelo código, o botão só indica a página. A versão publicada precisa ter o instalador **fora do zip**, com o nome exato `AQW-Launcher-<versão>-instalador.exe`, e uma tag `v1.2.3`. Não mude `appId` nem o nome do produto, ou a atualização vira outro programa.
 
 O launcher se chama **Doomgate**; até a 1.0.1, era AQW Launcher. O nome antigo continua, de propósito, no repositório, no `productName` e no nome do instalador. Trocar qualquer um deles quebra o botão **Atualizar** de quem já instalou, ou muda a pasta das opções e dos plugins.
 
@@ -244,7 +250,7 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 1. Aumente a versão no `package.json` e no `package-lock.json`.
 2. Copie o projeto para uma pasta de caminho curto e rode `npm run dist:win` lá.
 3. Teste o programa gerado com um perfil vazio.
-4. Envie o instalador solto, que é o que o botão **Atualizar** baixa. Monte também o zip com o instalador, `LEIA-ME.txt` (parta do que está no zip da versão anterior) e `plugins/`. Monte também um zip por plugin, com o nome da pasta (`aceitar-drops.zip`) e os arquivos direto na raiz, para o "Extrair Tudo" do Windows criar a pasta certa. Junte as pastas de todos em `todos-os-plugins.zip`. Os botões do [hub](plugins/README.md) apontam para a versão mais recente, então toda versão precisa ter todos esses zips.
+4. Envie o instalador solto, para a atualização completa. Envie também `dist/win-unpacked/resources/app.asar` com o nome `AQW-Launcher-<versão>-codigo-electron-<versão do Electron>.asar`, para a atualização leve, menos quando `boot.js` ou `light.js` tiverem mudado. Monte também o zip com o instalador, `LEIA-ME.txt` (parta do que está no zip da versão anterior) e `plugins/`. Monte também um zip por plugin, com o nome da pasta (`aceitar-drops.zip`) e os arquivos direto na raiz, para o "Extrair Tudo" do Windows criar a pasta certa. Junte as pastas de todos em `todos-os-plugins.zip`. Os botões do [hub](plugins/README.md) apontam para a versão mais recente, então toda versão precisa ter todos esses zips.
 5. Acrescente a versão no histórico deste guia.
 6. Envie o código, crie a versão no GitHub e baixe sem login para comparar o arquivo.
 
@@ -260,6 +266,7 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 | Clique no botão não faz nada com o jogo na frente | O Windows só entrega o soltar do mouse; usar `mouseup`, não `click` |
 | Alt+Enter desencaixa o jogo | O motor estica só a janela dele; o launcher captura a tecla e entra ele mesmo em tela cheia |
 | Banco do jogo abria vazio | O jogo pede os itens por HTTP, em `/game/api/char/bank`, com os cabeçalhos `ccid` e `token`, e `mirror.js` só repassava três cabeçalhos fixos; agora repassa todos, menos os que só valem no PC (`LOCAL_HEADERS`). Não grave o valor deles. A lista é anotada só na memória, para o item retirado contar para as quests: não faça pedidos ao banco nem mude a resposta |
+| Ícone "sempre aceitar" aparecia com fade | O Windows anima a janela ao mostrar, cerca de 0,2 s, e desligar isso com `DWMWA_TRANSITIONS_FORCEDISABLED` não funcionou; a janela fica aberta e `embed.js` só muda a opacidade, sem passar pelo Electron |
 | Atividade sumia ao reabrir | Ficava só na memória; agora vai para `atividade.json`, no perfil |
 | Launcher poderia não abrir depois de atualizar | O instalador baixado ainda estava em uso ao ser apagado; `updater.js` ignora esse erro e tenta de novo depois |
 | `app.quit()` não fecha o launcher | A janela de plugins cancela o próprio fechamento para só se esconder; feche `win`, que derruba a outra |
@@ -275,6 +282,8 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 
 - Confirmar no jogo que a quest completa com um item retirado do banco. A leitura da lista e a contagem do item retirado já funcionaram no jogo.
 - Confirmar no jogo a sala privada do Sugerir mapas.
+- Testar a atualização leve com uma versão publicada. Ela já funcionou com um programa de teste e um servidor local, também com código quebrado.
+- Confirmar no jogo o ícone "sempre aceitar" instantâneo.
 - Atualizar o launcher instalado e ver os plugins trocados ao reabrir. As duas partes já funcionaram separadas.
 - Confirmar o ícone "sempre aceitar" em tela cheia e com a lista cheia de drops. Ele já funcionou no jogo.
 - Testar o gancho do `/join` com outros antivírus. As sugestões já funcionaram no jogo.
@@ -284,6 +293,10 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 - Testar o botão **Atualizar** com uma versão publicada e o jogo aberto. Ele já funcionou com um programa de teste e um servidor local.
 
 ## 8. Histórico
+
+**1.0.5**
+- Atualização leve: baixa só o nosso código e reabre, sem reinstalar. Vale para quem já está na 1.0.5.
+- O ícone "sempre aceitar" aparece junto com os botões do jogo, sem fade.
 
 **1.0.4**
 - **Atualizar os plugins**, na aba Launcher. Também acontece depois de atualizar o launcher.

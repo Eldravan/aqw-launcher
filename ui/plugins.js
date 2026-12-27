@@ -179,10 +179,10 @@ function updateField() {
     checking: ['Procurando…', 'Verificar'],
     current: ['Você já tem a versão mais recente.', 'Verificar', launcher.checkUpdate],
     found: update.install
-      ? [`Versão ${update.version} disponível. O jogo fecha durante a instalação, e o launcher abre de novo sozinho, já com os plugins novos.`, 'Atualizar', launcher.installUpdate]
+      ? [`Versão ${update.version} disponível. ${update.light ? 'É rápida: o' : 'O'} jogo fecha, e o launcher abre de novo sozinho, já com os plugins novos.`, 'Atualizar', launcher.installUpdate]
       : [`Versão ${update.version} disponível. Aqui não dá para instalar sozinho: baixe na página do GitHub.`, 'Abrir página', launcher.openRelease],
     downloading: [`Baixando a versão ${update.version}: ${update.percent}%`, 'Atualizar'],
-    installing: ['Instalando. O launcher já abre de novo.', 'Atualizar'],
+    installing: ['Atualizando. O launcher já abre de novo.', 'Atualizar'],
     error: [`Não deu para atualizar: ${update.text}.`, 'Tentar de novo', launcher.checkUpdate],
   }[update.step];
   const message = el('small', { textContent: text });

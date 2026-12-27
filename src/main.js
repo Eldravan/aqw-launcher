@@ -15,6 +15,7 @@ const { createTyping } = require('./typing');
 const { Updater } = require('./updater');
 const { PluginUpdater } = require('./plugin-updater');
 const { WikiMaps } = require('./wiki-maps');
+const { version } = require('../package.json'); // app.getVersion() é a do programa instalado, que pode ser mais antiga
 
 const UI_DIR = path.join(__dirname, '..', 'ui');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ttf': 'font/ttf' };
@@ -132,8 +133,10 @@ app.whenReady().then(async () => {
   });
   const engine = new Engine(userData);
   const updater = new Updater({
-    version: app.getVersion(), dir: path.join(userData, 'atualizacao'), fetch: (url, init) => fetch(url, init),
+    version, light: { dir: path.join(userData, 'codigo'), electron: process.versions.electron }, dir: path.join(userData, 'atualizacao'), fetch: (url, init) => fetch(url, init),
     canInstall: process.platform === 'win32' && app.isPackaged,
+    // Atualização leve: o código novo já está guardado; src/boot.js abre por ele.
+    restart: () => { config.updatePlugins = true; app.relaunch(); win?.close(); },
     // O instalador espera o launcher fechar, instala por cima e abre de novo.
     run: (file) => new Promise((resolve, reject) => {
       config.updatePlugins = true; // ao abrir de novo, os plugins também são atualizados
@@ -164,7 +167,7 @@ app.whenReady().then(async () => {
   } catch { /* nenhum aviso ainda */ }
   const snapshot = () => ({
     engine: config.engine, running: engine.running, online,
-    version: app.getVersion(), update: updater.state, pluginUpdate: pluginUpdater.state, embedded: Boolean(embedder), plugins: plugins.list(), recentDrops, activity,
+    version, update: updater.state, pluginUpdate: pluginUpdater.state, embedded: Boolean(embedder), plugins: plugins.list(), recentDrops, activity,
   });
   const refresh = () => toUi('state', snapshot());
   const note = (text, plugin = 'Launcher') => {
@@ -242,13 +245,18 @@ app.whenReady().then(async () => {
     const button = view === 'jogo' ? badge : configButton;
     if (visible && engine.running) button?.showInactive(); else button?.hide();
   };
-  const syncDrops = () => embedder?.drops(online && plugins.takesDrops ? dropIcon?.getNativeWindowHandle() : null);
+  // O Windows faz um fade de 0,2 s ao mostrar uma janela. Para o ícone ser instantâneo, a dele
+  // fica aberta e invisível durante o jogo, e embed.js só muda a opacidade.
+  const syncDrops = () => {
+    const wanted = Boolean(online && plugins.takesDrops && dropIcon);
+    if (wanted && embedder && !dropIcon.isVisible()) { dropIcon.setOpacity(0); dropIcon.showInactive(); }
+    if (!wanted) dropIcon?.hide();
+    embedder?.drops(wanted ? dropIcon.getNativeWindowHandle() : null);
+  };
   const onDrop = (what) => {
     if (what === 'always') { alwaysUntil = Date.now() + 2000; return; }
     if (!dropIcon) return;
-    if (what === 'on') { dropIcon.showInactive(); dropIcon.moveTop(); }
-    else if (what === 'off') dropIcon.hide();
-    else dropIcon.webContents.send('ui:hover', what === 'hover');
+    if (what === 'hover' || what === 'out') dropIcon.webContents.send('ui:hover', what === 'hover');
   };
   bridge.on('message', (from, { cmd, args }) => {
     if (from !== 'jogo' || cmd !== 'getDrop' || Date.now() > alwaysUntil) return;
@@ -467,6 +475,7 @@ app.whenReady().then(async () => {
   plugins.scan();
   if (config.updatePlugins) { config.updatePlugins = false; updatePlugins(); }
   await win.loadURL('launcher://app/');
+  app.emit('launcher-opened'); // src/boot.js espera por isto
   play();
 });
 
