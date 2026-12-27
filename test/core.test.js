@@ -1213,6 +1213,33 @@ foreach ($caso in 'inteiro', 'entalhe', 'sem o X') { for ($s = 0.8; $s -lt 2.4; 
   } finally { fs.rmSync(path.dirname(file), { recursive: true, force: true }); }
 });
 
+test('moldura: barra vazia não é o menu do personagem, em qualquer tamanho', { skip: process.platform !== 'win32' }, () => {
+  const { COMMAND } = require('../src/embed.js');
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'barras-')), 'barras.ps1');
+  // Desenha a placa nas medidas do jogo. A parte gasta da barra é preta; o menu escurece o fundo de 39 para 6.
+  fs.writeFileSync(file, `${COMMAND.replace(/^\[Embed\]::Run.*$/m, '')}
+Add-Type -AssemblyName System.Drawing
+$ruins = @(); $n = 0
+function Caixa($x, $y, $w, $h, $r, $v, $a, $t = 255) { $c = New-Object Drawing.SolidBrush ([Drawing.Color]::FromArgb($t, $r, $v, $a)); $g.FillRectangle($c, [single]($x * $s), [single]($y * $s), [single]($w * $s), [single]($h * $s)) }
+foreach ($cheio in 1, 0.5, 0) { foreach ($menu in $false, $true) { for ($s = 0.9; $s -lt 2.4; $s += 0.02) {
+  $b = New-Object Drawing.Bitmap ([int](215 * $s)), ([int](116 * $s)); $g = [Drawing.Graphics]::FromImage($b); $g.Clear([Drawing.Color]::FromArgb(39, 39, 39)); $g.SmoothingMode = 'AntiAlias'; $g.PixelOffsetMode = 'Half'
+  Caixa 6 48 13 9 243 228 192; Caixa 23 70 5 8 255 255 0
+  foreach ($barra in @(49.7, 9.2, 255, 21, 21), @(59.9, 9.1, 47, 50, 194), @(69.9, 8.8, 0, 145, 0)) {
+    Caixa 91.7 $barra[0] 105.6 $barra[1] 0 0 0; if ($cheio) { Caixa 91.7 $barra[0] (105.6 * $cheio) $barra[1] $barra[2] $barra[3] $barra[4] } }
+  if ($menu) { Caixa 120 30 82.5 93 0 0 0 216 }
+  Caixa 91 80 107 5 255 200 60
+  $n++; $viu = [Embed]::HasMenu($b, $s)
+  if ($viu -ne $menu -or (!$menu -and ![Embed]::Shows('moldura', $b, 0, 0, $s))) { $ruins += "cheio $cheio menu $menu $s" }
+  $g.Dispose(); $b.Dispose()
+} } }
+"$n casos, ruins: $($ruins -join '; ')"
+`, 'utf8');
+  try {
+    const out = require('node:child_process').execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', file], { encoding: 'utf8', windowsHide: true, timeout: 40000 });
+    assert.match(out.trim(), /^4\d\d casos, ruins:$/);
+  } finally { fs.rmSync(path.dirname(file), { recursive: true, force: true }); }
+});
+
 test('motor: avisa quando o programa escolhido não abre o jogo', async () => {
   const { Engine, realEngine } = require('../src/engine');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'motor-'));

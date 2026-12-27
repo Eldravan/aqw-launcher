@@ -127,8 +127,10 @@ h2::after { content:""; flex:1; min-width:20px; height:1px; background:linear-gr
     radial-gradient(circle at calc(25.7*var(--u)) calc(77*var(--u)), #0000 calc(10.9*var(--u)), #000 calc(11.2*var(--u))),
     radial-gradient(circle at calc(77*var(--u)) calc(76*var(--u)), #0000 calc(9.2*var(--u)), #000 calc(9.5*var(--u))),
     radial-gradient(circle at calc(51*var(--u)) calc(86.5*var(--u)), #0000 calc(1.5*var(--u)), #000 calc(1.8*var(--u))),
-    radial-gradient(circle at calc(51.2*var(--u)) calc(85.3*var(--u)), #0000 calc(var(--bag)*11.1*var(--u)), #000 calc(var(--bag)*11.4*var(--u)));
-  mask-composite:intersect; }
+    radial-gradient(circle at calc(51.2*var(--u)) calc(85.3*var(--u)), #0000 calc(var(--bag)*11.1*var(--u)), #000 calc(var(--bag)*11.4*var(--u))),
+    linear-gradient(90deg, #000 calc(91*var(--u)), #0000 0 calc(198*var(--u)), #000 0), /* o fio abaixo da última barra, que embed.js mede */
+    linear-gradient(#000 calc(78.3*var(--u)), #0000 0 calc(80.05*var(--u)), #000 0);
+  mask-composite:intersect,intersect,intersect,intersect,intersect,intersect,intersect,add; }
 .plate.bag { --bag:1; }
 .plate img, .plate canvas { display:block; width:100%; height:100%; }
 .over-game .plate-box { width:calc(var(--s, 1) * 215px); }

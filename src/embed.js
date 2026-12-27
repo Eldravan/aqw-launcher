@@ -243,7 +243,7 @@ public static class Embed {
     int dark = 0;
     for (int at = 94; at <= 195; at++) {
       if (at > 138 && at < 154) continue; // sombra do numero da barra
-      if (Dark(b, at, 79, s)) dark++;
+      if (Dim(b, at, 79, s)) dark++;
     }
     return dark >= 3 && Near(b, 8.5, 52.5, 2, s, 243, 228, 192); // o outro lado da carta o menu pode cobrir
   }
@@ -254,6 +254,21 @@ public static class Embed {
   }
   static bool Dark(Bitmap b, double x, double y, double s) { return Light(b, x, y, s) < 24; }
 
+  // A parte gasta de uma barra e preta, e em alguns tamanhos a linha entre as barras cai em cima dela: parecia o menu.
+  // Ao lado de uma barra vazia, vale a mais clara das linhas vizinhas que for cinza, como o fundo. Embaixo da ultima
+  // barra, a linha seguinte so vale se terminar antes de 80, onde a moldura comeca.
+  static bool Empty(Bitmap b, double x, double y, double s) { return Light(b, x, y, s) < 6; }
+  static int Gap(Bitmap b, double x, double y, double s) {
+    int v = Light(b, x, y, s), j = (int)(y * s); if (v > 29 || y < 58 || !(Empty(b, x, y - 4, s) || y < 78 && Empty(b, x, y + 4, s))) return v;
+    v = v < 9 ? 0 : 24; // o menu deixa o fundo em 6
+    foreach (int k in new int[] { j - 1, j + 1 }) if (y < 78 || k < 80.05 * s - 1) {
+      Color c = b.GetPixel((int)(x * s), k); if (c.R > 19 && c.R < 61 && Math.Abs(c.R - c.G) + Math.Abs(c.R - c.B) < 14) v = 39;
+    }
+    return v;
+  }
+  static bool Dim(Bitmap b, double x, double y, double s) { return Gap(b, x, y, s) < 24; }
+  static bool Bare(Bitmap b, double x, double y, double s) { int v = Gap(b, x, y, s); return v >= 30 && v <= 60; }
+
   // Mede o menu pela mancha escura na placa: { esquerda, cima }, com -1 no que nao der para saber, e a faixa
   // { de, ate } em que o topo esta. So e borda se antes dela houver o fundo limpo da placa: as letras do menu
   // tambem separam trechos escuros. As linhas de Gaps sao o fundo entre o nome e as barras.
@@ -263,24 +278,24 @@ public static class Embed {
     if (s < 1) return new double[] { -1, -1, 0, 79 }; // janela pequena: faltam pixels entre as barras, vale o clique
     double left = 999, right = -1;
     foreach (double y in new double[] { 59, 59.5, 69.5, 70, 79 }) { // de meio em meio: em janela pequena, um deles cai na barra
-      double x = 91; while (x < 196 && (Plain(b, x, y, s) || Shadow(x, y))) x += 0.5;
-      if (x > 91 && x < 196 && !Shadow(x - 1, y) && Dark(b, x + 1, y, s) && Dark(b, x + 2, y, s) && Dark(b, x + 3, y, s)) left = Math.Min(left, x);
+      double x = 91; while (x < 196 && (Bare(b, x, y, s) || Shadow(x, y))) x += 0.5;
+      if (x > 91 && x < 196 && !Shadow(x - 1, y) && Dim(b, x + 1, y, s) && Dim(b, x + 2, y, s) && Dim(b, x + 3, y, s)) left = Math.Min(left, x);
       x = 196.5; while (x > 94 && // depois dai comeca a moldura
-        (Plain(b, x, y, s) || Shadow(x, y))) x -= 0.5;
-      if (x < 196.5 && x > 94 && !Shadow(x + 1, y) && Dark(b, x - 1, y, s) && Dark(b, x - 2, y, s) && Dark(b, x - 3, y, s)) right = Math.Max(right, x + 0.5);
+        (Bare(b, x, y, s) || Shadow(x, y))) x -= 0.5;
+      if (x < 196.5 && x > 94 && !Shadow(x + 1, y) && Dim(b, x - 1, y, s) && Dim(b, x - 2, y, s) && Dim(b, x - 3, y, s)) right = Math.Max(right, x + 0.5);
     }
     if (left == 999) left = right > 0 ? right - MenuWide : -1;
     if (left < 0) { // o menu so aparece embaixo das barras, ou a janela e pequena demais para medir
-      double x = 91; while (x < 196 && Plain(b, x, 69.5, s)) x += 0.5;
+      double x = 91; while (x < 196 && Bare(b, x, 69.5, s)) x += 0.5;
       return new double[] { -1, -1, x < 196 ? 0 : 69.5, 79 };
     }
     // Uma coluna na margem do menu, onde nao ha letras acima da primeira linha.
     double at = left + 9 < 91 ? Math.Min(90.25, left + MenuWide - 4) : Math.Min(left + 9, 196), low = 0, high = 79, top = -1;
     foreach (double y in Gaps) {
       if (Shadow(at, y) || (at > 187 && y < 48)) continue; // no canto de cima, a moldura pode ser curva
-      if (Plain(b, at, y, s)) low = y; else { high = y; break; }
+      if (Bare(b, at, y, s)) low = y; else { high = y; break; }
     }
-    if (low > 0) {
+    if (low > 0 && !(low > 48 && Empty(b, at, (low + high) / 2, s))) { // numa barra vazia, o topo do menu nao aparece
       bool name = high < 41 && at > 90.5; // no nome, uma letra clara atras do menu parece o fundo: so o fundo se repete
       top = high;
       while (top - 0.5 > low && Light(b, at, top - 0.5, s) < (at < 90.5 ? 24 : 50) &&
@@ -524,6 +539,7 @@ public static class Embed {
     for (int i = 0; i < marks.GetLength(0); i++) {
       if (Near(b, marks[i,0] - ox - 0.5, marks[i,1] - oy - 0.5, 1, s, 255, 0, 254)) hid++;
       else if (Near(b, marks[i,0] - ox - 0.5, marks[i,1] - oy - 0.5, 2, s, marks[i,2], marks[i,3], marks[i,4])) hits++;
+      else if (view == "moldura" && i == 9 && b.GetPixel((int)(93 * s), (int)(54 * s)).G < 30) hits++; // vida no fim ou zerada
       else if (view == "moldura" && i > 7) lost++;
     }
     if (lost > 1) return false; // carta, vida e "!": sem dois deles, algo do jogo cobre a placa, mesmo com o fundo parecido
@@ -730,7 +746,7 @@ public static class Embed {
 
 // O Windows recusa uma linha de comando com mais de 32767 letras: vai sem os comentários, os recuos e os espaços em
 // volta de sinais, menos dentro de aspas.
-const tight = (line) => line.replace(/"[^"]*"|'[^']*'|\s*([,;{}()=]|&&|\|\|)\s*/g, (all, sign) => sign || all);
+const tight = (line) => line.replace(/"[^"]*"|'[^']*'|\s*([,;{}()=<>*+]|&&|\|\|)\s*/g, (all, sign) => sign || all);
 const COMMAND = SCRIPT.split(/\r?\n/).map((line) => line.replace(/\s\/\/ .*$/, '').trim()).filter((line) => line && !line.startsWith('//')).map(tight).join('\n');
 
 const handleNumber = (handle) => String(handle.length === 8 ? handle.readBigInt64LE() : handle.readInt32LE());
