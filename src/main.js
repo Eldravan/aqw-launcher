@@ -144,7 +144,7 @@ app.whenReady().then(async () => {
   const game = session.fromPartition('persist:game');
   const state = new GameState();
   const bridge = new Bridge(state);
-  const plugins = new PluginManager({ dir: pluginsDir, config, bridge, state, createHost: createPluginHost,
+  const plugins = new PluginManager({ dir: pluginsDir, ownDir: path.join(userData, 'minhas-nameplates'), config, bridge, state, createHost: createPluginHost,
     wiki: new WikiMaps(path.join(userData, 'mapas-da-wiki.json'), (url, init) => fetch(url, init)),
   });
   const loginArt = new LoginArt({
@@ -326,7 +326,16 @@ app.whenReady().then(async () => {
     refresh();
   });
   for (const source of [bridge, mirror]) source.on('problem', (text) => console.warn('[rede]', text));
-  engine.on('start', refresh);
+  // O jogo só lê a imagem do login ao abrir. Na tela de login ele reabre sozinho; jogando, ninguém é desconectado.
+  // A janela nova do jogo toma a frente das outras, então isso espera a de plugins fechar.
+  let shownLogin = '';
+  const loginNow = () => JSON.stringify([config.login, loginArt.state().images.find(({ name }) => name === config.login)]);
+  const newLogin = async () => {
+    if (manager?.isVisible() || !engine.running || online || loginNow() === shownLogin) return;
+    await engine.stop();
+    play();
+  };
+  engine.on('start', () => { shownLogin = loginNow(); refresh(); });
   mirror.on('bank', (items) => state.onServer({ cmd: 'loadBank', data: { items } })); // para contar o que sair do banco
   mirror.on('asked', () => engine.asked());
   mirror.on('game-loading', () => { engine.loading(); embedder?.game(engine.pid); });
@@ -359,9 +368,9 @@ app.whenReady().then(async () => {
       const icon = plugins.iconFile(plugin); // aparece só como imagem, então não roda nada
       return icon ? serveFile(path.dirname(icon), path.basename(icon), { 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'" }) : new Response(null, { status: 404 });
     }
-    const [, owner, image] = pathname.match(/^\/plugin-image\/([a-z0-9-]+)\/([a-z0-9-]+\.(?:svg|png))$/) ?? [];
+    const [, place, owner, image] = pathname.match(/^\/(plugin|own)-image\/([a-z0-9-]+)\/([a-z0-9-]+\.(?:svg|png))$/) ?? [];
     if (owner) {
-      const file = plugins.imageFile(owner, image);
+      const file = place === 'own' ? plugins.ownFile(owner, image) : plugins.imageFile(owner, image);
       return file ? serveFile(path.dirname(file), image, { 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'" }) : new Response(null, { status: 404 });
     }
     if (pathname.startsWith('/login-image/')) return serveFile(loginArt.dir, pathname.slice('/login-image/'.length));
@@ -400,11 +409,11 @@ app.whenReady().then(async () => {
   fromUi('choose-login', async (name, jpeg) => {
     loginArt.choose(String(name), jpeg);
     refresh();
-    // O jogo só lê a imagem ao abrir. Na tela de login ele reabre sozinho; jogando, ninguém é desconectado.
-    if (!engine.running || online) return;
-    await engine.stop();
-    play();
+    await newLogin();
   });
+  fromUi('add-plate', (id, name, png) => plugins.addOwn(String(id), String(name), png));
+  fromUi('remove-plate', (id, value) => plugins.removeOwn(String(id), String(value), (file) => shell.trashItem(file)));
+  fromUi('plate-guide', () => shell.openExternal('https://github.com/Eldravan/aqw-launcher/blob/main/plugins/moldura/CRIAR-NAMEPLATE.md'));
   fromUi('set-enabled', (id, on) => plugins.setEnabled(id, on));
   fromUi('set-setting', (id, key, value) => plugins.setSetting(id, key, value));
   fromUi('capturing-key', (on) => { capturing = Boolean(on); syncKeys(); });
@@ -467,7 +476,7 @@ app.whenReady().then(async () => {
       manager.on('blur', syncMotion);
       manager.on('closed', () => { manager = null; embedder?.cover(null); });
       manager.on('close', (event) => { event.preventDefault(); hideManager(); });
-      manager.on('hide', () => { capturing = false; syncKeys(); embedder?.focus(); });
+      manager.on('hide', () => { capturing = false; syncKeys(); embedder?.focus(); newLogin(); });
       manager.loadURL('launcher://app/plugins.html');
       return;
     }

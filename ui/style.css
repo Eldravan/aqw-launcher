@@ -86,6 +86,8 @@ h2::after { content:""; flex:1; min-width:20px; height:1px; background:linear-gr
 .pictures img, .pictures .none { display:grid; place-items:center; width:100%; aspect-ratio:960/550; object-fit:cover; border-radius:3px; background:#111; color:var(--gold); font:400 24px "Black Chancery",serif; }
 .pictures .name { display:block; padding:3px 2px 1px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; }
 /* Opção com imagens: duas por linha */
+.own { display:grid; gap:8px; margin-top:8px; }
+.own > div { display:flex; flex-wrap:wrap; gap:8px; }
 .pictures.choices { grid-template-columns:repeat(2,1fr); }
 .pictures.choices .plate-box { background:radial-gradient(#33373d,#0b0c0e); border-radius:3px; }
 .recent { display:grid; gap:1px; margin-top:10px; }

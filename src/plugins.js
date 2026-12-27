@@ -80,7 +80,19 @@ function readOptions(dir, key, def) {
   return options;
 }
 
-const imageUrl = (id, { name, changed }) => `plugin-image/${id}/${name}?${changed}`;
+const imageUrl = (id, { name, changed }, place = 'plugin') => `${place}-image/${id}/${name}?${changed}`;
+
+// Molduras do próprio jogador, em uma opção com "own": "nameplate". Ficam fora da pasta do plugin, que é trocada
+// ao atualizar. ui/own-plate.js já entrega a imagem no tamanho certo e sem cobrir nada do jogo.
+const OWN = 'minha:';
+const OWN_SIZE = [1075, 520];
+const MAX_OWN = 30;
+const MAX_OWN_FILE = 4 * 1024 * 1024;
+function isPlate(data) {
+  if (!(data instanceof Uint8Array) || data.length > MAX_OWN_FILE || data.length < 33) return false;
+  const png = Buffer.from(data.buffer, data.byteOffset, data.length);
+  return png.subarray(0, 16).toString('hex') === '89504e470d0a1a0a0000000d49484452' && png.readUInt32BE(16) === OWN_SIZE[0] && png.readUInt32BE(20) === OWN_SIZE[1];
+}
 
 function readManifest(dir) {
   const raw = JSON.parse(fs.readFileSync(path.join(dir, 'plugin.json'), 'utf8').replace(/^\uFEFF/, ''));
@@ -103,6 +115,7 @@ function readManifest(dir) {
     return {
       key, type: def.type, ...(options && { options }), label: String(def.label ?? key), help: String(def.help ?? ''),
       suggest: def.type === 'list' && def.suggest === 'drops' ? 'drops' : null,
+      ...(options && def.own === 'nameplate' && permissions.includes('nameplate') && { own: 'nameplate' }),
       ...(def.type === 'delay' ? DELAY : {}),
       default: cleanSetting(options ? { ...def, options } : def, def.default ?? SETTING_DEFAULTS[def.type]),
     };
@@ -119,9 +132,9 @@ function readManifest(dir) {
 
 class PluginManager extends EventEmitter {
   /** createHost(plugin) abre o ambiente isolado e devolve { send(event, data), close() }. */
-  constructor({ dir, config, bridge, state, createHost, wiki }) {
+  constructor({ dir, ownDir = null, config, bridge, state, createHost, wiki }) {
     super();
-    Object.assign(this, { dir, config, bridge, state, createHost, wiki });
+    Object.assign(this, { dir, ownDir, config, bridge, state, createHost, wiki });
     this.nameplates = false; // main.js liga quando dá para mostrar a moldura sobre o jogo
     this.plugins = new Map();
     this.hosts = new Map();
@@ -178,6 +191,58 @@ class PluginManager extends EventEmitter {
     return this.plugins.has(id) && findImage(path.join(this.dir, id), name) ? path.join(this.dir, id, name) : null;
   }
 
+  /** Molduras que o jogador adicionou neste plugin: [{ name, changed }]. */
+  #own(id) {
+    let names = [];
+    try { names = fs.readdirSync(path.join(this.ownDir, id)); } catch { /* nenhuma ainda */ }
+    return names.filter((name) => name.endsWith('.png')).map((name) => findImage(path.join(this.ownDir, id), name, MAX_OWN_FILE)).filter(Boolean).slice(0, MAX_OWN);
+  }
+
+  /** A opção com as molduras do jogador no fim, cada uma em versão estática e animada. */
+  #withOwn(id, def) {
+    if (!def.own) return def;
+    const mine = this.#own(id).flatMap((image) => {
+      const value = OWN + image.name.slice(0, -4);
+      const label = image.name.slice(0, -4).replaceAll('-', ' ').replace(/^./, (first) => first.toUpperCase());
+      return [{ value, label, image, own: true }, { value: `${value}-animada`, label: `${label} animada`, image, own: true }];
+    });
+    return { ...def, options: [...def.options, ...mine] };
+  }
+
+  ownFile(id, name) {
+    return this.ownDir && this.plugins.has(id) && findImage(path.join(this.ownDir, id), name, MAX_OWN_FILE) ? path.join(this.ownDir, id, name) : null;
+  }
+
+  /** Guarda uma moldura do jogador e já a escolhe. */
+  addOwn(id, name, png) {
+    const def = this.plugins.get(id)?.settings?.find((s) => s.own);
+    if (!def || !this.ownDir) fail('Este plugin não aceita molduras suas.');
+    if (!isPlate(png)) fail('Imagem inválida.');
+    if (this.#own(id).length >= MAX_OWN) fail(`Dá para ter até ${MAX_OWN} molduras suas. Remova uma antes.`);
+    const dir = path.join(this.ownDir, id);
+    fs.mkdirSync(dir, { recursive: true });
+    // "-animada" no fim é a versão animada, então sai do nome.
+    const base = name.replace(/\.[^.]*$/, '').normalize('NFD').replace(/[^a-z0-9]+/gi, (part) => (/^[\u0300-\u036f]+$/.test(part) ? '' : '-'))
+      .toLowerCase().slice(0, 40).replace(/(-animada)+-*$/, '').replace(/^-+|-+$/g, '') || 'moldura';
+    let file = base;
+    for (let n = 2; fs.existsSync(path.join(dir, `${file}.png`)); n++) file = `${base}-${n}`;
+    fs.writeFileSync(path.join(dir, `${file}.png`), png);
+    this.setSetting(id, def.key, OWN + file);
+    this.emit('change');
+  }
+
+  /** Tira uma moldura do jogador; discard(arquivo) a manda para a lixeira. */
+  async removeOwn(id, value, discard) {
+    const def = this.plugins.get(id)?.settings?.find((s) => s.own);
+    const option = def && this.#withOwn(id, def).options.find((o) => o.own && o.value === value);
+    const file = option && this.ownFile(id, option.image.name);
+    if (!file) return;
+    const using = this.settings(id)[def.key].replace(/-animada$/, '') === value.replace(/-animada$/, '');
+    await discard(file);
+    if (using) this.setSetting(id, def.key, def.default);
+    this.emit('change');
+  }
+
   /** Moldura da placa do personagem: a do último plugin que pediu, ou null. */
   get nameplate() { return [...this.plates.values()].at(-1) ?? null; }
 
@@ -188,7 +253,7 @@ class PluginManager extends EventEmitter {
 
   settings(id) {
     const saved = this.config.get(id).settings ?? {};
-    return Object.fromEntries((this.plugins.get(id)?.settings ?? []).map((def) =>
+    return Object.fromEntries((this.plugins.get(id)?.settings ?? []).map((one) => this.#withOwn(id, one)).map((def) =>
       [def.key, Object.hasOwn(saved, def.key) ? cleanSetting(def, saved[def.key]) : def.default]));
   }
 
@@ -204,7 +269,7 @@ class PluginManager extends EventEmitter {
     const def = this.plugins.get(id)?.settings?.find((s) => s.key === key);
     if (!def) return;
     if (def.type === 'button') { this.hosts.get(id)?.send('button', { setting: key }); return; }
-    const settings = { ...this.settings(id), [key]: cleanSetting(def, value) };
+    const settings = { ...this.settings(id), [key]: cleanSetting(this.#withOwn(id, def), value) };
     this.config.set(id, { ...this.config.get(id), settings });
     this.hosts.get(id)?.send('settings', settings);
     if (def.type === 'key') this.emit('keys');
@@ -258,9 +323,9 @@ class PluginManager extends EventEmitter {
       id: p.id, name: p.name, icon: p.icon ? `plugin-icon/${p.id}?${p.icon.changed}` : null, error: p.error ?? null, description: p.description, author: p.author, version: p.version,
       permissions: (p.permissions ?? []).map((key) => PERMISSIONS[key]),
       enabled: this.isEnabled(p.id),
-      settings: (p.settings ?? []).map((def) => ({
+      settings: (p.settings ?? []).map((one) => this.#withOwn(p.id, one)).map((def) => ({
         ...def, value: this.settings(p.id)[def.key],
-        ...(def.options && { options: def.options.map((o) => ({ ...o, image: o.image && imageUrl(p.id, o.image) })) }),
+        ...(def.options && { options: def.options.map((o) => ({ ...o, image: o.image && imageUrl(p.id, o.image, o.own ? 'own' : 'plugin') })) }),
       })),
     }));
   }
@@ -282,9 +347,11 @@ class PluginManager extends EventEmitter {
       case 'maps.update': need('maps'); return this.wiki.update((Array.isArray(arg) ? arg : []).map(String));
       case 'nameplate.show': {
         need('nameplate');
-        const image = findImage(path.join(this.dir, id), String(arg?.image)) ?? fail(`Imagem não encontrada: ${arg?.image}`);
+        const name = String(arg?.image);
+        const mine = name.startsWith(OWN); // "minha:nome": uma moldura do jogador
+        const image = (mine ? this.#own(id).find((one) => one.name === `${name.slice(OWN.length)}.png`) : findImage(path.join(this.dir, id), name)) ?? fail(`Imagem não encontrada: ${arg?.image}`);
         this.plates.delete(id); // volta para o fim: vale a última
-        this.plates.set(id, { image: imageUrl(id, image), effects: cleanEffects(arg.effects) });
+        this.plates.set(id, { image: imageUrl(id, image, mine ? 'own' : 'plugin'), effects: cleanEffects(arg.effects) });
         this.emit('nameplate');
         return this.nameplates; // false: este computador não mostra a moldura
       }

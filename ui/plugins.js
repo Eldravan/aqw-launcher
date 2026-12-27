@@ -83,8 +83,9 @@ function buttonField(plugin, def) {
 }
 
 /** Alternativas para escolher uma, com a imagem de cada uma, se houver. */
-function choiceField(def, save, help) {
-  const buttons = def.options.map(({ value, label, image }) => {
+function choiceField(plugin, def, save, help) {
+  const options = [...def.options.filter((o) => o.own), ...def.options.filter((o) => !o.own)]; // as do jogador, primeiro
+  const buttons = options.map(({ value, label, image }) => {
     const button = el('button', { type: 'button' }, ...(image ? [plateView(image)] : []), el('span', { className: 'name', textContent: label }));
     button.setAttribute('aria-pressed', value === def.value);
     button.onclick = () => {
@@ -96,7 +97,45 @@ function choiceField(def, save, help) {
   const grid = el('div', { className: 'pictures choices' }, ...buttons);
   grid.setAttribute('role', 'group');
   grid.setAttribute('aria-label', def.label);
-  return el('div', { className: 'setting' }, def.label, ...help, grid);
+  return el('div', { className: 'setting' }, def.label, ...help, ...(def.own ? [ownField(plugin, def, buttons)] : []), grid);
+}
+
+let ownNotice = ''; // o resultado da última imagem adicionada; adicionar redesenha a tela
+
+/** Adicionar e remover molduras do próprio jogador, e o guia para criar uma. */
+function ownField(plugin, def, buttons) {
+  const message = el('small', { textContent: ownNotice || 'Quer usar a sua? Adicione um PNG. O guia ensina a criar, sozinho ou com uma IA.' });
+  message.setAttribute('role', 'status');
+  ownNotice = '';
+  const input = el('input', { type: 'file', accept: 'image/png,image/webp,image/jpeg', hidden: true });
+  const add = el('button', { className: 'red', textContent: 'Adicionar', onclick: () => input.click() });
+  const remove = el('button', { className: 'red', textContent: 'Remover' });
+  const mine = () => def.options.find((o) => o.own && o.value === def.value);
+  const reset = () => { remove.textContent = 'Remover'; remove.hidden = !mine(); };
+  for (const button of buttons) button.addEventListener('click', reset);
+  reset();
+  remove.onclick = () => {
+    if (remove.textContent === 'Remover') { remove.textContent = 'Remover mesmo?'; return; }
+    ownNotice = 'Removida. Ela foi para a Lixeira.';
+    launcher.removePlate(plugin.id, def.value).catch(() => { ownNotice = ''; message.textContent = 'Não deu para remover. Tente de novo.'; reset(); });
+  };
+  input.onchange = async () => {
+    const [file] = input.files;
+    input.value = '';
+    if (!file) return;
+    add.disabled = true;
+    message.textContent = 'Preparando a imagem…';
+    try {
+      const { data, cut } = await preparePlate(file);
+      ownNotice = cut ? 'Pronto. Cortei as partes que cobriam o nome, as barras ou o rosto.' : 'Pronto.';
+      await launcher.addPlate(plugin.id, file.name, data);
+    } catch (error) {
+      ownNotice = '';
+      message.textContent = error.message.replace(/^Error invoking remote method '[^']*': (Error: )?/, '');
+      add.disabled = false;
+    }
+  };
+  return el('div', { className: 'own' }, message, el('div', {}, add, remove, el('button', { className: 'red', textContent: 'Guia', onclick: () => launcher.plateGuide() }), input));
 }
 
 function settingField(plugin, def) {
@@ -118,7 +157,7 @@ function settingField(plugin, def) {
     };
     return el('label', { className: 'setting row' }, el('span', {}, def.label, ...help), input);
   }
-  if (def.type === 'choice') return choiceField(def, save, help);
+  if (def.type === 'choice') return choiceField(plugin, def, save, help);
   const list = def.type === 'list';
   const input = el(list ? 'textarea' : 'input', { value: list ? def.value.join('\n') : def.value });
   if (list) input.rows = 8; else input.type = 'text';
@@ -299,7 +338,7 @@ function loginField() {
       try { if (convert) jpeg = await loginJpeg(src); } catch { message.textContent = `Não deu para abrir ${name}. Tente outra imagem.`; delete grid.dataset.busy; return; }
       try {
         await launcher.chooseLogin(name, jpeg);
-        message.textContent = engine.online ? 'Pronto. A imagem aparece quando o jogo abrir de novo.' : 'Pronto.';
+        message.textContent = engine.online ? 'Pronto. A imagem aparece quando o jogo abrir de novo.' : engine.running ? 'Pronto. A imagem aparece quando você fechar esta janela.' : 'Pronto.';
       } catch { message.textContent = 'Não deu para trocar a imagem. Tente de novo.'; }
       delete grid.dataset.busy;
     };

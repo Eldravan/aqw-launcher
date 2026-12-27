@@ -51,7 +51,7 @@ O zip do launcher já traz todos. Para baixar só os que quiser, abra o hub:
 | <img src="plugins/entregar-quest/icon.svg" width="40" alt=""> | [Auto Turn In](plugins/entregar-quest/README.md) | Completa a quest quando você junta todos os itens, sozinho ou com uma tecla. |
 | <img src="plugins/aceitar-drops/icon.svg" width="40" alt=""> | [Aceitar drops](plugins/aceitar-drops/README.md) | Aceita os itens da sua lista, sozinho ou com uma tecla. No Windows, põe um botão "sempre aceitar" nos drops do jogo. |
 | <img src="plugins/sugerir-mapas/icon.svg" width="40" alt=""> | [Sugerir mapas](plugins/sugerir-mapas/README.md) | Sugere mapas quando você escreve `/join` no chat. Tab completa o nome. |
-| <img src="plugins/moldura/icon.svg" width="40" alt=""> | [Nameplates](plugins/moldura/README.md) | Troca a borda da placa do seu personagem. Visível apenas para o usuário. |
+| <img src="plugins/moldura/icon.svg" width="40" alt=""> | [Nameplates](plugins/moldura/README.md) | Troca a borda da placa do seu personagem. Também aceita a [sua própria nameplate](plugins/moldura/CRIAR-NAMEPLATE.md), a partir da versão 1.0.12. Visível apenas para o usuário. |
 | <img src="plugins/esconder-descricao/icon.svg" width="40" alt=""> | [Esconder descrição das skills](plugins/esconder-descricao/README.md) | Tira o quadro branco que aparece no canto quando o mouse passa pela barra de skills. |
 
 No Windows, o jogo fica dentro da janela do launcher. No Linux, ele abre em uma janela separada; deixe o launcher aberto, porque a conexão passa por ele.
@@ -153,7 +153,7 @@ Cada opção tem `type`, `label`, `help` e `default`. Os tipos são:
 | `list` | Uma lista, um item por linha. Com `"suggest": "drops"`, mostra os drops recentes para marcar com um clique e, no Windows, põe o botão ∞ na lista Custom Drops do jogo |
 | `key` | Uma tecla que o jogador escolhe: F1 a F10, ou Ctrl/Alt com letra ou número. Gera o evento `key` |
 | `delay` | Espera em ms entre os pedidos do plugin, de 400 a 60000. O launcher aplica sozinho |
-| `choice` | Uma entre várias alternativas, em `"options": [{ "value", "label", "image" }]`. `image` é opcional: um SVG ou PNG da pasta do plugin, de até 1 MB. Precisa do Doomgate 1.0.8 |
+| `choice` | Uma entre várias alternativas, em `"options": [{ "value", "label", "image" }]`. `image` é opcional: um SVG ou PNG da pasta do plugin, de até 1 MB. Precisa do Doomgate 1.0.8. Com `"own": "nameplate"` e a permissão `nameplate`, o jogador pode adicionar as molduras dele, a partir da 1.0.12: o valor vem como `minha:nome` ou `minha:nome-animada`, e `aqw.nameplate.show` aceita `minha:nome` |
 | `button` | Um botão que gera o evento `button`. O último `aqw.notify` do plugin aparece ao lado dele |
 
 ### Funções

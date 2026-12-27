@@ -20,6 +20,12 @@ Troca a borda da placa do seu personagem. Só funciona no Windows e precisa do D
 
 Cada uma tem duas versões, lado a lado na janela: a **estática** e a **animada**. Na animada, um brilho passa pela moldura de tempos em tempos. Na Legendary animada, o olho do dragão também pulsa e saem brasas da boca.
 
+## Use a sua própria nameplate
+
+A partir do Doomgate 1.0.12, clique em **Adicionar**, embaixo de "Moldura", e escolha uma imagem sua. Ela ganha as versões estática e animada, e o Doomgate corta sozinho o que cobriria o nome, as barras ou o rosto. Para tirar, escolha a imagem e clique em **Remover**.
+
+**[Guia: como criar a sua nameplate](CRIAR-NAMEPLATE.md)**, com um [molde](molde.png) e um texto pronto para pedir a uma IA. Se preferir, envie o próprio guia para a IA.
+
 ## Bom saber
 
 - A moldura é visível apenas para o usuário. Ela é desenhada na própria tela, por cima do jogo: nada é enviado à Artix, e os arquivos do jogo não mudam. Ela não dá nenhum título ou item.

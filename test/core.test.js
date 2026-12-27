@@ -1268,3 +1268,62 @@ test('motor: avisa quando o programa escolhido não abre o jogo', async () => {
   fs.writeFileSync(path.join(root, name), '');
   assert.equal(realEngine(starter), path.join(root, name));
 });
+
+test('nameplates do jogador: adiciona, escolhe, mostra, atualiza e remove', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'minhas-'));
+  const [dir, ownDir] = [path.join(root, 'plugins'), path.join(root, 'minhas')];
+  const write = (id, own) => {
+    fs.mkdirSync(path.join(dir, id), { recursive: true });
+    fs.writeFileSync(path.join(dir, id, 'plugin.json'), JSON.stringify({ name: id, main: 'main.js', permissions: ['nameplate'],
+      settings: { moldura: { type: 'choice', ...(own && { own: 'nameplate' }), default: 'b', options: [{ value: 'a' }, { value: 'b' }] } } }));
+    fs.writeFileSync(path.join(dir, id, 'main.js'), '');
+  };
+  write('placa', true); write('outra', false);
+  const saved = {}; const sent = [];
+  const manager = new PluginManager({ dir, ownDir, config: { get: (id) => saved[id] ?? {}, set: (id, value) => { saved[id] = value; } }, bridge: {}, state: new EventEmitter(),
+    createHost: () => ({ send: (name, data) => sent.push([name, data]), close() {} }) });
+  saved.placa = { enabled: true };
+  manager.nameplates = true;
+  manager.scan();
+  const png = (w, h) => { const b = Buffer.alloc(60); Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex').copy(b); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); return new Uint8Array(b); };
+  const good = png(1075, 520);
+  const options = (id) => manager.list().find((p) => p.id === id).settings[0].options;
+
+  for (const bad of [png(100, 100), new Uint8Array(10), 'texto', new Uint8Array(5 * 1024 * 1024)]) assert.throws(() => manager.addOwn('placa', 'x.png', bad), /inválida/);
+  assert.throws(() => manager.addOwn('outra', 'x.png', good), /não aceita/, 'só o plugin que pede tem a opção');
+  assert.throws(() => manager.addOwn('nada', 'x.png', good), /não aceita/);
+
+  manager.addOwn('placa', 'Dragão de Gelo!.PNG', good);
+  assert.equal(manager.settings('placa').moldura, 'minha:dragao-de-gelo');
+  assert.deepEqual(sent.at(-1), ['settings', { moldura: 'minha:dragao-de-gelo' }]);
+  assert.deepEqual(options('placa').slice(2).map((o) => [o.value, o.label]), [['minha:dragao-de-gelo', 'Dragao de gelo'], ['minha:dragao-de-gelo-animada', 'Dragao de gelo animada']]);
+  assert.match(options('placa')[2].image, /^own-image\/placa\/dragao-de-gelo\.png\?\d+$/);
+  assert.equal(options('outra').length, 2);
+  manager.addOwn('placa', '..\\..\\fora-animada.png', good);
+  manager.addOwn('placa', 'dragão de gelo.png', good);
+  manager.addOwn('placa', '???', good);
+  assert.deepEqual(fs.readdirSync(path.join(ownDir, 'placa')).sort(), ['dragao-de-gelo-2.png', 'dragao-de-gelo.png', 'fora.png', 'moldura.png']);
+  assert.deepEqual(fs.readdirSync(root).sort(), ['minhas', 'plugins']);
+
+  assert.equal(await manager.call('placa', 'nameplate.show', { image: 'minha:dragao-de-gelo' }), true);
+  assert.match(manager.nameplate.image, /^own-image\/placa\/dragao-de-gelo\.png/);
+  for (const image of ['minha:nada', 'minha:../fora', 'minha:']) await assert.rejects(manager.call('placa', 'nameplate.show', { image }), /não encontrada/);
+  assert.equal(manager.ownFile('placa', '../../plugins/placa/main.js'), null);
+
+  manager.setSetting('placa', 'moldura', 'minha:dragao-de-gelo-animada');
+  fs.rmSync(path.join(dir, 'placa'), { recursive: true }); write('placa', true); // atualizar troca a pasta do plugin
+  manager.scan();
+  assert.equal(manager.settings('placa').moldura, 'minha:dragao-de-gelo-animada');
+
+  const trash = []; const discard = async (file) => { trash.push(path.basename(file)); fs.rmSync(file); };
+  await manager.removeOwn('placa', 'a', discard);
+  await manager.removeOwn('placa', 'minha:nada', discard);
+  assert.deepEqual(trash, [], 'as do plugin não saem');
+  await manager.removeOwn('placa', 'minha:fora', discard);
+  assert.equal(manager.settings('placa').moldura, 'minha:dragao-de-gelo-animada', 'remover outra não troca a escolhida');
+  await manager.removeOwn('placa', 'minha:dragao-de-gelo-animada', discard);
+  assert.deepEqual(trash, ['fora.png', 'dragao-de-gelo.png']);
+  assert.equal(manager.settings('placa').moldura, 'b', 'volta para a padrão');
+  for (let n = 0; n < 28; n++) manager.addOwn('placa', `n${n}.png`, good);
+  assert.throws(() => manager.addOwn('placa', 'mais.png', good), /até 30/);
+});

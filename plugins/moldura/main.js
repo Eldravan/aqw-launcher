@@ -13,7 +13,8 @@ const EFFECTS = {
 // Cada moldura tem duas opções com a mesma imagem: "legendary" (estática) e "legendary-animada".
 const show = async ({ moldura }) => {
   const name = moldura.replace(/-animada$/, '');
-  const shown = await aqw.nameplate.show(`${name}.png`, name === moldura ? [] : EFFECTS[name]);
+  const mine = name.startsWith('minha:'); // uma que o jogador adicionou
+  const shown = await aqw.nameplate.show(mine ? name : `${name}.png`, name === moldura ? [] : EFFECTS[mine ? 'founder' : name]);
   if (!shown) aqw.notify('A moldura só aparece no Windows, com o jogo dentro da janela do Doomgate.');
 };
 

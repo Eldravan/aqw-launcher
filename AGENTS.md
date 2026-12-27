@@ -1,6 +1,6 @@
 # Doomgate: guia para outro agente
 
-Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 1.0.11. A lista completa de funções e eventos fica no [README](README.md).
+Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 1.0.12. A lista completa de funções e eventos fica no [README](README.md).
 
 ## 1. O que é
 
@@ -51,6 +51,7 @@ O jogo cobre a janela do launcher inteira. Por isso, tudo que aparece sobre ele 
 | `drop.html`, `drop.js` | Ícone "sempre aceitar" nos drops |
 | `suggest.html`, `suggest.js` | Lista de mapas do `/join` |
 | `nameplate.html`, `nameplate.js` | Moldura na placa do personagem |
+| `own-plate.js` | Prepara a imagem de uma moldura do jogador |
 | `skills.html`, `skills.js` | Camada invisível sobre a barra de skills |
 
 Os dois botões abrem a mesma janela de plugins. Quando cada um aparece:
@@ -96,6 +97,7 @@ Um plugin com a permissão `nameplate` escolhe uma imagem da pasta dele, e o lau
 - **Travel Menu minimizado:** vira um ícone vermelho no canto, onde fica o botão de plugins. `HasPin` o acha, a moldura abre espaço e o botão vai para o lado até o ícone sumir, com ou sem moldura. Ela só olha pontos que nenhuma moldura cobre: o dourado escuro das molduras é igual ao marrom da borda, e o corte ficava piscando. O jogo clareia o ícone com o mouse em cima, em degradê, então `Pinned` aceita uma faixa de cores e procura a listra clara em vários pontos: uma cor exata falhava em alguns tamanhos de janela, e o botão mudava de lugar com o mouse parado. O botão só volta ao lugar normal quando o Travel Menu fecha, e troca de lugar enquanto está escondido.
 - **Efeitos:** o plugin manda uma lista (`pulse`, `shine`, `embers`), `cleanEffects` confere os valores e `nameplate.js` desenha por cima da imagem, a uns 24 quadros por segundo. `pulse` e `shine` só pintam em cima do desenho, e `embers` só acima de `y=20`: um efeito nunca pode passar na área que o detector mede nem na frente do que o jogo escreve. `syncMotion`, em `main.js`, para a animação quando a moldura não está à vista ou o jogo não está na frente.
 - **Dois cortes:** o da página (`nameplate.js`, mensagem `cut`) é suave: some em 70 ms e volta em 130 ms. O da janela (`SetWindowRgn`) é seco. O suave começa no palpite, antes de o jogo desenhar; o seco só entra com a peça já na tela, para a moldura nunca ficar na frente dela. Use os dois: só a página atrasa uns quadros e pisca, só a janela some de repente.
+- **Molduras do jogador:** uma opção `choice` com `"own": "nameplate"` (só vale com a permissão `nameplate`) ganha os botões Adicionar, Remover e Guia. `ui/own-plate.js` tira o fundo rosa, recorta a faixa da placa e corta, em `clearPlate`, o que cobriria o nome, as barras, o rosto e os pontos que `embed.js` mede; se mudar um ponto do detector, confira essa função. O PNG pronto, de 1075x520, fica em `minhas-nameplates/<plugin>`, no perfil, e continua quando o plugin é atualizado. O valor da opção é `minha:<nome>`, com `-animada` no fim para a animada, e `aqw.nameplate.show` aceita `minha:<nome>` como imagem. O guia para criar é [CRIAR-NAMEPLATE.md](plugins/moldura/CRIAR-NAMEPLATE.md), com o molde ao lado; o botão Guia abre o do GitHub.
 - **Aviso "Mailbox":** só a carta tem aviso. Ele abre 250 ms depois de o mouse entrar nela, mede 53x26, fica colado à esquerda e com o topo 41.5 acima de onde o mouse cruzou o **último contorno** da carta (aro, miolo ou envelope); depois de aberto, não anda mais até o mouse sair. `Mail` guarda essa altura, `Tip` começa a abrir o espaço aos 110 ms e depois confere com `TipTop`, que mede o branco na coluna 4. O nosso botão some junto. Se o aviso não vier, tudo volta. Vale também com a moldura desligada.
 - **Menu do personagem:** o de Char Page abre embaixo do mouse, dentro do jogo, e a moldura ficaria na frente dele. `HasMenu` percebe que ele escureceu a linha logo abaixo da última barra, e `MenuCorner` mede onde ele está pela mancha escura na placa; o clique só completa o que não dá para medir (em janela pequena, tudo). O canto do menu fica 5 pontos acima e à esquerda do mouse. As letras do menu também separam trechos escuros: só vale como borda o que vem logo depois do fundo limpo da placa. Com o clique na borda da placa não há fundo para medir, e `EdgeMenu` confere se o lugar do menu escureceu. `Cut` tira só o pedaço atrás do menu. Se não der para saber o lugar, a moldura some inteira até ele fechar.
 - **Clique na placa:** `OnPlate` é o contorno da placa, sem a sombra em volta, que não recebe cliques, e sem os botões. Foi medido no jogo com 2572 cliques e acerta 98% deles; os outros ficam a menos de 1 ponto da borda. Um clique ali abre o espaço antes de o menu aparecer. Um toque muito rápido (touchpad) não aparece em `GetAsyncKeyState`: quando o menu acaba de abrir sem clique visto, vale a posição do mouse naquele instante. Nunca use a posição do mouse fora desse momento, senão passar o mouse esconde a moldura.
@@ -313,6 +315,7 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 | Banco do jogo abria vazio | O jogo pede os itens por HTTP, em `/game/api/char/bank`, com os cabeçalhos `ccid` e `token`, e `mirror.js` só repassava três cabeçalhos fixos; agora repassa todos, menos os que só valem no PC (`LOCAL_HEADERS`). Não grave o valor deles. A lista é anotada só na memória, para o item retirado contar para as quests: não faça pedidos ao banco nem mude a resposta |
 | Aceitar drops pedia sem parar um item já no limite | Com o item cheio no banco, o jogo continua dropando e recusa cada pedido. `game-state.js` compara a quantidade com o `iStk` do item; antes de o jogador abrir o banco, vale a primeira recusa: `getDrop` com `bSuccess: 0`, `bBank: 1` e `iQtyNow`, a quantidade no banco |
 | Ícone "sempre aceitar" sumia em alguns tamanhos de janela | A leitura era de uma coluna só, e o entalhe preto que o motor às vezes desenha no X caía nela; `FindRow` agora olha oito colunas ([issue 11](https://github.com/Eldravan/aqw-launcher/issues/11)) |
+| Trocar a imagem do login jogava a janela de plugins para trás | O jogo reabria na hora, e a janela nova dele toma a frente. `newLogin`, em `main.js`, espera a janela de plugins fechar ([issue 13](https://github.com/Eldravan/aqw-launcher/issues/13)) |
 | Tela escura quando o launcher da Artix escolhido não serve | O launcher só olhava se o programa fechava com erro. Agora `engine.js` espera o jogo pedir o arquivo dele por 25 s; sem isso, a tela explica e deixa escolher outro. O programa da pasta `starter` da 9.3.0 só abre o que está ao lado e fecha, então `realEngine` usa o do lado ([issue 12](https://github.com/Eldravan/aqw-launcher/issues/12)) |
 | Clique no ícone "sempre aceitar" pedia o item duas vezes | O clique entra na lista, e o plugin pedia o mesmo item junto com o jogo; `acceptDrop` agora recusa enquanto o pedido do jogador espera resposta (`isTaking`) |
 | Ícone "sempre aceitar" aparecia com fade | O Windows anima a janela ao mostrar, cerca de 0,2 s, e desligar isso com `DWMWA_TRANSITIONS_FORCEDISABLED` não funcionou; a janela fica aberta e `embed.js` só muda a opacidade, sem passar pelo Electron |
@@ -349,6 +352,10 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 - Testar o botão **Atualizar** com uma versão publicada e o jogo aberto. Ele já funcionou com um programa de teste e um servidor local.
 
 ## 8. Histórico
+
+**1.0.12**
+- Plugin Nameplates 1.1.0: o jogador adiciona as próprias molduras, com um guia e um molde para criar, sozinho ou com uma IA ([issue 14](https://github.com/Eldravan/aqw-launcher/issues/14)).
+- Trocar a imagem do login não joga mais a janela de plugins para trás: o jogo só reabre quando ela fecha ([issue 13](https://github.com/Eldravan/aqw-launcher/issues/13)).
 
 **1.0.11**
 - Se o launcher da Artix escolhido não abrir o jogo, a tela avisa e deixa escolher outro, em vez de ficar escura ([issue 12](https://github.com/Eldravan/aqw-launcher/issues/12)). Testado com o launcher clássico (2.2.0) e com o da pasta `starter`; a 8.1.0 abre até o login. As versões da 2.1.0 à 5.6.1 não foram testadas.
