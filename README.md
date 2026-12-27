@@ -4,7 +4,14 @@
 
 <h1 align="center">AQW Launcher</h1>
 
-Launcher não oficial de AdventureQuest Worlds com suporte a plugins, para Windows e Linux.
+<p align="center">Launcher não oficial de AdventureQuest Worlds com suporte a plugins, para Windows e Linux.</p>
+
+<p align="center">
+  <a href="plugins/README.md"><img src="assets/hub.svg" width="248" alt="Hub de plugins"></a>
+  <a href="https://github.com/Eldravan/aqw-launcher/releases/latest"><img src="assets/baixar-launcher.svg" width="268" alt="Baixar o launcher"></a>
+</p>
+
+<p align="center">No <a href="plugins/README.md"><b>hub de plugins</b></a>, você escolhe e baixa um por um ou todos de uma vez.</p>
 
 Ele abre o jogo pelo Artix Games Launcher oficial, sem alterar o programa da Artix, e acrescenta uma janela para gerenciar plugins. Cada recurso extra, como completar quests ou aceitar drops, é um plugin separado: você instala, liga e configura só os que quiser, com o jogo aberto. Também dá para [criar os seus](#como-criar-um-plugin) e compartilhar.
 
@@ -27,7 +34,9 @@ O programa da Artix não vem junto: cada pessoa baixa no [site da Artix](https:/
 
 ## Plugins
 
-**[Abrir o hub de plugins](plugins/README.md)** para baixar um por um ou todos de uma vez. O zip do launcher já traz todos.
+O zip do launcher já traz todos. Para baixar só os que quiser, abra o hub:
+
+[<img src="assets/hub.svg" width="248" alt="Hub de plugins">](plugins/README.md)
 
 | | Plugin | O que faz |
 | --- | --- | --- |
