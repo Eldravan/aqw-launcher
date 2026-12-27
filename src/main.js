@@ -39,8 +39,9 @@ let manager; // janela de plugins, criada no primeiro uso
 let badge = null; // botão redondo sobre o jogo; sem foco, para não tirar o teclado dele
 let configButton = null; // "Configurações", na tela de login; sem foco
 let dropIcon = null; // "sempre aceitar" na lista de drops do jogo; sem foco
+let plate = null; // moldura na placa do personagem, de um plugin; sem foco e sem mouse
 let popup = null; // sugestões de mapas em cima do chat; sem foco
-const uiWindows = () => [win, manager, badge, configButton, popup, dropIcon].filter((w) => w && !w.isDestroyed());
+const uiWindows = () => [win, manager, badge, configButton, popup, dropIcon, plate].filter((w) => w && !w.isDestroyed());
 const toUi = (name, data) => { for (const w of uiWindows()) w.webContents.send(`ui:${name}`, data); };
 
 function createConfig(file) {
@@ -201,11 +202,13 @@ app.whenReady().then(async () => {
   plugins.on('notify', (n) => note(n.text, n.plugin));
   // As teclas só valem com o jogo conectado e na frente; fora dele, ficam livres para o Windows.
   const refused = new Set();
+  let gameFull = false;
   const syncKeys = () => {
     globalShortcut.unregisterAll();
     if (!active) return;
     // A tela cheia do motor estica só a janela dele e desencaixa o jogo; a do launcher leva tudo junto.
-    if (embedder) globalShortcut.register('Alt+Enter', () => win?.setFullScreen(!win.isFullScreen()));
+    // Se foi o jogo que entrou, pelo botão Full Screen dele, a tecla é dele: ele sai e o launcher sai junto.
+    if (embedder && !gameFull) globalShortcut.register('Alt+Enter', () => win?.setFullScreen(!win.isFullScreen()));
     if (!online || capturing) return;
     for (const key of plugins.keys()) {
       if (globalShortcut.register(key, () => plugins.press(key))) refused.delete(key);
@@ -259,8 +262,13 @@ app.whenReady().then(async () => {
     configButton?.hide();
     embedder?.look(view);
   };
+  // A animação da moldura para quando ela não está à vista ou o jogador está em outra janela.
+  let plateSeen = false;
+  const syncMotion = () => plate?.webContents.send('ui:motion', plateSeen && (active || Boolean(manager?.isFocused())));
   const onView = (name, visible) => {
     if (name !== view) return; // resposta de antes da troca
+    plateSeen = view === 'jogo' && visible;
+    syncMotion();
     const button = view === 'jogo' ? badge : configButton;
     if (visible && engine.running) button?.showInactive(); else button?.hide();
   };
@@ -272,6 +280,17 @@ app.whenReady().then(async () => {
     if (!wanted) dropIcon?.hide();
     embedder?.drops(wanted ? dropIcon.getNativeWindowHandle() : null);
   };
+  // A moldura também fica aberta e invisível: embed.js a mostra junto do retrato e a esconde nas
+  // cutscenes, no login e na escolha do servidor.
+  const syncPlate = () => {
+    const look = plugins.nameplate;
+    const wanted = Boolean(online && look && plate && embedder);
+    if (look) plate?.webContents.send('ui:nameplate', look);
+    if (wanted && !plate.isVisible()) { plate.setOpacity(0); plate.webContents.send('ui:bag', false); plate.webContents.send('ui:cut', ''); plate.showInactive(); }
+    embedder?.frame(wanted ? plate.getNativeWindowHandle() : null);
+    if (!wanted) plate?.hide();
+  };
+  plugins.on('nameplate', syncPlate);
   const onDrop = (what) => {
     if (what === 'always') { alwaysUntil = Date.now() + 2000; return; }
     if (!dropIcon) return;
@@ -286,7 +305,7 @@ app.whenReady().then(async () => {
   plugins.on('change', syncDrops);
   plugins.on('keys', syncKeys);
   plugins.on('change', () => { refresh(); syncKeys(); });
-  bridge.on('status', (value) => { online = value; refresh(); syncKeys(); syncTyping(); syncDrops(); syncBadge(); });
+  bridge.on('status', (value) => { online = value; refresh(); syncKeys(); syncTyping(); syncDrops(); syncPlate(); syncBadge(); });
   state.on('event', (name, drop) => {
     if (name !== 'drop' || !drop.name) return;
     const old = recentDrops.indexOf(drop.name);
@@ -301,6 +320,7 @@ app.whenReady().then(async () => {
   mirror.on('game-loading', () => embedder?.game(engine.pid));
   engine.on('exit', (problem, log) => {
     online = false;
+    syncPlate();
     syncBadge(true);
     syncKeys();
     syncTyping();
@@ -320,6 +340,11 @@ app.whenReady().then(async () => {
     if (plugin) {
       const icon = plugins.iconFile(plugin); // aparece só como imagem, então não roda nada
       return icon ? serveFile(path.dirname(icon), path.basename(icon), { 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'" }) : new Response(null, { status: 404 });
+    }
+    const [, owner, image] = pathname.match(/^\/plugin-image\/([a-z0-9-]+)\/([a-z0-9-]+\.(?:svg|png))$/) ?? [];
+    if (owner) {
+      const file = plugins.imageFile(owner, image);
+      return file ? serveFile(path.dirname(file), image, { 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'" }) : new Response(null, { status: 404 });
     }
     if (pathname.startsWith('/login-image/')) return serveFile(loginArt.dir, pathname.slice('/login-image/'.length));
     return serveFile(UI_DIR, pathname === '/' ? '/index.html' : pathname, { 'content-security-policy': UI_CSP });
@@ -412,7 +437,10 @@ app.whenReady().then(async () => {
       lockDown(manager.webContents);
       manager.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
       manager.once('ready-to-show', () => manager.show());
-      manager.on('closed', () => { manager = null; });
+      embedder?.cover(manager.getNativeWindowHandle());
+      manager.on('focus', syncMotion); // com a janela de plugins na frente, dá para ver a moldura escolhida se mexer
+      manager.on('blur', syncMotion);
+      manager.on('closed', () => { manager = null; embedder?.cover(null); });
       manager.on('close', (event) => { event.preventDefault(); hideManager(); });
       manager.on('hide', () => { capturing = false; syncKeys(); embedder?.focus(); });
       manager.loadURL('launcher://app/plugins.html');
@@ -435,6 +463,8 @@ app.whenReady().then(async () => {
     dropIcon?.webContents.send('ui:size', scale);
     configButton?.setShape([{ x: 0, y: 0, width: Math.ceil(150 * scale), height: Math.ceil(34 * scale) }]);
     configButton?.webContents.send('ui:size', scale);
+    plate?.webContents.send('ui:size', scale);
+    plate?.setSize(Math.ceil(215 * scale), Math.ceil(104 * scale)); // o canto do palco que a moldura pode usar
   };
   win.on('resize', sizeBadge);
   // Logo acima da caixa do chat, nas medidas do palco do jogo (960x550, centralizado).
@@ -463,6 +493,16 @@ app.whenReady().then(async () => {
     dropIcon.setIgnoreMouseEvents(true); // o jogo só mostra os botões da linha se ele mesmo receber o mouse
     dropIcon.loadURL('launcher://app/drop.html').then(sizeBadge);
     dropIcon.on('closed', () => { dropIcon = null; });
+    plate = new BrowserWindow({
+      parent: win, width: 255, height: 124, minWidth: 1, minHeight: 1, show: false, frame: false, transparent: true, hasShadow: false, thickFrame: false,
+      focusable: false, skipTaskbar: true, webPreferences: { ...uiPreferences, backgroundThrottling: false },
+    });
+    lockDown(plate.webContents);
+    plate.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    plate.setIgnoreMouseEvents(true); // os cliques vão para o jogo
+    plate.loadURL('launcher://app/nameplate.html').then(() => { sizeBadge(); syncPlate(); syncMotion(); });
+    plate.on('closed', () => { plate = null; });
+    plugins.nameplates = true;
     badge = new BrowserWindow({
       parent: win, width: 100, height: 100, show: false, frame: false, transparent: true, hasShadow: false, thickFrame: false,
       resizable: false, focusable: false, skipTaskbar: true, webPreferences: { ...uiPreferences, backgroundThrottling: false },
@@ -483,12 +523,18 @@ app.whenReady().then(async () => {
       onEmbedded: () => { console.log('[janela] jogo preso à janela do launcher'); sizeBadge(); },
       onDrop,
       onView,
-      onActive: (value) => { active = value; syncKeys(); },
+      onBag: (visible) => plate?.webContents.send('ui:bag', visible),
+      onCut: (holes) => plate?.webContents.send('ui:cut', holes), // pedaços da moldura que saem da frente do jogo
+      onTip: (visible) => badge?.webContents.send('ui:behind', visible), // o aviso "Mailbox" abre em cima do botão
+      onActive: (value) => { active = value; syncKeys(); syncMotion(); },
+      onFull: (value) => { gameFull = value; syncKeys(); if (win && win.isFullScreen() !== value) win.setFullScreen(value); },
       onProblem: (text) => {
         console.warn('[janela]', text);
         embedder = null;
         badge?.hide();
         configButton?.hide();
+        plugins.nameplates = false;
+        syncPlate();
         syncTyping();
         active = true;
         syncKeys();

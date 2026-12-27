@@ -1,6 +1,6 @@
 # Doomgate: guia para outro agente
 
-Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 1.0.7. A lista completa de funções e eventos fica no [README](README.md).
+Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 1.0.8. A lista completa de funções e eventos fica no [README](README.md).
 
 ## 1. O que é
 
@@ -49,6 +49,7 @@ O jogo cobre a janela do launcher inteira. Por isso, tudo que aparece sobre ele 
 | `config.html`, `config.js` | Botão **Configurações**, no canto de baixo do login |
 | `drop.html`, `drop.js` | Ícone "sempre aceitar" nos drops |
 | `suggest.html`, `suggest.js` | Lista de mapas do `/join` |
+| `nameplate.html`, `nameplate.js` | Moldura na placa do personagem |
 
 Os dois botões abrem a mesma janela de plugins. Quando cada um aparece:
 
@@ -72,6 +73,24 @@ O chat fica dentro do programa da Artix, então `typing.js` usa um gancho de tec
 ### Ícone "sempre aceitar" nos drops
 
 Aparece na lista Custom Drops do jogo, na linha com o mouse, se um plugin ligado tiver uma opção `list` com `"suggest": "drops"`. O jogo só desenha o ✓ e o ✗ nessa linha, então `embed.js` procura as cores dos dois na tela para saber se a lista está aberta e em que altura pôr o ícone. Esperar o jogo desenhar atrasava o ícone, então `embed.js` guarda as linhas já vistas, mostra o ícone na hora e confirma em até 150 ms. O clique só vale com a linha confirmada. A janela dele deixa o mouse passar, senão o jogo esconderia os botões. O clique vira um clique no ✓ do jogo, por mensagens enviadas só à janela dele (`Tap`): **nunca mova nem clique com o mouse do jogador** (`SetCursorPos`, `mouse_event`). As quatro mensagens vão juntas, porque um movimento do mouse no meio desfaz o clique. O `getDrop` que o jogo manda em seguida diz qual foi o item. Se a Artix mudar as cores ou o lugar dos botões, ajuste as medidas em `embed.js`.
+
+### Moldura na placa do personagem
+
+Um plugin com a permissão `nameplate` escolhe uma imagem da pasta dele, e o launcher a desenha em uma janela própria sobre a placa. Nada é enviado à Artix, e o mouse passa direto para o jogo.
+
+- **Medidas:** a imagem ocupa o canto de 215x104 do palco, a partir de `0,0`. O retrato tem centro em `49.1,48.3` e raio livre de 30.4; o interior da placa vai de `88.2,24` a `200.3,80.7`.
+- **Nada do jogo pode ser coberto:** a classe `.plate`, em `style.css`, recorta de qualquer moldura o nosso botão, a caveira, a carta, o "!", o nível e a bolsa de drops. O interior da placa e o rosto dependem do desenho. A janela do botão redondo fica sempre por cima.
+- **Bolsa de drops:** só aparece às vezes, embaixo do retrato. A classe `.plate` abre um furo pequeno em `51,86.5`, por onde `HasBag` vê a cor dela e avisa a página para abrir o recorte.
+- **Quando aparece:** a moldura cobre os pontos de `Portrait`, então, com ela ligada, vale a lista `Framed`, só com pontos que nenhuma moldura pode cobrir. Se mudar um desenho, deixe sem nada a área de `88.8,31` a `197.4,79.7` (acima de `y=48`, só até `x=187`): é onde o detector mede. `embed.js` olha a tela a cada 50 ms e muda só a opacidade, para ela sumir logo quando uma cutscene começa.
+- **Janelas do jogo na placa:** `WindowCorner` acha as de borda marrom, como a Mailbox, e a moldura some só atrás delas. As que começam em cima do retrato, como o banco, ficam com `LeftWindow`. A procura vem antes da do menu, porque o fundo escuro de uma janela parece o dele. `LowWindow` cuida das que só cobrem a parte de baixo: Class Overview, lista de quests, mapa do mundo (a ponta direita) e os submenus Emotes e Exclamations do balão do chat. Se algo desconhecido cobrir dois destes três, a carta, a vida e o "!", a moldura some inteira.
+- **Travel Menu minimizado:** vira um ícone vermelho no canto, onde fica o botão de plugins. `HasPin` o acha, a moldura abre espaço e o botão vai para o lado até o ícone sumir, com ou sem moldura. Ela só olha pontos que nenhuma moldura cobre: o dourado escuro das molduras é igual ao marrom da borda, e o corte ficava piscando. O jogo clareia o ícone com o mouse em cima, então `HasPin` aceita as duas cores: só com a apagada, o botão ficava indo e voltando.
+- **Efeitos:** o plugin manda uma lista (`pulse`, `shine`, `embers`), `cleanEffects` confere os valores e `nameplate.js` desenha por cima da imagem, a uns 24 quadros por segundo. `pulse` e `shine` só pintam em cima do desenho, e `embers` só acima de `y=20`: um efeito nunca pode passar na área que o detector mede nem na frente do que o jogo escreve. `syncMotion`, em `main.js`, para a animação quando a moldura não está à vista ou o jogo não está na frente.
+- **Dois cortes:** o da página (`nameplate.js`, mensagem `cut`) é suave: some em 70 ms e volta em 130 ms. O da janela (`SetWindowRgn`) é seco. O suave começa no palpite, antes de o jogo desenhar; o seco só entra com a peça já na tela, para a moldura nunca ficar na frente dela. Use os dois: só a página atrasa uns quadros e pisca, só a janela some de repente.
+- **Aviso "Mailbox":** só a carta tem aviso. Ele abre 250 ms depois de o mouse entrar nela, mede 53x26, fica colado à esquerda e com o topo 41.5 acima de onde o mouse cruzou o **último contorno** da carta (aro, miolo ou envelope); depois de aberto, não anda mais até o mouse sair. `Mail` guarda essa altura, `Tip` começa a abrir o espaço aos 110 ms e depois confere com `TipTop`, que mede o branco na coluna 4. O nosso botão some junto. Se o aviso não vier, tudo volta. Vale também com a moldura desligada.
+- **Menu do personagem:** o de Char Page abre embaixo do mouse, dentro do jogo, e a moldura ficaria na frente dele. `HasMenu` percebe que ele escureceu a linha logo abaixo da última barra, e `MenuCorner` mede onde ele está pela mancha escura na placa; o clique só completa o que não dá para medir (em janela pequena, tudo). O canto do menu fica 5 pontos acima e à esquerda do mouse. As letras do menu também separam trechos escuros: só vale como borda o que vem logo depois do fundo limpo da placa. Com o clique na borda da placa não há fundo para medir, e `EdgeMenu` confere se o lugar do menu escureceu. `Cut` tira só o pedaço atrás do menu. Se não der para saber o lugar, a moldura some inteira até ele fechar.
+- **Clique na placa:** `OnPlate` é o contorno da placa, sem a sombra em volta, que não recebe cliques, e sem os botões. Foi medido no jogo com 2572 cliques e acerta 98% deles; os outros ficam a menos de 1 ponto da borda. Um clique ali abre o espaço antes de o menu aparecer. Um toque muito rápido (touchpad) não aparece em `GetAsyncKeyState`: quando o menu acaba de abrir sem clique visto, vale a posição do mouse naquele instante. Nunca use a posição do mouse fora desse momento, senão passar o mouse esconde a moldura.
+- **Janela de plugins por cima:** ela sai na foto que o detector tira da tela, e o fundo escuro dela parecia o menu do jogo. `main.js` avisa qual é (`cover`), e `Look` pinta o que ela cobre com uma cor que o jogo não usa. Com ela na frente, o detector continua olhando: se parar, o aviso "Mailbox" fica atrás da moldura.
+- **Tamanho do código:** ele vai na linha de comando do PowerShell, que aceita 32767 letras. `COMMAND` tira os comentários e os recuos, e um teste avisa antes do limite.
 
 ### Fundo do login
 
@@ -199,12 +218,12 @@ Ordem das formas: corpo do baú, tampa, brilho e fecho.
 
 Se você não consegue ver imagens, entregue mesmo assim e avise que o ícone precisa ser conferido por uma pessoa.
 
-Modelos: [aceitar-drops](plugins/aceitar-drops/icon.svg) (saco e ✓), [entregar-quest](plugins/entregar-quest/icon.svg) (pergaminho com "!" e ✓) e [sugerir-mapas](plugins/sugerir-mapas/icon.svg) (mapa e marcador).
+Modelos: [aceitar-drops](plugins/aceitar-drops/icon.svg) (saco e ✓), [entregar-quest](plugins/entregar-quest/icon.svg) (pergaminho com "!" e ✓), [sugerir-mapas](plugins/sugerir-mapas/icon.svg) (mapa e marcador) e [moldura](plugins/moldura/icon.svg) (placa do personagem).
 
 
 ### Cuidados
 
-- Peça só as permissões que usar: `drops`, `quests`, `chat` ou `maps`.
+- Peça só as permissões que usar: `drops`, `quests`, `chat`, `maps` ou `nameplate`.
 - Uma opção `key` só funciona com o jogo conectado e na frente.
 - Se o plugin age sozinho, dê a opção de desligar o automático e usar só a tecla, como fazem `entregar-quest` e `aceitar-drops`.
 - Escute `settings` para aplicar mudanças na hora.
@@ -224,7 +243,7 @@ Aí muda a base, não o plugin: leia a mensagem em `game-state.js`, emita o even
 
 1. **Observe antes de programar.** Abra com `--quest-log`, faça a ação no jogo e leia `quests.log` no perfil. Não adivinhe o formato.
 2. **Implemente o mínimo** e rode `npm test`. Os testes ficam em `test/core.test.js` e usam um servidor simulado. Os que começam com "teclas" rodam o `main.js` real de um plugin; use como modelo.
-3. **Teste no jogo** com uma conta que possa ser perdida.
+3. **Teste no jogo** com uma conta que possa ser perdida, em uma sala privada: logo depois de entrar, `/join greenscreen-<número>`, com 5 dígitos (a sala só fica privada com 4 ou 5). O fundo verde mostra bem as bordas. Não teste em battleon.
 4. **Separe o que foi testado do que não foi** e diga isso com clareza.
 5. **Publique só com autorização de quem mantém o projeto.**
 
@@ -275,6 +294,8 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 | Botão sobre o jogo fica maior que o pedido | O Windows não aceita janela tão pequena; usar uma maior e recortar com `setShape` |
 | Clique no botão não faz nada com o jogo na frente | O Windows só entrega o soltar do mouse; usar `mouseup`, não `click` |
 | Alt+Enter desencaixa o jogo | O motor estica só a janela dele; o launcher captura a tecla e entra ele mesmo em tela cheia |
+| O botão Full Screen das opções do jogo o desencaixa | Também estica só a janela dele; `Loose` percebe e o launcher entra ou sai junto. Até sair, o motor não aceita outro tamanho: o launcher solta o Alt+Enter para ele |
+| Submenu do chat atrás da moldura em alguns tamanhos | O risco entre as linhas do menu nem sempre é desenhado; `LowWindow` olha só a borda e o cinza |
 | Banco do jogo abria vazio | O jogo pede os itens por HTTP, em `/game/api/char/bank`, com os cabeçalhos `ccid` e `token`, e `mirror.js` só repassava três cabeçalhos fixos; agora repassa todos, menos os que só valem no PC (`LOCAL_HEADERS`). Não grave o valor deles. A lista é anotada só na memória, para o item retirado contar para as quests: não faça pedidos ao banco nem mude a resposta |
 | Aceitar drops pedia sem parar um item já no limite | Com o item cheio no banco, o jogo continua dropando e recusa cada pedido. `game-state.js` compara a quantidade com o `iStk` do item; antes de o jogador abrir o banco, vale a primeira recusa: `getDrop` com `bSuccess: 0`, `bBank: 1` e `iQtyNow`, a quantidade no banco |
 | Clique no ícone "sempre aceitar" pedia o item duas vezes | O clique entra na lista, e o plugin pedia o mesmo item junto com o jogo; `acceptDrop` agora recusa enquanto o pedido do jogador espera resposta (`isTaking`) |
@@ -294,6 +315,8 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 
 ## 7. O que falta
 
+- Confirmar no jogo a moldura da placa: em cutscene, com um inimigo selecionado, com efeitos ativos e com uma janela do jogo arrastada para cima dela. O menu do personagem, a Mailbox, o banco, o mapa, as quests, a Class Overview, o inventário, as opções e o livro já foram conferidos no jogo. Emotes e Exclamations, em nove tamanhos de janela e em tela cheia; as outras, só em janela.
+- Confirmar no jogo a saída da tela cheia pelo botão **Full Screen** do próprio jogo. A entrada por ele e a saída com Alt+Enter já funcionaram.
 - Confirmar que o fundo do login volta ao sair da conta. A escolha da imagem já foi usada no jogo.
 - Confirmar no jogo as correções da 1.0.7: o Auto Turn In e o clique no ícone "sempre aceitar" sem mexer no mouse. O clique já funcionou no motor da Artix, com uma tela de teste.
 - Confirmar no jogo que a quest completa com um item retirado do banco. A leitura da lista e a contagem do item retirado já funcionaram no jogo.
@@ -309,6 +332,13 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 - Testar o botão **Atualizar** com uma versão publicada e o jogo aberto. Ele já funcionou com um programa de teste e um servidor local.
 
 ## 8. Histórico
+
+**1.0.8**
+- Plugin Nameplates: quatro molduras para a placa do personagem, estáticas ou animadas, visíveis apenas para o usuário ([issue 4](https://github.com/Eldravan/aqw-launcher/issues/4)).
+- A moldura fica atrás das janelas do jogo, como a Mailbox, o banco, o mapa e os submenus do chat ([issue 5](https://github.com/Eldravan/aqw-launcher/issues/5)), e não atrapalha o menu do personagem ([issue 6](https://github.com/Eldravan/aqw-launcher/issues/6)).
+- Com o Travel Menu minimizado, o botão redondo vai para o lado ([issue 7](https://github.com/Eldravan/aqw-launcher/issues/7)). Ele também sai da frente do aviso "Mailbox" ([issue 8](https://github.com/Eldravan/aqw-launcher/issues/8)).
+- O botão Full Screen do jogo não solta mais o jogo do Doomgate ([issue 9](https://github.com/Eldravan/aqw-launcher/issues/9)).
+- Para quem cria plugins: opção do tipo `choice`, com imagens, e permissão `nameplate`.
 
 **1.0.7**
 - Auto Turn In 1.4.0: tenta de novo quando o pedido não sai ou fica sem resposta, e completa o que já estava pronto ao mudar as opções. O launcher também reconhece melhor quando a quest está pronta ([issue 2](https://github.com/Eldravan/aqw-launcher/issues/2)).

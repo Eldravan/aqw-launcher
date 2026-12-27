@@ -82,6 +82,23 @@ function buttonField(plugin, def) {
   return el('div', { className: 'setting row' }, el('span', {}, message), button);
 }
 
+/** Alternativas para escolher uma, com a imagem de cada uma, se houver. */
+function choiceField(def, save, help) {
+  const buttons = def.options.map(({ value, label, image }) => {
+    const button = el('button', { type: 'button' }, ...(image ? [plateView(image)] : []), el('span', { className: 'name', textContent: label }));
+    button.setAttribute('aria-pressed', value === def.value);
+    button.onclick = () => {
+      for (const other of buttons) other.setAttribute('aria-pressed', other === button);
+      save(value);
+    };
+    return button;
+  });
+  const grid = el('div', { className: 'pictures choices' }, ...buttons);
+  grid.setAttribute('role', 'group');
+  grid.setAttribute('aria-label', def.label);
+  return el('div', { className: 'setting' }, def.label, ...help, grid);
+}
+
 function settingField(plugin, def) {
   if (def.type === 'button') return buttonField(plugin, def);
   const save = (value) => { def.value = value; launcher.setSetting(plugin.id, def.key, value); };
@@ -101,6 +118,7 @@ function settingField(plugin, def) {
     };
     return el('label', { className: 'setting row' }, el('span', {}, def.label, ...help), input);
   }
+  if (def.type === 'choice') return choiceField(def, save, help);
   const list = def.type === 'list';
   const input = el(list ? 'textarea' : 'input', { value: list ? def.value.join('\n') : def.value });
   if (list) input.rows = 8; else input.type = 'text';

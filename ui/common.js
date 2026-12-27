@@ -7,6 +7,9 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
+/** Moldura da placa do personagem, com o recorte das peças do jogo. */
+const plateView = (src) => el('div', { className: 'plate-box' }, el('div', { className: 'plate' }, el('img', { src, alt: '' })));
+
 /** Botão do launcher, com o mesmo desenho dos ícones em volta do retrato no jogo. */
 function badge(button) {
   button.title = 'Plugins';

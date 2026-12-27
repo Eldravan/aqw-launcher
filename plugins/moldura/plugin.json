@@ -1,0 +1,22 @@
+{
+  "name": "Nameplates",
+  "description": "Troca a borda da placa do seu personagem, em versão estática ou animada. Visível apenas para o usuário.",
+  "version": "1.0.0",
+  "main": "main.js",
+  "permissions": ["nameplate"],
+  "settings": {
+    "moldura": {
+      "type": "choice", "label": "Moldura", "help": "Clique em uma para usar. À esquerda, a estática; à direita, a animada. Ela some no login e nas cutscenes.", "default": "founder",
+      "options": [
+        { "value": "alpha", "label": "Alpha", "image": "alpha.png" },
+        { "value": "alpha-animada", "label": "Alpha animada", "image": "alpha.png" },
+        { "value": "founder", "label": "Founder", "image": "founder.png" },
+        { "value": "founder-animada", "label": "Founder animada", "image": "founder.png" },
+        { "value": "epic-founder", "label": "Epic Founder", "image": "epic-founder.png" },
+        { "value": "epic-founder-animada", "label": "Epic Founder animada", "image": "epic-founder.png" },
+        { "value": "legendary", "label": "Legendary", "image": "legendary.png" },
+        { "value": "legendary-animada", "label": "Legendary animada", "image": "legendary.png" }
+      ]
+    }
+  }
+}

@@ -10,16 +10,28 @@ const PERMISSIONS = {
   quests: 'Ver e completar quests',
   chat: 'Ler o chat',
   maps: 'Sugerir mapas quando você escreve /join',
+  nameplate: 'Pôr uma moldura na placa do seu personagem',
 };
 const EVENT_PERMISSION = {
   drop: 'drops', 'drop:result': 'drops', 'drop:free': 'drops',
   'quest:accepted': 'quests', 'quest:ready': 'quests', 'quest:result': 'quests',
   chat: 'chat', map: null,
 };
-const SETTING_DEFAULTS = { boolean: false, text: '', list: [], key: '', delay: 1000, button: null };
+const SETTING_DEFAULTS = { boolean: false, text: '', list: [], key: '', delay: 1000, choice: '', button: null };
 // Limites da espera, em ms. Abaixo de 400 o próprio jogo já não coleta mais rápido.
 const DELAY = { min: 400, max: 60000 };
 const MAX_ICON = 200 * 1024;
+const MAX_IMAGE = 1024 * 1024; // as outras imagens do plugin
+const IMAGE = /^[a-z0-9][a-z0-9-]{0,60}\.(svg|png)$/; // imagem na pasta do plugin
+// Efeitos da moldura, desenhados por ui/nameplate.js. As medidas são as do palco, no canto de 215x104.
+const EFFECTS = ['pulse', 'shine', 'embers'];
+function cleanEffects(list) {
+  const number = (value, min, max, fallback) => (Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback);
+  return (Array.isArray(list) ? list : []).filter((one) => EFFECTS.includes(one?.type)).slice(0, 8).map(({ type, x, y, size, color }) => ({
+    type, x: number(x, 0, 215, 0), y: number(y, 0, 104, 0), size: number(size, 1, 30, 6),
+    color: /^#[0-9a-f]{6}$/i.test(color) ? color : '#ffffff',
+  }));
+}
 // Só teclas que não atrapalham quem está escrevendo no chat.
 const KEY = /^(F([1-9]|10)|(Ctrl|Alt)\+[A-Z0-9])$/;
 
@@ -33,6 +45,7 @@ function cleanSetting(def, value) {
     const ms = Math.round(Number(value));
     return value !== '' && Number.isFinite(ms) ? Math.min(DELAY.max, Math.max(DELAY.min, ms)) : SETTING_DEFAULTS.delay;
   }
+  if (def.type === 'choice') return def.options.some((o) => o.value === value) ? value : def.options[0].value;
   if (def.type === 'text') return String(value ?? '').slice(0, 500);
   return (Array.isArray(value) ? value : []).map((v) => String(v).trim().slice(0, 200)).filter(Boolean).slice(0, 1000);
 }
@@ -47,14 +60,26 @@ function cleanMaps(list) {
   return [...maps.values()];
 }
 
-/** Ícone do plugin, se houver: icon.svg ou icon.png, na pasta dele. */
-function findIcon(dir) {
-  for (const name of ['icon.svg', 'icon.png']) {
-    const stat = fs.lstatSync(path.join(dir, name), { throwIfNoEntry: false });
-    if (stat?.isFile() && stat.size <= MAX_ICON) return { name, changed: Math.round(stat.mtimeMs) };
-  }
-  return null;
+/** Imagem na pasta do plugin, ou null se não existir ou for grande demais. */
+function findImage(dir, name, max = MAX_IMAGE) {
+  if (!IMAGE.test(name)) return null;
+  const stat = fs.lstatSync(path.join(dir, name), { throwIfNoEntry: false });
+  return stat?.isFile() && stat.size <= max ? { name, changed: Math.round(stat.mtimeMs) } : null;
 }
+
+/** Ícone do plugin, se houver: icon.svg ou icon.png, na pasta dele. */
+const findIcon = (dir) => findImage(dir, 'icon.svg', MAX_ICON) ?? findImage(dir, 'icon.png', MAX_ICON);
+
+/** Alternativas de uma opção "choice": [{ value, label, image }]. */
+function readOptions(dir, key, def) {
+  const options = (Array.isArray(def.options) ? def.options : []).slice(0, 50).map((o) => ({
+    value: String(o?.value ?? '').slice(0, 60), label: String(o?.label ?? o?.value ?? '').slice(0, 60), image: findImage(dir, String(o?.image ?? '')),
+  }));
+  if (!options.length || options.some((o) => !o.value)) fail(`A opção "${key}" precisa de "options", cada uma com "value".`);
+  return options;
+}
+
+const imageUrl = (id, { name, changed }) => `plugin-image/${id}/${name}?${changed}`;
 
 function readManifest(dir) {
   const raw = JSON.parse(fs.readFileSync(path.join(dir, 'plugin.json'), 'utf8').replace(/^\uFEFF/, ''));
@@ -73,11 +98,12 @@ function readManifest(dir) {
   }
   const settings = Object.entries(raw.settings ?? {}).map(([key, def]) => {
     if (!Object.hasOwn(SETTING_DEFAULTS, def?.type)) fail(`Tipo inválido na opção "${key}".`);
+    const options = def.type === 'choice' ? readOptions(dir, key, def) : null;
     return {
-      key, type: def.type, label: String(def.label ?? key), help: String(def.help ?? ''),
+      key, type: def.type, ...(options && { options }), label: String(def.label ?? key), help: String(def.help ?? ''),
       suggest: def.type === 'list' && def.suggest === 'drops' ? 'drops' : null,
       ...(def.type === 'delay' ? DELAY : {}),
-      default: cleanSetting(def, def.default ?? SETTING_DEFAULTS[def.type]),
+      default: cleanSetting(options ? { ...def, options } : def, def.default ?? SETTING_DEFAULTS[def.type]),
     };
   });
   if (!main) fail('Falta "main" no plugin.json.');
@@ -95,9 +121,11 @@ class PluginManager extends EventEmitter {
   constructor({ dir, config, bridge, state, createHost, wiki }) {
     super();
     Object.assign(this, { dir, config, bridge, state, createHost, wiki });
+    this.nameplates = false; // main.js liga quando dá para mostrar a moldura sobre o jogo
     this.plugins = new Map();
     this.hosts = new Map();
     this.suggested = new Map(); // id do plugin -> mapas para sugerir no /join
+    this.plates = new Map(); // id do plugin -> { image, effects } da moldura da placa
     state.on('event', (name, data) => this.#broadcast(name, data));
   }
 
@@ -124,6 +152,14 @@ class PluginManager extends EventEmitter {
     const icon = this.plugins.get(id)?.icon;
     return icon ? path.join(this.dir, id, icon.name) : null;
   }
+
+  /** Caminho de uma imagem da pasta do plugin, ou null. */
+  imageFile(id, name) {
+    return this.plugins.has(id) && findImage(path.join(this.dir, id), name) ? path.join(this.dir, id, name) : null;
+  }
+
+  /** Moldura da placa do personagem: a do último plugin que pediu, ou null. */
+  get nameplate() { return [...this.plates.values()].at(-1) ?? null; }
 
   isEnabled(id) {
     const plugin = this.plugins.get(id);
@@ -202,7 +238,10 @@ class PluginManager extends EventEmitter {
       id: p.id, name: p.name, icon: p.icon ? `plugin-icon/${p.id}?${p.icon.changed}` : null, error: p.error ?? null, description: p.description, author: p.author, version: p.version,
       permissions: (p.permissions ?? []).map((key) => PERMISSIONS[key]),
       enabled: this.isEnabled(p.id),
-      settings: (p.settings ?? []).map((def) => ({ ...def, value: this.settings(p.id)[def.key] })),
+      settings: (p.settings ?? []).map((def) => ({
+        ...def, value: this.settings(p.id)[def.key],
+        ...(def.options && { options: def.options.map((o) => ({ ...o, image: o.image && imageUrl(p.id, o.image) })) }),
+      })),
     }));
   }
 
@@ -221,6 +260,15 @@ class PluginManager extends EventEmitter {
       case 'maps.suggest': need('maps'); this.suggested.set(id, cleanMaps(arg)); this.emit('maps'); return this.suggested.get(id).length;
       case 'maps.found': need('maps'); return this.wiki.found();
       case 'maps.update': need('maps'); return this.wiki.update((Array.isArray(arg) ? arg : []).map(String));
+      case 'nameplate.show': {
+        need('nameplate');
+        const image = findImage(path.join(this.dir, id), String(arg?.image)) ?? fail(`Imagem não encontrada: ${arg?.image}`);
+        this.plates.delete(id); // volta para o fim: vale a última
+        this.plates.set(id, { image: imageUrl(id, image), effects: cleanEffects(arg.effects) });
+        this.emit('nameplate');
+        return this.nameplates; // false: este computador não mostra a moldura
+      }
+      case 'nameplate.hide': need('nameplate'); if (this.plates.delete(id)) this.emit('nameplate'); return true;
       default: return fail(`Função desconhecida: ${method}`);
     }
   }
@@ -241,6 +289,7 @@ class PluginManager extends EventEmitter {
     this.hosts.get(id)?.close();
     this.hosts.delete(id);
     if (this.suggested.delete(id)) this.emit('maps');
+    if (this.plates.delete(id)) this.emit('nameplate');
   }
 
   stopAll() { for (const id of [...this.hosts.keys()]) this.#stop(id); }

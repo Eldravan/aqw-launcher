@@ -51,6 +51,7 @@ O zip do launcher já traz todos. Para baixar só os que quiser, abra o hub:
 | <img src="plugins/entregar-quest/icon.svg" width="40" alt=""> | [Auto Turn In](plugins/entregar-quest/README.md) | Completa a quest quando você junta todos os itens, sozinho ou com uma tecla. |
 | <img src="plugins/aceitar-drops/icon.svg" width="40" alt=""> | [Aceitar drops](plugins/aceitar-drops/README.md) | Aceita os itens da sua lista, sozinho ou com uma tecla. No Windows, põe um botão "sempre aceitar" nos drops do jogo. |
 | <img src="plugins/sugerir-mapas/icon.svg" width="40" alt=""> | [Sugerir mapas](plugins/sugerir-mapas/README.md) | Sugere mapas quando você escreve `/join` no chat. Tab completa o nome. |
+| <img src="plugins/moldura/icon.svg" width="40" alt=""> | [Nameplates](plugins/moldura/README.md) | Troca a borda da placa do seu personagem. Visível apenas para o usuário. |
 
 No Windows, o jogo fica dentro da janela do launcher. No Linux, ele abre em uma janela separada; deixe o launcher aberto, porque a conexão passa por ele.
 
@@ -139,7 +140,7 @@ Confira o resultado no jogo antes de compartilhar: a IA pode errar.
 | `main` | Arquivo do código (obrigatório). É um módulo JavaScript e pode usar `await` direto |
 | `description` | O que ele faz, em uma ou duas frases |
 | `author`, `version` | Quem fez e a versão |
-| `permissions` | O que ele pode usar: `drops`, `quests`, `chat` e `maps`. Peça só o necessário; o jogador vê a lista |
+| `permissions` | O que ele pode usar: `drops`, `quests`, `chat`, `maps` e `nameplate`. Peça só o necessário; o jogador vê a lista |
 | `settings` | As opções que o jogador pode mudar |
 
 Cada opção tem `type`, `label`, `help` e `default`. Os tipos são:
@@ -151,6 +152,7 @@ Cada opção tem `type`, `label`, `help` e `default`. Os tipos são:
 | `list` | Uma lista, um item por linha. Com `"suggest": "drops"`, mostra os drops recentes para marcar com um clique e, no Windows, põe o botão ∞ na lista Custom Drops do jogo |
 | `key` | Uma tecla que o jogador escolhe: F1 a F10, ou Ctrl/Alt com letra ou número. Gera o evento `key` |
 | `delay` | Espera em ms entre os pedidos do plugin, de 400 a 60000. O launcher aplica sozinho |
+| `choice` | Uma entre várias alternativas, em `"options": [{ "value", "label", "image" }]`. `image` é opcional: um SVG ou PNG da pasta do plugin, de até 1 MB. Precisa do Doomgate 1.0.8 |
 | `button` | Um botão que gera o evento `button`. O último `aqw.notify` do plugin aparece ao lado dele |
 
 ### Funções
@@ -167,6 +169,8 @@ Cada opção tem `type`, `label`, `help` e `default`. Os tipos são:
 | `aqw.maps.suggest([{ name, title }])` | `maps` | Mapas para sugerir no `/join`; `name` é o que se escreve e pode ter a sala, como `battleon-9999`. Devolve quantos foram aceitos |
 | `aqw.maps.update(páginas)` | `maps` | Procura na AQW Wiki mapas fora das páginas dadas e devolve os novos |
 | `aqw.maps.found()` | `maps` | Mapas achados nas buscas anteriores |
+| `aqw.nameplate.show(imagem, efeitos)` | `nameplate` | Põe uma moldura na placa do personagem: um SVG ou PNG transparente da pasta do plugin, de até 1 MB. Ela ocupa o canto de 215x104 do palco do jogo, que mede 960x550; use a mesma proporção. Devolve `false` se não der para mostrar neste computador. `efeitos` é opcional: uma lista de até 8, como `{ type: 'pulse', x, y, size, color }`. Os tipos são `pulse` (um ponto que acende e apaga), `shine` (um reflexo que corre pela moldura, sem `x` e `y`) e `embers` (brasas que sobem, só acima da placa). A cor vai como `#ff8a1e`. Precisa do Doomgate 1.0.8 |
+| `aqw.nameplate.hide()` | `nameplate` | Tira a moldura |
 
 Todas devolvem uma promessa, menos `aqw.on`.
 

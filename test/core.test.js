@@ -455,6 +455,57 @@ test('drops: "sempre aceitar" entra só na lista de plugins ligados, sem repetir
   assert.deepEqual(sent.map(([name, data]) => [name, data.itens]), [['settings', ['Iron Hammer']]]);
 });
 
+test('o código da janela cabe na linha de comando do Windows', () => {
+  const { COMMAND } = require('../src/embed.js');
+  assert.ok(COMMAND.length < 32000, `${COMMAND.length} letras; o Windows aceita 32767 com o resto do comando`);
+  assert.match(COMMAND, /^'@$/m);
+});
+
+test('moldura: mostra a escolhida, só com imagens da pasta do plugin, e some ao desligar', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aqw-'));
+  t.after(() => fs.rmSync(dir, { recursive: true }));
+  fs.cpSync(path.join(__dirname, '..', 'plugins', 'moldura'), path.join(dir, 'moldura'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'fora.svg'), '<svg/>');
+  const saved = new Map();
+  const config = { get: (id) => saved.get(id) ?? {}, set: (id, value) => saved.set(id, value) };
+  const plugins = new PluginManager({ dir, config, state: new GameState(), createHost: () => ({ send() {}, close() {} }) });
+  plugins.scan();
+  plugins.setEnabled('moldura', true);
+  const [def] = plugins.list()[0].settings;
+  assert.deepEqual(def.options.map((o) => o.value), ['alpha', 'founder', 'epic-founder', 'legendary'].flatMap((name) => [name, `${name}-animada`]));
+  for (const { value, image } of def.options) assert.match(image, new RegExp(`^plugin-image/moldura/${value.replace('-animada', '')}\\.png\\?\\d+$`));
+  assert.equal(def.value, 'founder');
+  plugins.setSetting('moldura', 'moldura', 'inventada');
+  assert.equal(plugins.settings('moldura').moldura, 'alpha', 'valor desconhecido vira o primeiro');
+
+  // Roda o main.js de verdade: mostra ao ligar e troca ao mudar a opção.
+  const events = {}; const notes = [];
+  const aqw = {
+    settings: () => plugins.call('moldura', 'settings'), on: (name, fn) => { events[name] = fn; }, notify: (text) => notes.push(text),
+    nameplate: { show: (image, effects) => plugins.call('moldura', 'nameplate.show', { image, effects }) },
+  };
+  const AsyncFunction = (async () => {}).constructor;
+  await new AsyncFunction('aqw', fs.readFileSync(path.join(dir, 'moldura', 'main.js'), 'utf8'))(aqw);
+  assert.match(plugins.nameplate.image, /moldura\/alpha\.png/);
+  assert.equal(notes.length, 1, 'avisa se o computador não mostra');
+  plugins.nameplates = true;
+  await events.settings({ moldura: 'legendary-animada' });
+  assert.match(plugins.nameplate.image, /moldura\/legendary\.png/);
+  assert.deepEqual(plugins.nameplate.effects.map((one) => one.type), ['shine', 'pulse', 'embers']);
+  await events.settings({ moldura: 'legendary' });
+  assert.deepEqual(plugins.nameplate.effects, [], 'a versão estática não tem efeitos');
+  await plugins.call('moldura', 'nameplate.show', { image: 'alpha.png', effects: [{ type: 'script' }, null, { type: 'pulse', x: 9999, y: 'a', size: -5, color: 'url(x)' }] });
+  assert.deepEqual(plugins.nameplate.effects, [{ type: 'pulse', x: 215, y: 0, size: 1, color: '#ffffff' }], 'só efeitos conhecidos e valores no limite');
+  assert.equal(notes.length, 1);
+
+  for (const name of ['../fora.svg', 'nada.png', 'main.js']) {
+    await assert.rejects(plugins.call('moldura', 'nameplate.show', { image: name }), /não encontrada/);
+    assert.equal(plugins.imageFile('moldura', name), null);
+  }
+  plugins.setEnabled('moldura', false);
+  assert.equal(plugins.nameplate, null);
+});
+
 test('plugins que acompanham o launcher têm README e ícone', () => {
   const root = path.join(__dirname, '..', 'plugins');
   const hub = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
