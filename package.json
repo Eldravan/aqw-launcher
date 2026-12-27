@@ -1,7 +1,7 @@
 {
   "name": "aqw-launcher",
   "productName": "AQW Launcher",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Launcher não oficial de AdventureQuest Worlds com suporte a plugins",
   "main": "src/main.js",
   "private": true,

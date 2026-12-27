@@ -1,6 +1,6 @@
 # Doomgate: guia para outro agente
 
-Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 1.0.2. A lista completa de funções e eventos fica no [README](README.md).
+Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 1.0.3. A lista completa de funções e eventos fica no [README](README.md).
 
 ## 1. O que é
 
@@ -252,6 +252,7 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 | Botão sobre o jogo fica maior que o pedido | O Windows não aceita janela tão pequena; usar uma maior e recortar com `setShape` |
 | Clique no botão não faz nada com o jogo na frente | O Windows só entrega o soltar do mouse; usar `mouseup`, não `click` |
 | Alt+Enter desencaixa o jogo | O motor estica só a janela dele; o launcher captura a tecla e entra ele mesmo em tela cheia |
+| Banco do jogo abria vazio | O jogo pede os itens por HTTP, em `/game/api/char/bank`, com os cabeçalhos `ccid` e `token`, e `mirror.js` só repassava três cabeçalhos fixos; agora repassa todos, menos os que só valem no PC (`LOCAL_HEADERS`). Não grave o valor deles |
 | Atividade sumia ao reabrir | Ficava só na memória; agora vai para `atividade.json`, no perfil |
 | Launcher poderia não abrir depois de atualizar | O instalador baixado ainda estava em uso ao ser apagado; `updater.js` ignora esse erro e tenta de novo depois |
 | `app.quit()` não fecha o launcher | A janela de plugins cancela o próprio fechamento para só se esconder; feche `win`, que derruba a outra |
@@ -273,6 +274,10 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 - Testar o botão **Atualizar** com uma versão publicada e o jogo aberto. Ele já funcionou com um programa de teste e um servidor local.
 
 ## 8. Histórico
+
+**1.0.3**
+- O banco do jogo volta a carregar os itens. Um item retirado dele passa a contar para as quests.
+- Sugerir mapas: opção de completar com o número de uma sala privada. O launcher passa a aceitar `mapa-número` nas sugestões. Quem envia o `/join` continua sendo o jogo.
 
 **1.0.2**
 - O launcher passa a se chamar Doomgate. Repositório, `productName` e nome do instalador continuam os mesmos.

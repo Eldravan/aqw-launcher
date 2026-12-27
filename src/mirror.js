@@ -6,6 +6,9 @@ const { EventEmitter } = require('node:events');
 
 const ORIGIN = 'https://game.aq.com';
 const MAX_BODY = 5 * 1024 * 1024;
+// Cabeçalhos que valem só entre o motor e este servidor. Os outros seguem para a Artix: o
+// jogo põe a identificação do personagem em alguns pedidos, e sem ela o banco vem vazio.
+const LOCAL_HEADERS = /^(host|connection|keep-alive|proxy-.*|te|trailer|transfer-encoding|upgrade|expect|content-length|accept-encoding|origin|referer|cookie|sec-.*|if-.*|range)$/;
 
 class Mirror extends EventEmitter {
   constructor({ bridge, fetch }) {
@@ -49,7 +52,7 @@ class Mirror extends EventEmitter {
       chunks.push(chunk);
     }
     const headers = { referer: `${ORIGIN}/game/` };
-    for (const name of ['user-agent', 'content-type', 'accept']) if (req.headers[name]) headers[name] = req.headers[name];
+    for (const [name, value] of Object.entries(req.headers)) if (!LOCAL_HEADERS.test(name)) headers[name] = String(value);
     const url = new URL(req.url, ORIGIN);
     if (url.origin !== ORIGIN) { res.writeHead(403).end(); return; }
     const upstream = await this.fetch(url.href, {
@@ -66,6 +69,14 @@ class Mirror extends EventEmitter {
   async #rewrite(pathname, body) {
     if (/^\/game\/gamefiles\/game[^/]*\.swf$/i.test(pathname)) {
       this.emit('game-loading');
+      return body;
+    }
+    if (pathname === '/game/api/char/bank') {
+      // O banco chega por aqui, e não pela ponte. Só avisa: a resposta segue igual para o jogo.
+      try {
+        const data = JSON.parse(body.toString('utf8'));
+        this.emit('bank', data?.items ?? data);
+      } catch { /* o jogo mostra o próprio erro */ }
       return body;
     }
     if (pathname.startsWith('/game/api/') && body.includes('"sIP"')) {

@@ -257,6 +257,7 @@ app.whenReady().then(async () => {
   });
   for (const source of [bridge, mirror]) source.on('problem', (text) => console.warn('[rede]', text));
   engine.on('start', refresh);
+  mirror.on('bank', (items) => state.onServer({ cmd: 'loadBank', data: { items } })); // para contar o que sair do banco
   mirror.on('game-loading', () => embedder?.game(engine.pid));
   engine.on('exit', (problem, log) => {
     online = false;

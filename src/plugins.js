@@ -37,12 +37,12 @@ function cleanSetting(def, value) {
   return (Array.isArray(value) ? value : []).map((v) => String(v).trim().slice(0, 200)).filter(Boolean).slice(0, 1000);
 }
 
-/** Nomes de mapa para sugerir: só o que o /join aceita, sem repetir. */
+/** Nomes de mapa para sugerir: só o que o /join aceita, sem repetir. Pode ter a sala: "battleon-9999". */
 function cleanMaps(list) {
   const maps = new Map();
   for (const map of (Array.isArray(list) ? list : []).slice(0, 5000)) {
     const name = String(map?.name ?? '').trim().toLowerCase();
-    if (/^[a-z0-9]{1,40}$/.test(name) && !maps.has(name)) maps.set(name, { name, title: String(map.title ?? '').slice(0, 80) });
+    if (/^[a-z0-9]{1,40}(-[0-9]{1,6})?$/.test(name) && !maps.has(name)) maps.set(name, { name, title: String(map.title ?? '').slice(0, 80) });
   }
   return [...maps.values()];
 }
@@ -218,7 +218,7 @@ class PluginManager extends EventEmitter {
       case 'drops.accept': need('drops'); await this.bridge.acceptDrop(Number(arg), this.#delay(id)); return true;
       case 'quests.list': need('quests'); return [...this.state.active].map((q) => this.state.quest(q)).filter(Boolean);
       case 'quests.complete': need('quests'); await this.bridge.completeQuest(Number(arg), this.#delay(id)); return true;
-      case 'maps.suggest': need('maps'); this.suggested.set(id, cleanMaps(arg)); this.emit('maps'); return true;
+      case 'maps.suggest': need('maps'); this.suggested.set(id, cleanMaps(arg)); this.emit('maps'); return this.suggested.get(id).length;
       case 'maps.found': need('maps'); return this.wiki.found();
       case 'maps.update': need('maps'); return this.wiki.update((Array.isArray(arg) ? arg : []).map(String));
       default: return fail(`Função desconhecida: ${method}`);
@@ -246,4 +246,4 @@ class PluginManager extends EventEmitter {
   stopAll() { for (const id of [...this.hosts.keys()]) this.#stop(id); }
 }
 
-module.exports = { PluginManager, readManifest };
+module.exports = { PluginManager, readManifest, cleanMaps };

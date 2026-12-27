@@ -162,7 +162,7 @@ Cada opção tem `type`, `label`, `help` e `default`. Os tipos são:
 | `aqw.drops.accept(id)` | `drops` | Aceita um drop |
 | `aqw.quests.list()` | `quests` | Quests aceitas e o progresso |
 | `aqw.quests.complete(id)` | `quests` | Completa uma quest pronta |
-| `aqw.maps.suggest([{ name, title }])` | `maps` | Mapas para sugerir no `/join`; `name` é o que se escreve |
+| `aqw.maps.suggest([{ name, title }])` | `maps` | Mapas para sugerir no `/join`; `name` é o que se escreve e pode ter a sala, como `battleon-9999`. Devolve quantos foram aceitos |
 | `aqw.maps.update(páginas)` | `maps` | Procura na AQW Wiki mapas fora das páginas dadas e devolve os novos |
 | `aqw.maps.found()` | `maps` | Mapas achados nas buscas anteriores |
 

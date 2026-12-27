@@ -23,7 +23,7 @@ class Suggester {
     if (!text) return [];
     const rank = ({ name, title }) => {
       if (name.startsWith(text)) return 0;
-      if (name.includes(text)) return 1;
+      if (name.split('-')[0].includes(text)) return 1; // o número da sala não conta
       return title.toLowerCase().split(/[^a-z0-9]+/).some((word) => word.startsWith(text)) ? 2 : 3;
     };
     return this.maps.map((map) => ({ map, rank: rank(map) })).filter((m) => m.rank < 3)

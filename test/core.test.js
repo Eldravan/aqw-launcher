@@ -218,6 +218,38 @@ test('espelho: aponta os servidores para a ponte e recusa sites', async (t) => {
   assert.equal(asked.length, 1);
 });
 
+test('espelho: repassa a identificação que o jogo manda ao abrir o banco', async (t) => {
+  let sent;
+  const mirror = new Mirror({ fetch: async (_url, init) => { sent = init.headers; return new Response('[]'); } });
+  const port = await mirror.listen();
+  t.after(() => mirror.close());
+  await globalThis.fetch(`http://127.0.0.1:${port}/game/api/char/bank`, { method: 'POST', body: 'a=1', headers: { ccid: '7', token: 'abc', cookie: 'x=1' } });
+  assert.equal(sent.ccid, '7');
+  assert.equal(sent.token, 'abc');
+  assert.equal(sent.referer, 'https://game.aq.com/game/');
+  for (const name of ['host', 'cookie', 'connection', 'content-length', 'origin']) assert.equal(sent[name], undefined);
+});
+
+test('espelho: um item da quest retirado do banco passa a contar', async (t) => {
+  const { s } = questState({ turnin: [{ ItemID: 77, iQty: 2 }] });
+  s.onClient({ cmd: 'acceptQuest', args: ['5'] });
+  const item = { ItemID: '77', CharItemID: '9', sName: 'Osso', iQty: '2' };
+  for (const [index, reply] of [[item], { items: [item] }, 'erro', [null]].entries()) {
+    const text = typeof reply === 'string' ? reply : JSON.stringify(reply);
+    const mirror = new Mirror({ fetch: async () => new Response(text) });
+    mirror.on('bank', (items) => s.onServer({ cmd: 'loadBank', data: { items } }));
+    const port = await mirror.listen();
+    t.after(() => mirror.close());
+    const got = await globalThis.fetch(`http://127.0.0.1:${port}/game/api/char/bank`, { method: 'POST', body: 'a=1' });
+    assert.equal(await got.text(), text, 'a resposta segue igual');
+    if (index > 1) continue;
+    assert.equal(s.isReady(5), false);
+    s.onServer({ cmd: 'bankToInv', data: { ItemID: 77 } });
+    assert.equal(s.isReady(5), true);
+    s.onServer({ cmd: 'bankFromInv', data: { ItemID: 77, bSuccess: 1 } });
+  }
+});
+
 test('espelho: abre o jogo pelo Loader4, como o launcher oficial', () => {
   const mirror = new Mirror({});
   mirror.port = 1234;
@@ -238,7 +270,9 @@ async function runPlugin(t, id, saved, game) {
   manager.scan();
   const aqw = { on: (name, fn) => { listeners[name] = fn; }, settings: async () => manager.settings(id), notify: (text) => notes.push(text), ...game };
   const AsyncFunction = (async () => {}).constructor;
-  await new AsyncFunction('aqw', fs.readFileSync(path.join(__dirname, '..', 'plugins', id, 'main.js'), 'utf8'))(aqw);
+  // As listas importadas ficam vazias: cada teste passa os seus dados.
+  const code = fs.readFileSync(path.join(__dirname, '..', 'plugins', id, 'main.js'), 'utf8').replace(/^import (\w+) from .*$/gm, 'const $1 = [];');
+  await new AsyncFunction('aqw', code)(aqw);
   return { manager, notes, emit: (name, data) => listeners[name]?.(data) };
 }
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
@@ -326,6 +360,38 @@ test('mapas: Tab completa, passa para o próximo e volta', () => {
   assert.deepEqual(s.tab(-1), { erase: 0, write: 'town' });
   s.type('nada');
   assert.equal(s.tab(1), null);
+});
+
+test('mapas: a sala privada entra no nome, e o launcher antigo continua sugerindo', async (t) => {
+  const { cleanMaps } = require('../src/plugins');
+  const names = (list) => cleanMaps(list).map((m) => m.name);
+  assert.deepEqual(names(['battleon-9999', 'battleon', 'a-', 'a-b', 'a-1234567', 'a-1-2', 'a 1', '-5'].map((name) => ({ name }))), ['battleon-9999', 'battleon']);
+  const start = async (saved, old) => {
+    let last;
+    const maps = { found: async () => [{ name: 'yulgar', title: '' }], suggest: async (list) => { last = names(list); return old ? true : last.length; } };
+    const { manager, notes, emit } = await runPlugin(t, 'sugerir-mapas', { extras: ['battleon', 'castle-5'], ...saved }, { maps });
+    const set = async (key, value) => { manager.setSetting('sugerir-mapas', key, value); emit('settings', manager.settings('sugerir-mapas')); await settle(); };
+    return { set, notes, last: () => last };
+  };
+  const plugin = await start({});
+  assert.deepEqual(plugin.last(), ['battleon', 'castle-5', 'yulgar']);
+  await plugin.set('privada', true);
+  assert.deepEqual(plugin.last(), ['battleon-9999', 'castle-5', 'yulgar-9999']);
+  await plugin.set('sala', ' 42 ');
+  assert.deepEqual(plugin.last(), ['battleon-42', 'castle-5', 'yulgar-42']);
+  assert.deepEqual(plugin.notes, []);
+  await plugin.set('sala', 'abc');
+  assert.deepEqual(plugin.last(), ['battleon', 'castle-5', 'yulgar']);
+  assert.match(plugin.notes.at(-1), /1 a 6 números/);
+  const old = await start({ privada: true }, true);
+  assert.deepEqual(old.last(), ['battleon', 'castle-5', 'yulgar']);
+  assert.match(old.notes.at(-1), /1\.0\.3/);
+  const s = new Suggester();
+  s.setMaps([{ name: 'battleon-9999', title: '' }]);
+  s.type('99');
+  assert.deepEqual(s.items, []);
+  s.type('bat');
+  assert.deepEqual(s.tab(1), { erase: 0, write: 'tleon-9999' });
 });
 
 test('mapas: atualizar abre só as páginas novas da wiki e guarda o que achou', async (t) => {
