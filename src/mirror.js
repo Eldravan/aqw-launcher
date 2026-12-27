@@ -44,6 +44,7 @@ class Mirror extends EventEmitter {
       res.writeHead(403).end();
       return;
     }
+    this.emit('asked');
     const chunks = [];
     let size = 0;
     for await (const chunk of req) {

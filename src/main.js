@@ -189,7 +189,7 @@ app.whenReady().then(async () => {
     if (Array.isArray(saved)) activity = saved.filter((a) => a && Number.isFinite(a.time) && a.plugin && a.text).slice(0, 50);
   } catch { /* nenhum aviso ainda */ }
   const snapshot = () => ({
-    engine: config.engine, running: engine.running, online,
+    engine: config.engine, running: engine.running, trouble: engine.trouble, online,
     version, update: updater.state, pluginUpdate: pluginUpdater.state, hub: hub.state, embedded: Boolean(embedder), plugins: plugins.list(), recentDrops, activity, login: loginArt.state(),
   });
   const refresh = () => toUi('state', snapshot());
@@ -328,7 +328,9 @@ app.whenReady().then(async () => {
   for (const source of [bridge, mirror]) source.on('problem', (text) => console.warn('[rede]', text));
   engine.on('start', refresh);
   mirror.on('bank', (items) => state.onServer({ cmd: 'loadBank', data: { items } })); // para contar o que sair do banco
-  mirror.on('game-loading', () => embedder?.game(engine.pid));
+  mirror.on('asked', () => engine.asked());
+  mirror.on('game-loading', () => { engine.loading(); embedder?.game(engine.pid); });
+  engine.on('trouble', (text) => { if (text) note(text); else refresh(); });
   engine.on('exit', (problem, log) => {
     online = false;
     syncPlate();

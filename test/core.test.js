@@ -1212,3 +1212,59 @@ foreach ($caso in 'inteiro', 'entalhe', 'sem o X') { for ($s = 0.8; $s -lt 2.4; 
     assert.match(out.trim(), /^2\d\d casos, ruins:$/);
   } finally { fs.rmSync(path.dirname(file), { recursive: true, force: true }); }
 });
+
+test('motor: avisa quando o programa escolhido não abre o jogo', async () => {
+  const { Engine, realEngine } = require('../src/engine');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'motor-'));
+  const engine = (code, wait) => {
+    const one = new Engine(root, wait);
+    one.args = () => ['-e', code];
+    return one;
+  };
+  const trouble = (one) => new Promise((resolve) => one.once('trouble', resolve));
+
+  const other = engine('setTimeout(() => {}, 20000)', 300); // fica aberto e nunca pede o jogo
+  other.start(process.execPath);
+  assert.match(await trouble(other), /não abriu o jogo/);
+  assert.equal(other.running, true, 'não fecha o programa sozinho');
+  other.loading();
+  assert.equal(other.trouble, null, 'se era só lentidão, o aviso some');
+  await other.stop();
+  assert.equal(other.trouble, null);
+
+  const quiet = engine('', 20000); // fecha na hora, sem erro
+  quiet.start(process.execPath);
+  assert.match(await trouble(quiet), /não abriu o jogo/);
+  assert.equal(quiet.running, false);
+
+  const slow = engine('setTimeout(() => {}, 20000)', 300);
+  slow.start(process.execPath);
+  slow.asked();
+  assert.match(await trouble(slow), /Confira a internet/);
+  await slow.stop();
+
+  const changed = engine('setTimeout(() => {}, 20000)', 20000); // o jogador trocou de launcher
+  changed.start(process.execPath);
+  await changed.stop();
+  assert.equal(changed.trouble, null);
+
+  const played = engine('setTimeout(() => {}, 300)', 20000); // jogou e fechou: nada de aviso
+  played.start(process.execPath);
+  played.loading();
+  await new Promise((resolve) => played.once('exit', resolve));
+  assert.equal(played.trouble, null);
+
+  const bad = path.join(root, 'ruim.exe');
+  fs.writeFileSync(bad, 'isto não é um programa');
+  const broken = engine('', 20000);
+  const said = trouble(broken);
+  broken.start(bad);
+  assert.match(await said, /não abriu o jogo/);
+
+  const name = 'Artix Games Launcher.exe';
+  fs.mkdirSync(path.join(root, 'starter'));
+  const starter = path.join(root, 'starter', name);
+  assert.equal(realEngine(starter), starter, 'sem o outro ao lado, fica o escolhido');
+  fs.writeFileSync(path.join(root, name), '');
+  assert.equal(realEngine(starter), path.join(root, name));
+});

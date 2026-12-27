@@ -1,6 +1,6 @@
 # Doomgate: guia para outro agente
 
-Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 1.0.10. A lista completa de funções e eventos fica no [README](README.md).
+Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 1.0.11. A lista completa de funções e eventos fica no [README](README.md).
 
 ## 1. O que é
 
@@ -313,6 +313,7 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 | Banco do jogo abria vazio | O jogo pede os itens por HTTP, em `/game/api/char/bank`, com os cabeçalhos `ccid` e `token`, e `mirror.js` só repassava três cabeçalhos fixos; agora repassa todos, menos os que só valem no PC (`LOCAL_HEADERS`). Não grave o valor deles. A lista é anotada só na memória, para o item retirado contar para as quests: não faça pedidos ao banco nem mude a resposta |
 | Aceitar drops pedia sem parar um item já no limite | Com o item cheio no banco, o jogo continua dropando e recusa cada pedido. `game-state.js` compara a quantidade com o `iStk` do item; antes de o jogador abrir o banco, vale a primeira recusa: `getDrop` com `bSuccess: 0`, `bBank: 1` e `iQtyNow`, a quantidade no banco |
 | Ícone "sempre aceitar" sumia em alguns tamanhos de janela | A leitura era de uma coluna só, e o entalhe preto que o motor às vezes desenha no X caía nela; `FindRow` agora olha oito colunas ([issue 11](https://github.com/Eldravan/aqw-launcher/issues/11)) |
+| Tela escura quando o launcher da Artix escolhido não serve | O launcher só olhava se o programa fechava com erro. Agora `engine.js` espera o jogo pedir o arquivo dele por 25 s; sem isso, a tela explica e deixa escolher outro. O programa da pasta `starter` da 9.3.0 só abre o que está ao lado e fecha, então `realEngine` usa o do lado ([issue 12](https://github.com/Eldravan/aqw-launcher/issues/12)) |
 | Clique no ícone "sempre aceitar" pedia o item duas vezes | O clique entra na lista, e o plugin pedia o mesmo item junto com o jogo; `acceptDrop` agora recusa enquanto o pedido do jogador espera resposta (`isTaking`) |
 | Ícone "sempre aceitar" aparecia com fade | O Windows anima a janela ao mostrar, cerca de 0,2 s, e desligar isso com `DWMWA_TRANSITIONS_FORCEDISABLED` não funcionou; a janela fica aberta e `embed.js` só muda a opacidade, sem passar pelo Electron |
 | Clique no ícone "sempre aceitar" movia o mouse do jogador | Usava `SetCursorPos` e `mouse_event`; agora `Tap`, em `embed.js`, manda as mensagens do clique só para a janela do jogo |
@@ -348,6 +349,9 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 - Testar o botão **Atualizar** com uma versão publicada e o jogo aberto. Ele já funcionou com um programa de teste e um servidor local.
 
 ## 8. Histórico
+
+**1.0.11**
+- Se o launcher da Artix escolhido não abrir o jogo, a tela avisa e deixa escolher outro, em vez de ficar escura ([issue 12](https://github.com/Eldravan/aqw-launcher/issues/12)). Testado com o launcher clássico (2.2.0) e com o da pasta `starter`; a 8.1.0 abre até o login. As versões da 2.1.0 à 5.6.1 não foram testadas.
 
 **1.0.10**
 - Plugin Esconder descrição das skills: tira o quadro branco que aparece com o mouse na barra de skills. Para quem cria plugins: permissão `skills`.
