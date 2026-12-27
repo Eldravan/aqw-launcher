@@ -19,6 +19,10 @@ class GameState extends EventEmitter {
     this.items = new Map();  // ItemID -> { id, charId, name, qty, equipped, temp }
     this.banked = new Map();
     this.names = new Map();
+    this.limits = new Map(); // ItemID -> quantos cabem (iStk)
+    this.refused = new Set(); // drops que o jogo recusou
+    this.blocked = new Set(); // drops esperando que não adiantava pedir
+    this.taking = new Map(); // drops que o jogador já pediu -> até quando esperar a resposta
     this.quests = new Map(); // QuestID -> dados
     this.active = new Set();
     this.drops = new Map();
@@ -26,6 +30,23 @@ class GameState extends EventEmitter {
   }
 
   // ---- consultas -------------------------------------------------------
+  /**
+   * full: o jogador já tem o máximo do item. No inventário, o jogo para de dropar; no banco, continua,
+   * e recusa. O banco só é conhecido depois que o jogador o abre, ou pela recusa. refused: o jogo
+   * já recusou, e nada mudou no inventário ou no banco desde então.
+   */
+  drop(id) {
+    const drop = this.drops.get(id);
+    if (!drop) return null;
+    const have = Math.max(this.items.get(id)?.qty ?? 0, this.banked.get(id)?.qty ?? 0);
+    return { ...drop, full: have > 0 && have >= (this.limits.get(id) ?? Infinity), refused: this.refused.has(id) };
+  }
+
+  /** O jogador clicou neste drop, e a resposta ainda não veio? */
+  isTaking(id) { return this.taking.get(id) > Date.now(); }
+
+  dropList() { return [...this.drops.keys()].map((id) => this.drop(id)); }
+
   quest(id) {
     const q = this.quests.get(id);
     if (!q) return null;
@@ -85,11 +106,16 @@ class GameState extends EventEmitter {
   // ---- inventário ------------------------------------------------------
   #learn(id, raw) {
     if (raw?.sName) this.names.set(id, raw.sName);
+    if (int(raw?.iStk) > 0) this.limits.set(id, int(raw.iStk));
   }
 
   #add(id, raw) {
     this.#learn(id, raw);
-    if (int(raw.bBank)) return;
+    if (int(raw.bBank)) { // foi direto para o banco
+      const stored = this.banked.get(id);
+      if (stored) stored.qty = raw.iQtyNow != null ? int(raw.iQtyNow) : stored.qty + int(raw.iQty ?? 1);
+      return;
+    }
     const item = this.items.get(id) ?? { id, qty: 0, equipped: false, temp: false };
     item.qty = raw.iQtyNow != null ? int(raw.iQtyNow) : item.qty + int(raw.iQty ?? 1);
     if (raw.CharItemID != null) item.charId = int(raw.CharItemID);
@@ -140,12 +166,27 @@ class GameState extends EventEmitter {
       this.ready.delete(id);
       this.emit('event', 'quest:accepted', this.quest(id) ?? { id });
       this.#checkQuests();
+    } else if (cmd === 'getDrop') {
+      this.taking.set(int(args[0]), Date.now() + 10000);
     } else if (cmd === 'buyItem') {
       this.buying = int(args[0]);
     }
   }
 
-  onServer({ cmd, data, args }) {
+  onServer(message) {
+    this.#apply(message);
+    this.#checkDrops();
+  }
+
+  /** Avisa quando um drop que estava no limite, ou recusado, volta a poder ser pedido. */
+  #checkDrops() {
+    const before = this.blocked;
+    const list = this.dropList();
+    this.blocked = new Set(list.filter((d) => d.full || d.refused).map((d) => d.id));
+    for (const drop of list) if (before.has(drop.id) && !this.blocked.has(drop.id)) this.emit('event', 'drop:free', drop);
+  }
+
+  #apply({ cmd, data, args }) {
     if (!data) {
       if (cmd === 'chatm') this.#chat(args);
       return;
@@ -183,14 +224,23 @@ class GameState extends EventEmitter {
           this.#learn(id, raw);
           const drop = { id, name: this.names.get(id) ?? '', qty: int(raw.iQty ?? 1) };
           this.drops.set(id, drop);
-          this.emit('event', 'drop', drop);
+          this.emit('event', 'drop', this.drop(id));
         }
         return;
       case 'getDrop': {
         const id = int(data.ItemID);
         const ok = int(data.bSuccess) === 1;
-        if (ok) { this.drops.delete(id); this.#add(id, data); }
-        this.emit('event', 'drop:result', { id, name: this.names.get(id) ?? '', ok });
+        this.taking.delete(id);
+        let full = false;
+        if (ok) { this.drops.delete(id); this.refused.delete(id); this.#add(id, data); } else {
+          this.refused.add(id);
+          // Na recusa por item no banco, o jogo diz quantos há lá, mesmo sem o jogador ter aberto o banco.
+          if (int(data.bBank) && int(data.iQtyNow) > 0 && !this.items.has(id)) {
+            this.banked.set(id, { equipped: false, temp: false, ...this.banked.get(id), id, qty: int(data.iQtyNow) });
+          }
+          full = this.drop(id)?.full ?? false;
+        }
+        this.emit('event', 'drop:result', { id, name: this.names.get(id) ?? '', ok, full });
         break;
       }
       case 'addItems':
@@ -204,6 +254,7 @@ class GameState extends EventEmitter {
       case 'removeItem': {
         const id = int(data.ItemID) || this.#byCharId(int(data.CharItemID));
         if (id) this.#remove(id, int(data.iQty ?? 1), data.iQtyNow);
+        if (cmd === 'sellItem' || !this.items.has(id)) this.refused.clear(); // abriu espaço
         break;
       }
       case 'turnIn':
@@ -213,12 +264,15 @@ class GameState extends EventEmitter {
         }
         break;
       case 'bankFromInv':
+        this.refused.clear();
         if (data.bSuccess == null || int(data.bSuccess) === 1) this.#toBank(int(data.ItemID));
         break;
       case 'bankToInv':
+        this.refused.clear();
         this.#fromBank(int(data.ItemID));
         break;
       case 'bankSwapInv':
+        this.refused.clear();
         this.#toBank(int(data.invItemID));
         this.#fromBank(int(data.bankItemID));
         break;

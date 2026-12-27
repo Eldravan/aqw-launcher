@@ -27,7 +27,9 @@ Para trocar a tecla, clique no botão dela e aperte outra: F1 a F10, ou Ctrl/Alt
 
 ## Bom saber
 
-- Se o item não couber no inventário, o aviso aparece na aba **Atividade**.
+- Item que já está no limite não é pedido. No inventário, o próprio jogo para de dropar; no banco, ele continua dropando, e o plugin ignora. A partir do launcher 1.0.6, isso é conferido antes de pedir. Se você ainda não abriu o banco depois de entrar no jogo, o plugin pede uma vez, e a resposta do jogo já diz se está cheio.
+- Se o jogo recusar um item, o plugin avisa na aba **Atividade** e não insiste. Ele volta a tentar se você vender ou excluir algo, mexer no banco ou apertar a tecla.
+- Se o item cheio continuar na tela e você gastar, vender ou excluir o que tem, o plugin pega na hora os que estavam esperando.
 - Com **Aceitar sozinho** desligado, o ∞ aceita o item daquela vez, mas os próximos esperam a tecla.
 
 **Permissão:** ver e aceitar drops.

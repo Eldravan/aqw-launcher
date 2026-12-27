@@ -140,6 +140,20 @@ test('ponte: repassa mensagens, aceita drop e entrega quest', async (t) => {
   await arrived;
   assert.equal(got.at(-1), '%xt%zm%getDrop%7%10%');
   await push({ cmd: 'getDrop', ItemID: 10, bSuccess: 1, iQty: 1, CharItemID: 4 });
+
+  // O jogador clicou no drop: o plugin não pede o mesmo item junto, só depois da resposta.
+  await push({ cmd: 'dropItem', items: { 12: { ItemID: 12, sName: 'Axe', iQty: 1 } } });
+  arrived = once(server, 'msg');
+  game.write(frame('%xt%zm%getDrop%7%12%'));
+  await arrived;
+  await assert.rejects(bridge.acceptDrop(12), /já pediu/);
+  assert.equal(got.filter((m) => m === '%xt%zm%getDrop%7%12%').length, 1);
+  await push({ cmd: 'getDrop', ItemID: 12, bSuccess: 0 });
+  arrived = once(server, 'msg');
+  await bridge.acceptDrop(12);
+  await arrived;
+  assert.equal(got.at(-1), '%xt%zm%getDrop%7%12%');
+
   await push({ cmd: 'getQuests', quests: { 5: { QuestID: 5, sName: 'Q', turnin: [{ ItemID: 10, iQty: 1 }] } } });
   await assert.rejects(bridge.completeQuest(5));
   arrived = once(server, 'msg');
@@ -149,7 +163,7 @@ test('ponte: repassa mensagens, aceita drop e entrega quest', async (t) => {
   await bridge.completeQuest(5);
   await arrived;
   assert.equal(got.at(-1), '%xt%zm%tryQuestComplete%7%5%-1%false%1%wvz%');
-  assert.equal(seen.length, 4);
+  assert.equal(seen.length, 6); // tudo o que o servidor mandou, sem tirar nem pôr
 });
 
 test('ponte: completa a mesma quest de uma vez e espera 1 segundo entre pedidos diferentes', async () => {
@@ -636,4 +650,154 @@ test('atualização leve: guarda só o código, volta ao instalado se ele falhar
   assert.equal(light.pick(dir, installed), null);
   assert.equal(light.pick(dir, { ...installed, version: '1.2.0' }), null);
   assert.equal(fs.existsSync(dir), false);
+});
+
+test('drops: item no limite, no banco ou recusado pelo jogo não é pedido de novo', async (t) => {
+  const { GameState } = require('../src/game-state');
+  const state = new GameState();
+  const fall = (id, name) => { state.onServer({ cmd: 'dropItem', data: { items: { [id]: { ItemID: id, sName: name, iStk: 10, iQty: 1 } } } }); return state.drop(id); };
+  const asked = [];
+  const { manager, notes, emit } = await runPlugin(t, 'aceitar-drops', { itens: ['Cheio', 'Cabe', 'Fechado'] },
+    { drops: { list: async () => state.dropList(), accept: async (id) => asked.push(id) } });
+  state.on('event', (name, data) => emit(name, data));
+  const answer = async (id, bSuccess, more) => { state.onServer({ cmd: 'getDrop', data: { ItemID: id, bSuccess, ...more } }); await settle(); };
+
+  state.onServer({ cmd: 'loadBank', data: { items: [{ ItemID: 1, CharItemID: 11, iQty: 10, iStk: 10 }, { ItemID: 2, CharItemID: 12, iQty: 9, iStk: 10 }] } });
+  assert.equal(fall(1, 'Cheio').full, true);
+  fall(1, 'Cheio');
+  assert.equal(fall(2, 'Cabe').full, false);
+  await settle();
+  assert.deepEqual(asked, [2]);
+  assert.equal(notes.filter((n) => n.startsWith('Cheio')).length, 1); // avisa uma vez só
+  await answer(2, 1, { bBank: 1, iQty: 1 }); // foi para o banco e completou o limite
+  assert.equal(fall(2, 'Cabe').full, true);
+
+  // Banco ainda não aberto: pede uma vez, o jogo recusa, e não insiste.
+  fall(3, 'Fechado');
+  await settle();
+  await answer(3, 0);
+  for (let i = 0; i < 5; i++) fall(3, 'Fechado');
+  await settle();
+  assert.deepEqual(asked, [2, 3]);
+  manager.press('F9'); // a tecla tenta de novo só o recusado
+  await settle();
+  assert.deepEqual(asked, [2, 3, 3]);
+  await answer(3, 0);
+  state.onServer({ cmd: 'bankFromInv', data: { ItemID: 99, bSuccess: 1 } }); // mexeu no banco: vale tentar
+  fall(3, 'Fechado');
+  await settle();
+  assert.deepEqual(asked, [2, 3, 3, 3]);
+
+  // Desligar e ligar o plugin não esquece a recusa.
+  await answer(3, 0);
+  const again = [];
+  const second = await runPlugin(t, 'aceitar-drops', { itens: ['Fechado'] },
+    { drops: { list: async () => state.dropList(), accept: async (id) => again.push(id) } });
+  second.emit('drop', fall(3, 'Fechado'));
+  await settle();
+  assert.deepEqual(again, []);
+
+  // Tirou do banco e gastou: o item que estava no limite volta a ser aceito.
+  state.onServer({ cmd: 'bankToInv', data: { ItemID: 1 } });
+  state.onServer({ cmd: 'turnIn', data: { sItems: '1:4' } });
+  assert.equal(fall(1, 'Cheio').full, false);
+  await settle();
+  assert.equal(asked.at(-1), 1);
+});
+
+test('aceitar drops: em um launcher antigo, sem os avisos de limite, também não insiste', async (t) => {
+  const asked = [];
+  const { emit } = await runPlugin(t, 'aceitar-drops', { itens: ['Osso'] }, { drops: { list: async () => [], accept: async (id) => asked.push(id) } });
+  const bone = { id: 1, name: 'Osso', qty: 1 };
+  emit('drop', bone);
+  await settle();
+  emit('drop:result', { id: 1, name: 'Osso', ok: false });
+  emit('drop', bone);
+  await settle();
+  assert.deepEqual(asked, [1]);
+});
+
+test('drops: trocar de conta esquece o limite, as recusas e os pedidos sem resposta da outra', async (t) => {
+  const { GameState } = require('../src/game-state');
+  const state = new GameState();
+  const asked = [];
+  const { emit } = await runPlugin(t, 'aceitar-drops', { itens: ['Cheio', 'Recusado', 'Perdido'] },
+    { drops: { list: async () => state.dropList(), accept: async (id) => asked.push(id) } });
+  state.on('event', (name, data) => emit(name, data));
+  const names = { 1: 'Cheio', 2: 'Recusado', 3: 'Perdido' };
+  const fall = async (id) => { state.onServer({ cmd: 'dropItem', data: { items: { [id]: { ItemID: id, sName: names[id], iStk: 10, iQty: 1 } } } }); await settle(); };
+
+  // Conta A: item 1 cheio, item 2 recusado e item 3 pedido, mas a conta saiu antes da resposta.
+  state.onServer({ cmd: 'loadBank', data: { items: [{ ItemID: 1, CharItemID: 5, iQty: 10 }] } });
+  await fall(1);
+  await fall(2);
+  state.onServer({ cmd: 'getDrop', data: { ItemID: 2, bSuccess: 0 } });
+  await fall(3);
+  assert.deepEqual(asked, [2, 3]);
+
+  state.reset(); // bridge.js faz isto em toda conexão nova
+  asked.length = 0;
+  const now = Date.now;
+  t.after(() => { Date.now = now; });
+  Date.now = () => now() + 11000;
+  for (const id of [1, 2, 3]) await fall(id);
+  assert.deepEqual(asked, [1, 2, 3]);
+});
+
+test('drops: a recusa do jogo diz quantos há no banco, sem abrir o banco', async (t) => {
+  const { GameState } = require('../src/game-state');
+  const state = new GameState();
+  const asked = [];
+  const { manager, notes, emit } = await runPlugin(t, 'aceitar-drops', { itens: ['Capa'] },
+    { drops: { list: async () => state.dropList(), accept: async (id) => asked.push(id) } });
+  state.on('event', (name, data) => emit(name, data));
+  const fall = async () => { state.onServer({ cmd: 'dropItem', data: { items: { 7: { ItemID: 7, sName: 'Capa', iStk: 1, iQty: 1 } } } }); await settle(); };
+  await fall();
+  // Resposta real do jogo para um equipamento que já está no banco.
+  state.onServer({ cmd: 'getDrop', data: { cmd: 'getDrop', ItemID: 7, bSuccess: 0, showDrop: 1, bBank: 1, iQty: 0, iQtyNow: 1 } });
+  assert.equal(state.drop(7).full, true);
+  for (let i = 0; i < 5; i++) await fall();
+  state.onServer({ cmd: 'bankFromInv', data: { ItemID: 99, bSuccess: 1 } }); // mexer em outro item não faz pedir de novo
+  await fall();
+  manager.press('F9');
+  await settle();
+  assert.deepEqual(asked, [7]);
+  assert.deepEqual(notes.filter((n) => n.startsWith('Capa')), ['Capa: você já tem o máximo, então não vou pegar.']);
+});
+
+test('drops: ao abrir espaço, os que já esperavam são pedidos na hora, uma vez', async (t) => {
+  const { GameState } = require('../src/game-state');
+  const state = new GameState();
+  const asked = [];
+  const { manager, emit } = await runPlugin(t, 'aceitar-drops', { itens: ['Tecido', 'Capa'] },
+    { drops: { list: async () => state.dropList(), accept: async (id) => asked.push(id) } });
+  state.on('event', (name, data) => emit(name, data));
+  const send = async (cmd, data) => { state.onServer({ cmd, data }); await settle(); };
+  const fall = (id, sName, iStk) => send('dropItem', { items: { [id]: { ItemID: id, sName, iStk, iQty: 1 } } });
+
+  // Cheio no banco e dois na tela; o jogador retira e exclui o item, sem cair outro.
+  await send('loadBank', { items: [{ ItemID: 5, CharItemID: 50, iQty: 6 }] });
+  await fall(5, 'Tecido', 6);
+  await fall(5, 'Tecido', 6);
+  await send('bankToInv', { ItemID: 5 });
+  assert.deepEqual(asked, []);
+  await send('removeItem', { CharItemID: 50, iQty: 6 });
+  assert.deepEqual(asked, [5]);
+  await send('getDrop', { ItemID: 5, bSuccess: 1, bBank: 0, iQty: 2, iQtyNow: 2, CharItemID: 51 });
+
+  // Recusado por falta de espaço: vender algo faz tentar de novo, e só uma vez.
+  await fall(8, 'Capa', 1);
+  await send('getDrop', { ItemID: 8, bSuccess: 0, bBank: 0 });
+  await send('addItems', { items: { 5: { iQty: 1, iQtyNow: 3 } } });
+  assert.deepEqual(asked, [5, 8]);
+  await send('sellItem', { ItemID: 5, iQty: 1 });
+  await send('sellItem', { ItemID: 5, iQty: 1 });
+  assert.deepEqual(asked, [5, 8, 8]);
+
+  // Com "Aceitar sozinho" desligado, abrir espaço não pega nada.
+  await send('getDrop', { ItemID: 8, bSuccess: 0, bBank: 0 });
+  manager.setSetting('aceitar-drops', 'automatico', false);
+  await settle();
+  await send('sellItem', { ItemID: 5, iQty: 1 });
+  assert.deepEqual(asked, [5, 8, 8]);
 });

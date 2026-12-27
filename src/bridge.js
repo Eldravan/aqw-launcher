@@ -126,7 +126,10 @@ class Bridge extends EventEmitter {
   }
 
   async acceptDrop(id, gap) {
-    const check = () => { if (!this.state.drops.has(id)) throw new Error('Esse item não está na lista de drops.'); };
+    const check = () => {
+      if (!this.state.drops.has(id)) throw new Error('Esse item não está na lista de drops.');
+      if (this.state.isTaking(id)) throw new Error('O jogador já pediu esse item.');
+    };
     check();
     await this.#send('getDrop', [id], check, gap);
   }

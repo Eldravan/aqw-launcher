@@ -1,6 +1,6 @@
 # Doomgate: guia para outro agente
 
-Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 1.0.5. A lista completa de funções e eventos fica no [README](README.md).
+Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 1.0.6. A lista completa de funções e eventos fica no [README](README.md).
 
 ## 1. O que é
 
@@ -199,7 +199,8 @@ Modelos: [aceitar-drops](plugins/aceitar-drops/icon.svg) (saco e ✓), [entregar
 - Uma opção `key` só funciona com o jogo conectado e na frente.
 - Se o plugin age sozinho, dê a opção de desligar o automático e usar só a tecla, como fazem `entregar-quest` e `aceitar-drops`.
 - Escute `settings` para aplicar mudanças na hora.
-- `drops.accept` e `quests.complete` podem falhar: use `try/catch`. O resultado real chega em `drop:result` e `quest:result`.
+- `drops.accept` e `quests.complete` podem falhar: use `try/catch`. O resultado real chega em `drop:result` e `quest:result`. Se o jogo recusar um drop, não peça de novo a cada vez que ele cair.
+- A partir da 1.0.6, cada drop traz `full` (o jogador já tem o máximo, no inventário ou no banco) e `refused` (o jogo já recusou, e nada mudou desde então). Em um launcher antigo, os dois vêm vazios. Quando um drop que espera deixa de estar assim, chega o evento `drop:free`, com o drop.
 - O launcher espera entre os pedidos dos plugins, para não derrubar o FPS: 1 segundo, ou o valor da opção `delay` do plugin, se ele tiver uma. A cada pedido, soma também de 100 a 1000 ms sorteados, com os curtos mais comuns (`JITTER` em `bridge.js`). Ele aplica sozinho, não precisa pôr espera no plugin. Completar a mesma quest várias vezes é um pedido só.
 - Os limites do jogo continuam valendo, qualquer que seja a espera: 400 ms entre drops e 1250 ms entre quests (`COOLDOWN` em `bridge.js`).
 - Guarde o que já foi pedido, para não pedir duas vezes.
@@ -251,7 +252,7 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 2. Copie o projeto para uma pasta de caminho curto e rode `npm run dist:win` lá.
 3. Teste o programa gerado com um perfil vazio.
 4. Envie o instalador solto, para a atualização completa. Envie também `dist/win-unpacked/resources/app.asar` com o nome `AQW-Launcher-<versão>-codigo-electron-<versão do Electron>.asar`, para a atualização leve, menos quando `boot.js` ou `light.js` tiverem mudado. Monte também o zip com o instalador, `LEIA-ME.txt` (parta do que está no zip da versão anterior) e `plugins/`. Monte também um zip por plugin, com o nome da pasta (`aceitar-drops.zip`) e os arquivos direto na raiz, para o "Extrair Tudo" do Windows criar a pasta certa. Junte as pastas de todos em `todos-os-plugins.zip`. Os botões do [hub](plugins/README.md) apontam para a versão mais recente, então toda versão precisa ter todos esses zips.
-5. Acrescente a versão no histórico deste guia.
+5. Acrescente a versão no histórico deste guia. Se for a correção de um bug, abra antes um issue com o que acontece, como repetir e a causa, ponha o link no histórico e escreva `Closes #<número>` no commit.
 6. Envie o código, crie a versão no GitHub e baixe sem login para comparar o arquivo.
 
 ## 5. Problemas já resolvidos
@@ -266,6 +267,8 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 | Clique no botão não faz nada com o jogo na frente | O Windows só entrega o soltar do mouse; usar `mouseup`, não `click` |
 | Alt+Enter desencaixa o jogo | O motor estica só a janela dele; o launcher captura a tecla e entra ele mesmo em tela cheia |
 | Banco do jogo abria vazio | O jogo pede os itens por HTTP, em `/game/api/char/bank`, com os cabeçalhos `ccid` e `token`, e `mirror.js` só repassava três cabeçalhos fixos; agora repassa todos, menos os que só valem no PC (`LOCAL_HEADERS`). Não grave o valor deles. A lista é anotada só na memória, para o item retirado contar para as quests: não faça pedidos ao banco nem mude a resposta |
+| Aceitar drops pedia sem parar um item já no limite | Com o item cheio no banco, o jogo continua dropando e recusa cada pedido. `game-state.js` compara a quantidade com o `iStk` do item; antes de o jogador abrir o banco, vale a primeira recusa: `getDrop` com `bSuccess: 0`, `bBank: 1` e `iQtyNow`, a quantidade no banco |
+| Clique no ícone "sempre aceitar" pedia o item duas vezes | O clique entra na lista, e o plugin pedia o mesmo item junto com o jogo; `acceptDrop` agora recusa enquanto o pedido do jogador espera resposta (`isTaking`) |
 | Ícone "sempre aceitar" aparecia com fade | O Windows anima a janela ao mostrar, cerca de 0,2 s, e desligar isso com `DWMWA_TRANSITIONS_FORCEDISABLED` não funcionou; a janela fica aberta e `embed.js` só muda a opacidade, sem passar pelo Electron |
 | Atividade sumia ao reabrir | Ficava só na memória; agora vai para `atividade.json`, no perfil |
 | Launcher poderia não abrir depois de atualizar | O instalador baixado ainda estava em uso ao ser apagado; `updater.js` ignora esse erro e tenta de novo depois |
@@ -283,7 +286,7 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 - Confirmar no jogo que a quest completa com um item retirado do banco. A leitura da lista e a contagem do item retirado já funcionaram no jogo.
 - Confirmar no jogo a sala privada do Sugerir mapas.
 - Testar a atualização leve com uma versão publicada. Ela já funcionou com um programa de teste e um servidor local, também com código quebrado.
-- Confirmar no jogo o ícone "sempre aceitar" instantâneo.
+- Confirmar no jogo que o Aceitar drops pede só uma vez um item cheio com o banco ainda não aberto, e que o clique no botão azul gera um pedido só. Já funcionou com o banco aberto, em equipamentos e em item que acumula, e ao abrir espaço para os drops que esperavam.
 - Atualizar o launcher instalado e ver os plugins trocados ao reabrir. As duas partes já funcionaram separadas.
 - Confirmar o ícone "sempre aceitar" em tela cheia e com a lista cheia de drops. Ele já funcionou no jogo.
 - Testar o gancho do `/join` com outros antivírus. As sugestões já funcionaram no jogo.
@@ -293,6 +296,10 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 - Testar o botão **Atualizar** com uma versão publicada e o jogo aberto. Ele já funcionou com um programa de teste e um servidor local.
 
 ## 8. Histórico
+
+**1.0.6**
+- Aceitar drops 1.3.0: não pede item que já está no limite nem insiste em item recusado, e pega na hora os drops que esperavam quando abre espaço ([issue 1](https://github.com/Eldravan/aqw-launcher/issues/1)).
+- O ícone "sempre aceitar" não gera mais um pedido em dobro.
 
 **1.0.5**
 - Atualização leve: baixa só o nosso código e reabre, sem reinstalar. Vale para quem já está na 1.0.5.

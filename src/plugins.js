@@ -12,7 +12,7 @@ const PERMISSIONS = {
   maps: 'Sugerir mapas quando você escreve /join',
 };
 const EVENT_PERMISSION = {
-  drop: 'drops', 'drop:result': 'drops',
+  drop: 'drops', 'drop:result': 'drops', 'drop:free': 'drops',
   'quest:accepted': 'quests', 'quest:ready': 'quests', 'quest:result': 'quests',
   chat: 'chat', map: null,
 };
@@ -214,7 +214,7 @@ class PluginManager extends EventEmitter {
     switch (method) {
       case 'settings': return this.settings(id);
       case 'notify': this.emit('notify', { plugin: plugin.name, text: String(arg).slice(0, 200) }); return true;
-      case 'drops.list': need('drops'); return [...this.state.drops.values()];
+      case 'drops.list': need('drops'); return this.state.dropList();
       case 'drops.accept': need('drops'); await this.bridge.acceptDrop(Number(arg), this.#delay(id)); return true;
       case 'quests.list': need('quests'); return [...this.state.active].map((q) => this.state.quest(q)).filter(Boolean);
       case 'quests.complete': need('quests'); await this.bridge.completeQuest(Number(arg), this.#delay(id)); return true;
