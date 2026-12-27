@@ -16,6 +16,8 @@ small { font-size:12px; color:var(--dim); }
 button { font:inherit; color:inherit; cursor:pointer; }
 button:disabled { cursor:default; filter:grayscale(.8) brightness(.7); }
 .red { min-width:76px; min-height:28px; padding:0 12px; border:0 solid; border-image:url(art/button.svg) 13 14 fill / 9px 10px; background:none; font-weight:700; line-height:28px; white-space:nowrap; -webkit-text-stroke:3px #000; paint-order:stroke fill; }
+#rescan { flex:none; min-width:0; width:46px; padding:0; }
+#rescan img { display:block; width:19px; height:19px; margin:auto; }
 .red:hover:not(:disabled) { filter:brightness(1.2); }
 .red:active:not(:disabled) { filter:brightness(.85); }
 
@@ -58,7 +60,7 @@ aside { flex:none; width:242px; display:flex; flex-direction:column; gap:8px; }
 #list .current button { color:#fff; }
 #list :focus-visible { outline-offset:-2px; }
 #list .error button, p.error { color:var(--red); }
-#tools { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+#tools { display:grid; grid-template-columns:1fr auto; gap:8px; }
 #detail { flex:1; min-width:0; overflow-y:auto; padding-right:8px; }
 #detail p { margin:0 2px 8px; color:#cfcfcf; overflow-wrap:anywhere; }
 #detail p.about { font-size:12px; color:var(--dim); }
@@ -111,3 +113,7 @@ h2::after { content:""; flex:1; min-width:20px; height:1px; background:linear-gr
 #always.over svg { filter:brightness(1.35); }
 #tip { position:absolute; left:50%; bottom:calc(100% + 5px); transform:translateX(-50%); padding:2px 8px; border:1px solid #b98127; border-radius:5px; background:#0d0e10f2; font-size:12px; white-space:nowrap; visibility:hidden; }
 #always.over #tip { visibility:visible; }
+
+/* "Configurações" na tela de login; --s é a escala do palco, e o tamanho é o mesmo de main.js */
+#config { position:absolute; inset:0 auto auto 0; display:flex; align-items:center; justify-content:center; gap:calc(var(--s, 1) * 6px); width:calc(var(--s, 1) * 150px); height:calc(var(--s, 1) * 34px); padding:0; border-image-width:calc(var(--s, 1) * 9px) calc(var(--s, 1) * 10px); font-size:calc(var(--s, 1) * 13.500px); line-height:1; }
+#config img { width:calc(var(--s, 1) * 20px); height:calc(var(--s, 1) * 20px); }

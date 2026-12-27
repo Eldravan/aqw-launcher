@@ -123,6 +123,7 @@ function settingField(plugin, def) {
 let plugins = [];
 let tab = 'plugins';
 let version = '';
+let update = { step: 'idle' }; // busca de versão nova
 let selected = null; // o plugin aberto à direita
 let engine = {}; // launcher da Artix: caminho e se está aberto
 let activity = [];
@@ -171,11 +172,30 @@ function drawActivity() {
   $('detail').replaceChildren(activity.length ? log : el('p', { textContent: 'Nada por enquanto. Os avisos dos plugins aparecem aqui.' }));
 }
 
+function updateField() {
+  const [text, label, action] = {
+    idle: ['Procura uma versão nova no GitHub.', 'Verificar', launcher.checkUpdate],
+    checking: ['Procurando…', 'Verificar'],
+    current: ['Você já tem a versão mais recente.', 'Verificar', launcher.checkUpdate],
+    found: update.install
+      ? [`Versão ${update.version} disponível. O jogo fecha durante a instalação, e o launcher abre de novo sozinho.`, 'Atualizar', launcher.installUpdate]
+      : [`Versão ${update.version} disponível. Aqui não dá para instalar sozinho: baixe na página do GitHub.`, 'Abrir página', launcher.openRelease],
+    downloading: [`Baixando a versão ${update.version}: ${update.percent}%`, 'Atualizar'],
+    installing: ['Instalando. O launcher já abre de novo.', 'Atualizar'],
+    error: [`Não deu para atualizar: ${update.text}.`, 'Tentar de novo', launcher.checkUpdate],
+  }[update.step];
+  const message = el('small', { textContent: text });
+  message.setAttribute('role', 'status');
+  return el('div', { className: 'setting row' }, el('span', {}, 'Atualizar o launcher', message),
+    el('button', { className: 'red', textContent: label, disabled: !action, onclick: () => action() }));
+}
+
 function drawLauncher() {
   const change = el('button', { className: 'red', textContent: engine.path ? 'Trocar' : 'Escolher', onclick: () => launcher.chooseEngine() });
   const about = 'O programa oficial da Artix, que abre o jogo. Só troque se ele mudou de pasta ou de versão.'
     + (engine.running ? ' Ao trocar, o jogo fecha e abre de novo.' : '');
   $('detail').replaceChildren(el('div', { className: 'setting row' }, el('span', {}, 'Launcher da Artix', el('small', { textContent: about }), el('small', { textContent: engine.path ?? 'Nenhum escolhido.' })), change),
+  updateField(),
   el('div', { className: 'setting' }, `AQW Launcher ${version}`, el('small', {
     textContent: 'Launcher não oficial de AdventureQuest Worlds com suporte a plugins. Ele abre o jogo pelo programa da Artix, e cada recurso extra é um plugin que você liga, configura ou cria.',
   })));
@@ -189,7 +209,7 @@ function drawDetail() {
   if (tab === 'launcher') { drawLauncher(); return; }
   const plugin = plugins.find((p) => p.id === selected);
   if (!plugin) {
-    $('detail').replaceChildren(el('p', { textContent: 'Nenhum plugin instalado. Abra a pasta, coloque a pasta do plugin lá dentro e clique em "Procurar".' }));
+    $('detail').replaceChildren(el('p', { textContent: 'Nenhum plugin instalado. Abra a pasta, coloque a pasta do plugin lá dentro e clique nas duas setinhas ao lado.' }));
     return;
   }
   const parts = [el('h2', { textContent: plugin.name })];
@@ -209,6 +229,10 @@ function render(state) {
   $('status').textContent = online ? 'Conectado ao jogo' : running ? 'Jogo aberto' : 'Jogo fechado';
   if (engine.path !== state.engine || engine.running !== running) {
     engine = { path: state.engine, running };
+    if (tab === 'launcher') drawLauncher();
+  }
+  if (JSON.stringify(update) !== JSON.stringify(state.update)) {
+    update = state.update;
     if (tab === 'launcher') drawLauncher();
   }
   const news = state.activity[0]?.time !== activity[0]?.time || state.activity.length !== activity.length;

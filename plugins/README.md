@@ -17,7 +17,7 @@ Os plugins funcionam dentro do [AQW Launcher](../README.md). A versão para Linu
 1. Clique no zip com o botão direito e em **Extrair Tudo**.
 2. No launcher, abra a janela de plugins e clique em **Abrir pasta**.
 3. Coloque lá a pasta do plugin. Se baixou todos, copie as pastas que estão dentro de `todos-os-plugins`.
-4. Clique em **Procurar** e ligue os que for usar.
+4. Clique no botão das **duas setinhas**, ao lado de **Abrir pasta** (na versão 1.0.0, **Procurar**), e ligue os que for usar.
 
 Para atualizar um plugin, faça o mesmo e substitua os arquivos. Suas opções continuam.
 

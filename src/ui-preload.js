@@ -11,6 +11,9 @@ contextBridge.exposeInMainWorld('launcher', {
   capturingKey: call('capturing-key'),
   rescan: call('rescan'),
   openFolder: call('open-folder'),
+  checkUpdate: call('check-update'),
+  installUpdate: call('install-update'),
+  openRelease: call('open-release'),
   togglePlugins: call('toggle-plugins'),
   closePlugins: call('close-plugins'),
   on: (name, fn) => {

@@ -1,4 +1,5 @@
 'use strict';
+const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { app, BrowserWindow, Menu, dialog, globalShortcut, ipcMain, protocol, screen, session, shell } = require('electron');
@@ -11,6 +12,7 @@ const { PluginManager } = require('./plugins');
 const { createQuestLog } = require('./quest-log');
 const { Suggester } = require('./suggest');
 const { createTyping } = require('./typing');
+const { Updater } = require('./updater');
 const { WikiMaps } = require('./wiki-maps');
 
 const UI_DIR = path.join(__dirname, '..', 'ui');
@@ -31,9 +33,10 @@ if (!app.requestSingleInstanceLock()) app.quit();
 let win;
 let manager; // janela de plugins, criada no primeiro uso
 let badge = null; // botão redondo sobre o jogo; sem foco, para não tirar o teclado dele
+let configButton = null; // "Configurações", na tela de login; sem foco
 let dropIcon = null; // "sempre aceitar" na lista de drops do jogo; sem foco
 let popup = null; // sugestões de mapas em cima do chat; sem foco
-const uiWindows = () => [win, manager, badge, popup, dropIcon].filter((w) => w && !w.isDestroyed());
+const uiWindows = () => [win, manager, badge, configButton, popup, dropIcon].filter((w) => w && !w.isDestroyed());
 const toUi = (name, data) => { for (const w of uiWindows()) w.webContents.send(`ui:${name}`, data); };
 
 function createConfig(file) {
@@ -124,6 +127,16 @@ app.whenReady().then(async () => {
     bridge, fetch: (url, init) => game.fetch(url, init),
   });
   const engine = new Engine(userData);
+  const updater = new Updater({
+    version: app.getVersion(), dir: path.join(userData, 'atualizacao'), fetch: (url, init) => fetch(url, init),
+    canInstall: process.platform === 'win32' && app.isPackaged,
+    // O instalador espera o launcher fechar, instala por cima e abre de novo.
+    run: (file) => new Promise((resolve, reject) => {
+      const child = spawn(file, ['/S', '--updated', '--force-run'], { detached: true, stdio: 'ignore' });
+      child.once('error', () => reject(new Error('o Windows não deixou abrir o instalador')));
+      child.once('spawn', () => { child.unref(); resolve(); win?.close(); });
+    }),
+  });
   await mirror.listen();
 
   let online = false;
@@ -139,7 +152,7 @@ app.whenReady().then(async () => {
   } catch { /* nenhum aviso ainda */ }
   const snapshot = () => ({
     engine: config.engine, running: engine.running, online,
-    version: app.getVersion(), embedded: Boolean(embedder), plugins: plugins.list(), recentDrops, activity,
+    version: app.getVersion(), update: updater.state, embedded: Boolean(embedder), plugins: plugins.list(), recentDrops, activity,
   });
   const refresh = () => toUi('state', snapshot());
   const note = (text, plugin = 'Launcher') => {
@@ -149,6 +162,7 @@ app.whenReady().then(async () => {
     refresh();
   };
 
+  updater.on('change', refresh);
   plugins.on('notify', (n) => note(n.text, n.plugin));
   // As teclas só valem com o jogo conectado e na frente; fora dele, ficam livres para o Windows.
   const refused = new Set();
@@ -199,6 +213,22 @@ app.whenReady().then(async () => {
   // Ícone "sempre aceitar": o clique aceita o drop pelo botão do jogo, e o pedido que o jogo
   // manda em seguida diz qual foi o item.
   let alwaysUntil = 0;
+  // Jogando, o botão redondo, junto do retrato. No login, o "Configurações". Na escolha do
+  // servidor e nas cutscenes não há retrato nem painel de login, então não aparece nenhum.
+  let view = '';
+  const syncBadge = (again = false) => {
+    const next = online ? 'jogo' : 'login';
+    if (next === view && !again) return;
+    view = next;
+    badge?.hide();
+    configButton?.hide();
+    embedder?.look(view);
+  };
+  const onView = (name, visible) => {
+    if (name !== view) return; // resposta de antes da troca
+    const button = view === 'jogo' ? badge : configButton;
+    if (visible && engine.running) button?.showInactive(); else button?.hide();
+  };
   const syncDrops = () => embedder?.drops(online && plugins.takesDrops ? dropIcon?.getNativeWindowHandle() : null);
   const onDrop = (what) => {
     if (what === 'always') { alwaysUntil = Date.now() + 2000; return; }
@@ -216,7 +246,7 @@ app.whenReady().then(async () => {
   plugins.on('change', syncDrops);
   plugins.on('keys', syncKeys);
   plugins.on('change', () => { refresh(); syncKeys(); });
-  bridge.on('status', (value) => { online = value; refresh(); syncKeys(); syncTyping(); syncDrops(); });
+  bridge.on('status', (value) => { online = value; refresh(); syncKeys(); syncTyping(); syncDrops(); syncBadge(); });
   state.on('event', (name, drop) => {
     if (name !== 'drop' || !drop.name) return;
     const old = recentDrops.indexOf(drop.name);
@@ -230,7 +260,7 @@ app.whenReady().then(async () => {
   mirror.on('game-loading', () => embedder?.game(engine.pid));
   engine.on('exit', (problem, log) => {
     online = false;
-    badge?.hide();
+    syncBadge(true);
     syncKeys();
     syncTyping();
     if (problem) { console.warn('[motor]', problem, log); note(problem); }
@@ -277,6 +307,9 @@ app.whenReady().then(async () => {
   fromUi('rescan', () => plugins.scan());
   fromUi('toggle-plugins', () => toggleManager());
   fromUi('close-plugins', () => hideManager());
+  fromUi('check-update', () => updater.check());
+  fromUi('install-update', () => updater.install());
+  fromUi('open-release', () => shell.openExternal('https://github.com/Eldravan/aqw-launcher/releases/latest'));
   fromUi('open-folder', () => shell.openPath(pluginsDir));
   ipcMain.handle('plugin:call', async (event, method, arg) => {
     try { return { value: await plugins.call(pluginWindows.get(event.sender.id), String(method), arg) }; }
@@ -336,7 +369,10 @@ app.whenReady().then(async () => {
     const size = 21 * Math.min(width / 960, height / 550);
     badge.setShape([{ x: 0, y: 0, width: Math.ceil(size), height: Math.ceil(size) }]);
     badge.webContents.send('ui:size', size);
-    dropIcon?.webContents.send('ui:size', size / 21);
+    const scale = size / 21;
+    dropIcon?.webContents.send('ui:size', scale);
+    configButton?.setShape([{ x: 0, y: 0, width: Math.ceil(150 * scale), height: Math.ceil(34 * scale) }]);
+    configButton?.webContents.send('ui:size', scale);
   };
   win.on('resize', sizeBadge);
   // Logo acima da caixa do chat, nas medidas do palco do jogo (960x550, centralizado).
@@ -373,14 +409,24 @@ app.whenReady().then(async () => {
     badge.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     badge.loadURL('launcher://app/button.html').then(sizeBadge);
     badge.on('closed', () => { badge = null; });
+    configButton = new BrowserWindow({
+      parent: win, width: 620, height: 150, show: false, frame: false, transparent: true, hasShadow: false, thickFrame: false,
+      resizable: false, focusable: false, skipTaskbar: true, webPreferences: { ...uiPreferences, backgroundThrottling: false },
+    });
+    lockDown(configButton.webContents);
+    configButton.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    configButton.loadURL('launcher://app/config.html').then(sizeBadge);
+    configButton.on('closed', () => { configButton = null; });
     embedder = createEmbedder(win.getNativeWindowHandle(), {
-      onEmbedded: () => { console.log('[janela] jogo preso à janela do launcher'); sizeBadge(); badge?.showInactive(); },
+      onEmbedded: () => { console.log('[janela] jogo preso à janela do launcher'); sizeBadge(); },
       onDrop,
+      onView,
       onActive: (value) => { active = value; syncKeys(); },
       onProblem: (text) => {
         console.warn('[janela]', text);
         embedder = null;
         badge?.hide();
+        configButton?.hide();
         syncTyping();
         active = true;
         syncKeys();
@@ -401,6 +447,8 @@ app.whenReady().then(async () => {
     fs.watch(pluginsDir, { recursive: true }, () => { clearTimeout(reload); reload = setTimeout(() => plugins.scan(), 500); });
   }
   if (badge) embedder?.button(badge.getNativeWindowHandle());
+  if (configButton) embedder?.config(configButton.getNativeWindowHandle());
+  syncBadge(true);
   plugins.scan();
   await win.loadURL('launcher://app/');
   play();

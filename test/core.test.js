@@ -370,9 +370,13 @@ test('drops: "sempre aceitar" entra só na lista de plugins ligados, sem repetir
 test('plugins que acompanham o launcher têm README e ícone', () => {
   const root = path.join(__dirname, '..', 'plugins');
   const hub = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+  const lines = (text) => text.trim().split(/\r?\n/).slice(0, 3);
+  const frame = lines(fs.readFileSync(path.join(__dirname, '..', 'AGENTS.md'), 'utf8').split('### Ícone do plugin')[1].match(/```svg\r?\n(<svg[\s\S]*?<\/svg>)/)[1]);
   for (const { name: id } of fs.readdirSync(root, { withFileTypes: true }).filter((entry) => entry.isDirectory())) {
     assert.ok(hub.includes(`/releases/latest/download/${id}.zip`), `${id}: falta no hub (plugins/README.md)`);
     assert.ok(readManifest(path.join(root, id)).icon, `${id}: falta o ícone`);
+    const icon = path.join(root, id, 'icon.svg');
+    assert.ok(fs.existsSync(icon) && lines(fs.readFileSync(icon, 'utf8')).join() === frame.join(), `${id}: o ícone precisa ser um icon.svg feito sobre a base do AGENTS.md`);
     assert.ok(fs.existsSync(path.join(root, id, 'README.md')), `${id}: falta o README.md`);
   }
 });
@@ -394,4 +398,59 @@ test('o exemplo do guia no README funciona', async (t) => {
   events.drop({ id: 1, name: 'Bone', qty: 1 });
   events.drop({ id: 1, name: 'Bone', qty: 2 });
   assert.deepEqual(notes, ['Bone: 1', 'Bone: 3']);
+});
+
+test('atualização: compara versões, confere o arquivo e só então instala', async (t) => {
+  const { Updater, isNewer } = require('../src/updater');
+  assert.equal(isNewer('v1.10.0', '1.9.3'), true);
+  assert.equal(isNewer('1.0.0', '1.0.0'), false);
+  assert.equal(isNewer('0.9.9', '1.0.0'), false);
+  assert.equal(isNewer('2.0.0-beta', '1.0.0'), false);
+
+  const root = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'aqw-'));
+  t.after(() => fs.rmSync(root, { recursive: true }));
+  const good = Buffer.from('instalador de mentira');
+  const base = 'https://github.com/Eldravan/aqw-launcher/releases/download/v1.2.0/';
+  const release = (change = {}) => ({ tag_name: 'v1.2.0', assets: [{
+    name: 'AQW-Launcher-1.2.0-instalador.exe', size: good.length, browser_download_url: `${base}AQW-Launcher-1.2.0-instalador.exe`,
+    digest: `sha256:${require('node:crypto').createHash('sha256').update(good).digest('hex')}`, ...change }] });
+  const make = ({ version = '1.0.0', canInstall = true, info = release(), body = good, status = 200 } = {}) => {
+    const ran = [];
+    const updater = new Updater({ version, canInstall, dir: path.join(root, 'atualizacao'), run: async (file) => { ran.push(fs.readFileSync(file)); },
+      fetch: async (url) => (url.startsWith('https://api.') ? new Response(JSON.stringify(info), { status }) : new Response(body)) });
+    return { updater, ran };
+  };
+
+  let { updater, ran } = make();
+  const steps = [];
+  updater.on('change', () => steps.push(updater.state.step));
+  await updater.install(); // sem procurar antes, não faz nada
+  await updater.check();
+  await updater.install();
+  assert.deepEqual([...new Set(steps)], ['checking', 'found', 'downloading', 'installing']);
+  assert.deepEqual(ran, [good]);
+
+  for (const body of [Buffer.from('instalador trocado!!!'), Buffer.from('curto'), Buffer.concat([good, good])]) {
+    ({ updater, ran } = make({ body }));
+    await updater.check();
+    await updater.install();
+    assert.equal(updater.state.step, 'error');
+    assert.equal(ran.length, 0);
+    assert.equal(fs.existsSync(path.join(root, 'atualizacao')), false);
+  }
+
+  ({ updater } = make({ version: '1.2.0' }));
+  await updater.check();
+  assert.equal(updater.state.step, 'current');
+  ({ updater } = make({ status: 403 }));
+  await updater.check();
+  assert.equal(updater.state.step, 'error');
+  // De outro endereço, sem conferência ou fora do instalador: só indica a página.
+  for (const options of [{ info: release({ browser_download_url: 'https://exemplo.com/x.exe' }) }, { info: release({ digest: null }) }, { canInstall: false }]) {
+    ({ updater, ran } = make(options));
+    await updater.check();
+    assert.deepEqual(updater.state, { step: 'found', version: '1.2.0', install: false });
+    await updater.install();
+    assert.equal(ran.length, 0);
+  }
 });

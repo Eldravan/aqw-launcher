@@ -1,6 +1,6 @@
 # AQW Launcher: guia para outro agente
 
-Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 1.0.0. A lista completa de funções e eventos fica no [README](README.md).
+Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 1.0.1. A lista completa de funções e eventos fica no [README](README.md).
 
 ## 1. O que é
 
@@ -31,9 +31,36 @@ Motor da Artix  ⇄  Launcher (espelho + ponte)  ⇄  Servidores da Artix
 | `typing.js` | Windows: percebe `/join` no chat e escreve o nome escolhido com Tab |
 | `suggest.js` | Escolhe os mapas que combinam com o texto |
 | `wiki-maps.js` | Procura mapas novos na AQW Wiki, quando o jogador pede |
+| `updater.js` | Atualiza o launcher instalado pelo GitHub, quando o jogador pede |
 | `quest-log.js` | Registro para testes (`--quest-log`) |
 
-As telas ficam em `ui`: a de abertura (`index.html` e `app.js`), a janela de plugins (`plugins.html` e `plugins.js`) e o botão que a abre (`button.html` e `button.js`). O jogo cobre a janela do launcher inteira, então as duas últimas são janelas próprias. `embed.js` mantém o botão sobre o jogo, no vão do retrato do personagem; o tamanho dele vem de `main.js`.
+### Telas e botões
+
+O jogo cobre a janela do launcher inteira. Por isso, tudo que aparece sobre ele é uma janela própria, criada em `main.js`. As páginas ficam em `ui`:
+
+| Arquivos | O que é |
+| --- | --- |
+| `index.html`, `app.js` | Abertura: escolher o launcher da Artix na primeira vez |
+| `plugins.html`, `plugins.js` | Janela de plugins, com as abas Plugins, Atividade e Launcher |
+| `button.html`, `button.js` | Botão redondo, junto do retrato do personagem |
+| `config.html`, `config.js` | Botão **Configurações**, no canto de baixo do login |
+| `drop.html`, `drop.js` | Ícone "sempre aceitar" nos drops |
+| `suggest.html`, `suggest.js` | Lista de mapas do `/join` |
+
+Os dois botões abrem a mesma janela de plugins. Quando cada um aparece:
+
+| Tela do jogo | Botão |
+| --- | --- |
+| Login | Configurações |
+| Escolha do servidor | Nenhum |
+| Jogando | Redondo |
+| Cutscene | Nenhum |
+
+O jogo não avisa em que tela está. `main.js` sabe se a conta está conectada (`view` é `login` ou `jogo`), e `embed.js` procura na tela as cores fixas do painel de login (`Login`) ou do retrato (`Portrait`), algumas vezes por segundo. Só olha com o jogo ou o launcher na frente. Se a Artix mudar uma dessas telas, ajuste os pontos ali.
+
+O palco do jogo mede 960x550 e fica centralizado. As posições usam essas medidas e a escala `min(largura / 960, altura / 550)`, para valer em qualquer tamanho e em tela cheia. O tamanho dos botões vem de `main.js` e a posição, de `embed.js`: mude os dois juntos.
+
+Na aba Plugins, o botão das duas setinhas (`rescan`) só lê a pasta de novo. Ele não baixa nada.
 
 ### Sugestões do /join
 
@@ -42,6 +69,12 @@ O chat fica dentro do programa da Artix, então `typing.js` usa um gancho de tec
 ### Ícone "sempre aceitar" nos drops
 
 Aparece na lista Custom Drops do jogo, na linha com o mouse, se um plugin ligado tiver uma opção `list` com `"suggest": "drops"`. O jogo só desenha o ✓ e o ✗ nessa linha, então `embed.js` procura as cores dos dois na tela para saber se a lista está aberta e em que altura pôr o ícone. A janela dele deixa o mouse passar, senão o jogo esconderia os botões. O clique vira um clique no ✓ do jogo, e o `getDrop` que o jogo manda em seguida diz qual foi o item. Se a Artix mudar as cores ou o lugar dos botões, ajuste as medidas em `embed.js`.
+
+### Atualização
+
+`updater.js` lê a versão mais recente no GitHub, baixa o instalador, confere o SHA-256 que o GitHub informa e o abre com `/S --updated --force-run`: ele instala por cima, em silêncio, e reabre o launcher. Só funciona no Windows com o launcher instalado; rodando pelo código, o botão só indica a página. A versão publicada precisa ter o instalador **fora do zip**, com o nome exato `AQW-Launcher-<versão>-instalador.exe`, e uma tag `v1.2.3`. Não mude `appId` nem o nome do produto, ou a atualização vira outro programa. Os plugins do jogador não são trocados: ele baixa os novos no hub.
+
+Para testar sem publicar, gere duas versões de uma cópia com outro `appId`, `productName` e `shortcutName`, e aponte `LATEST` e `DOWNLOADS` da cópia para um servidor local. Com o nome verdadeiro, o teste mexeria no launcher e no atalho de quem usa o computador.
 
 ### Mensagens
 
@@ -64,7 +97,86 @@ Entregue a pasta completa:
 
 - `plugin.json` e `main.js`.
 - `README.md`: o que faz, como usar, opções, o que não faz e permissões. Siga o modelo de [aceitar-drops](plugins/aceitar-drops/README.md).
-- `icon.svg`: quadrado, simples e legível a 30 pixels, desenhado para o plugin. Não copie arte do jogo. Os que acompanham o launcher têm moldura dourada e fundo escuro; copie a moldura de um deles.
+- `icon.svg`: obrigatório, no estilo descrito abaixo.
+
+### Ícone do plugin
+
+**Regra: todo plugin tem um ícone próprio, com a estética dos menus do AdventureQuest Worlds.** Não entregue um plugin sem ele, não repita o ícone de outro e não use emoji nem ícone genérico de internet. É um desenho novo **inspirado** no jogo: não copie nem extraia arte dele.
+
+O estilo: moldura dourada de cantos redondos, fundo escuro e um objeto de fantasia no meio, em cores chapadas e com contorno escuro grosso, como um item do inventário.
+
+1. **Escolha um objeto que explique o plugin** e que faça parte do mundo do jogo: saco de loot, pergaminho, mapa, poção, espada, escudo, moeda, baú, livro. Um só, no máximo com um símbolo por cima.
+2. **Comece por esta base** e não mude a moldura, para todos parecerem do mesmo conjunto:
+
+```svg
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="#ecca55"/><stop offset="1" stop-color="#9a6420"/></linearGradient><radialGradient id="b"><stop stop-color="#4a4a42"/><stop offset="1" stop-color="#17171a"/></radialGradient></defs>
+  <rect x="2" y="2" width="60" height="60" rx="13" fill="url(#g)" stroke="#1c0e05" stroke-width="2"/><rect x="6.500" y="6.500" width="51" height="51" rx="9" fill="url(#b)" stroke="#1c0e05" stroke-width="1.500"/>
+  <!-- o desenho do plugin entra aqui -->
+</svg>
+```
+
+   O que a base já tem, em um quadro de 64x64 em que `0,0` é o canto de cima à esquerda:
+
+   | Parte | Posição e tamanho | Cor |
+   | --- | --- | --- |
+   | Moldura | de 2 a 62, cantos de raio 13 | dourado, de `#ecca55` em cima a `#9a6420` embaixo |
+   | Fundo | de 6.5 a 57.5, cantos de raio 9 | escuro, de `#4a4a42` no meio a `#17171a` nas bordas |
+   | Contornos dos dois | 2 e 1.5 de espessura | `#1c0e05` |
+
+3. **Troque o comentário pelo desenho.** Fique entre 10 e 54, na horizontal e na vertical, com o centro perto de `32,32`. O objeto deve ter pelo menos 36 de largura ou de altura. Use de 2 a 6 formas grandes, desenhadas de trás para a frente: o que vem depois no arquivo fica por cima.
+4. **Contorne cada forma** com `stroke-width` de 1.5 a 2.2 e `stroke-linejoin="round"`, em um tom bem escuro da própria cor, não em preto puro.
+5. **Use poucas cores**, de 2 a 4, desta paleta:
+
+| Uso | Cor | Contorno |
+| --- | --- | --- |
+| Papel e pergaminho | `#ecdcb4`, sombra `#cfae6c` | `#2a1508` |
+| Couro, madeira e ouro | `#c98f3a`, claro `#dca650` | `#2a1508` |
+| Brilho no couro ou ouro | `#f0c878` | sem contorno |
+| Vermelho de destaque | `#c4161a` | `#3a0406` |
+| Verde de "feito" | `#5be01e` | `#0c2a00` |
+
+6. **Se o plugin faz uma tarefa pelo jogador**, como aceitar ou completar, ponha o ✓ verde por último, no canto de baixo à direita. Ele passa um pouco da área do desenho, e é a única forma que pode. Se o plugin só mostra ou sugere algo, não use:
+
+```svg
+<path d="M31 43l5-5 5 6 11-15 5 4-15 21z" fill="#5be01e" stroke="#0c2a00" stroke-width="2.200" stroke-linejoin="round"/>
+```
+
+7. **Não use** texto, letras, fotos, filtros, scripts nem arquivos de fora. O limite é 200 KB, mas um ícone assim fica perto de 2 KB.
+8. **Salve** como `icon.svg` na pasta do plugin e veja a imagem em dois tamanhos: grande e a 30 pixels, que é o da lista. Se não der para reconhecer o objeto a 30 pixels, tire detalhes e aumente as formas.
+
+#### Exemplo completo
+
+Um baú, feito só com os passos acima. Use para entender o estilo, não para copiar o desenho:
+
+```svg
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="#ecca55"/><stop offset="1" stop-color="#9a6420"/></linearGradient><radialGradient id="b"><stop stop-color="#4a4a42"/><stop offset="1" stop-color="#17171a"/></radialGradient></defs>
+  <rect x="2" y="2" width="60" height="60" rx="13" fill="url(#g)" stroke="#1c0e05" stroke-width="2"/><rect x="6.500" y="6.500" width="51" height="51" rx="9" fill="url(#b)" stroke="#1c0e05" stroke-width="1.500"/>
+  <path d="M12 32h40v18H12z" fill="#c98f3a" stroke="#2a1508" stroke-width="2.200" stroke-linejoin="round"/>
+  <path d="M12 32v-7a12 11 0 0 1 12-11h16a12 11 0 0 1 12 11v7z" fill="#dca650" stroke="#2a1508" stroke-width="2.200" stroke-linejoin="round"/>
+  <path d="M18 23a7 6 0 0 1 6-4" fill="none" stroke="#f0c878" stroke-width="3" stroke-linecap="round"/>
+  <path d="M27 27h10v12H27z" fill="#c4161a" stroke="#3a0406" stroke-width="2" stroke-linejoin="round"/>
+</svg>
+```
+
+Ordem das formas: corpo do baú, tampa, brilho e fecho.
+
+#### Confira antes de entregar
+
+- [ ] O arquivo se chama `icon.svg` e está na pasta do plugin.
+- [ ] As três primeiras linhas são iguais às da base.
+- [ ] Dá para entender o que o plugin faz só pelo objeto.
+- [ ] O desenho é novo: não é arte do jogo nem o ícone de outro plugin.
+- [ ] Todas as formas cheias têm contorno escuro, e as cores são da paleta.
+- [ ] Não há texto, letra, emoji, foto, filtro nem script.
+- [ ] O objeto é reconhecível a 30 pixels, ao lado dos outros ícones.
+- [ ] `npm test` passa: ele confere se o ícone existe e usa a base.
+
+Se você não consegue ver imagens, entregue mesmo assim e avise que o ícone precisa ser conferido por uma pessoa.
+
+Modelos: [aceitar-drops](plugins/aceitar-drops/icon.svg) (saco e ✓), [entregar-quest](plugins/entregar-quest/icon.svg) (pergaminho com "!" e ✓) e [sugerir-mapas](plugins/sugerir-mapas/icon.svg) (mapa e marcador).
+
 
 ### Cuidados
 
@@ -112,7 +224,7 @@ npm run dist:win
 | Pasta | O que é |
 | --- | --- |
 | `src/` | Código do launcher |
-| `ui/` | Telas: abertura, janela de plugins e botão. `art/` tem os desenhos (feitos para o launcher, não copiados do jogo) e `fonts/`, a Black Chancery |
+| `ui/` | Telas e botões. `art/` tem os desenhos (feitos para o launcher, não copiados do jogo) e `fonts/`, a Black Chancery |
 | `plugins/` | Plugins que acompanham o launcher. O `README.md` é o hub de download; cada plugin novo ganha uma linha lá |
 | `test/` | Testes |
 
@@ -123,8 +235,9 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 1. Aumente a versão no `package.json` e no `package-lock.json`.
 2. Copie o projeto para uma pasta de caminho curto e rode `npm run dist:win` lá.
 3. Teste o programa gerado com um perfil vazio.
-4. Monte o zip com o instalador, `LEIA-ME.txt` e `plugins/`. Monte também um zip por plugin, com o nome da pasta (`aceitar-drops.zip`) e os arquivos direto na raiz, para o "Extrair Tudo" do Windows criar a pasta certa. Junte as pastas de todos em `todos-os-plugins.zip`. Os botões do [hub](plugins/README.md) apontam para a versão mais recente, então toda versão precisa ter todos esses zips.
-5. Envie o código, crie a versão no GitHub e baixe sem login para comparar o arquivo.
+4. Envie o instalador solto, que é o que o botão **Atualizar** baixa. Monte também o zip com o instalador, `LEIA-ME.txt` (parta do que está no zip da versão anterior) e `plugins/`. Monte também um zip por plugin, com o nome da pasta (`aceitar-drops.zip`) e os arquivos direto na raiz, para o "Extrair Tudo" do Windows criar a pasta certa. Junte as pastas de todos em `todos-os-plugins.zip`. Os botões do [hub](plugins/README.md) apontam para a versão mais recente, então toda versão precisa ter todos esses zips.
+5. Acrescente a versão no histórico deste guia.
+6. Envie o código, crie a versão no GitHub e baixe sem login para comparar o arquivo.
 
 ## 5. Problemas já resolvidos
 
@@ -137,6 +250,9 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 | Botão sobre o jogo fica maior que o pedido | O Windows não aceita janela tão pequena; usar uma maior e recortar com `setShape` |
 | Clique no botão não faz nada com o jogo na frente | O Windows só entrega o soltar do mouse; usar `mouseup`, não `click` |
 | Alt+Enter desencaixa o jogo | O motor estica só a janela dele; o launcher captura a tecla e entra ele mesmo em tela cheia |
+| Atividade sumia ao reabrir | Ficava só na memória; agora vai para `atividade.json`, no perfil |
+| Launcher poderia não abrir depois de atualizar | O instalador baixado ainda estava em uso ao ser apagado; `updater.js` ignora esse erro e tenta de novo depois |
+| `app.quit()` não fecha o launcher | A janela de plugins cancela o próprio fechamento para só se esconder; feche `win`, que derruba a outra |
 | Barra de tarefas aparece em tela cheia | O Chromium encolhe 1 pixel ao perder o foco; `KeepFullScreen` desfaz |
 
 ## 6. Limites
@@ -152,3 +268,22 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 - Testar no jogo a tecla de coletar drops (F9), vários drops caindo juntos e uma espera (`delay`) diferente da padrão. A tecla de completar quests (F8), a coleta automática e a espera de 1 segundo com o atraso sorteado já funcionaram.
 - Testar completar a mesma quest várias vezes, quests diárias e de member, e drops com o inventário cheio.
 - Testar no Linux e no PC de outra pessoa.
+- Testar o botão **Atualizar** com uma versão publicada e o jogo aberto. Ele já funcionou com um programa de teste e um servidor local.
+
+## 8. Histórico
+
+**1.0.1**
+- Botão **Configurações** na tela de login, para mexer nos plugins antes de entrar.
+- O botão redondo some no login, na escolha do servidor e nas cutscenes.
+- **Atualizar o launcher** pelo GitHub, na aba Launcher.
+- O botão "Procurar" virou o ícone das duas setinhas.
+
+**1.0.0**
+- Plugins em uma janela própria, com o visual dos menus do jogo, aberta pelo botão redondo.
+- Plugin Sugerir mapas, com a busca de mapas novos na AQW Wiki.
+- Ícone "sempre aceitar" na lista Custom Drops.
+- Tela cheia com Alt+Enter, Atividade guardada e troca do launcher da Artix com o jogo aberto.
+- Ícone e README em cada plugin, guia para criar plugins e hub de download.
+
+**0.6.0**
+- Espera configurável em cada plugin, com atraso sorteado, e ícone novo.

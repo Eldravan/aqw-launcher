@@ -101,6 +101,51 @@ public static class Embed {
     DropState(false, false);
   }
 
+  // ---- Em que tela o jogo esta ----
+  // O jogo nao avisa, entao procura cores fixas na tela. Jogando, o retrato do personagem, que
+  // some nas cutscenes. Sem conta conectada, o painel de login, que some na escolha do servidor.
+  // Cada ponto: x, y no palco e a cor. O fundo muda a cada evento e fica de fora.
+  static readonly int[,] Portrait = {
+    {110,22,129,121,113}, {144,22,129,121,113}, {180,22,129,121,113}, {84,35,104,98,92}, {202,47,105,99,93}, // moldura
+    {150,30,38,38,38}, {190,30,38,38,38}, // fundo
+    {9,53,243,228,192}, {16,54,243,228,192}, {51,85,192,149,69} // envelope e bolsa
+  };
+  static readonly int[,] Login = {
+    {589,217,44,44,44}, {589,264,44,44,44}, {377,222,203,203,203}, {377,267,203,203,203}, // campos, boneco e cadeado
+    {638,217,128,1,1}, {638,265,128,1,1}, {422,324,163,0,0}, {536,324,163,0,0}, // Save e Login
+    {408,384,65,102,177}, {578,406,65,102,177} // Facebook
+  };
+  static string look = ""; static bool seen; static int seenCount, seenAt;
+
+  // b mostra um pedaco do palco, a partir de ox,oy. Basta a maioria: um aviso ou um Save marcado muda um ponto.
+  public static bool Shows(string view, Bitmap b, double ox, double oy, double s) {
+    int[,] marks = view == "login" ? Login : Portrait; int hits = 0;
+    for (int i = 0; i < marks.GetLength(0); i++) {
+      int x0 = (int)Math.Round((marks[i,0] - ox - 0.5) * s), y0 = (int)Math.Round((marks[i,1] - oy - 0.5) * s), n = 0, r = 0, g = 0, u = 0;
+      int side = Math.Max(1, (int)Math.Round(2 * s));
+      for (int y = y0; y < y0 + side && y < b.Height; y++) for (int x = x0; x < x0 + side && x < b.Width; x++) {
+        Color c = b.GetPixel(x, y); r += c.R; g += c.G; u += c.B; n++;
+      }
+      if (n > 0 && Math.Abs(r / n - marks[i,2]) < 32 && Math.Abs(g / n - marks[i,3]) < 32 && Math.Abs(u / n - marks[i,4]) < 32) hits++;
+    }
+    return hits >= (view == "login" ? 6 : 7);
+  }
+
+  // So olha com o jogo a vista; com outra janela na frente, vale a ultima resposta.
+  static void Look(Rect g) {
+    if (Environment.TickCount - seenAt < 120) return;
+    seenAt = Environment.TickCount;
+    double s = Math.Min(g.R / 960.0, g.B / 550.0), left = g.L + (g.R - 960 * s) / 2, top = g.T + (g.B - 550 * s) / 2; bool now;
+    bool login = look == "login"; int ox = login ? 365 : 0, oy = login ? 205 : 0;
+    using (var b = new Bitmap((int)((login ? 285 : 206) * s), (int)((login ? 212 : 92) * s))) {
+      using (var q = Graphics.FromImage(b)) q.CopyFromScreen((int)Math.Round(left + ox * s), (int)Math.Round(top + oy * s), 0, 0, b.Size);
+      now = Shows(look, b, ox, oy, s);
+    }
+    if (now == seen) { seenCount = 0; return; }
+    if (++seenCount < 2) return;
+    seen = now; seenCount = 0; Console.WriteLine("view " + look + (seen ? " on" : " off"));
+  }
+
   static IntPtr Find(uint pid) {
     IntPtr found = IntPtr.Zero;
     EnumWindows((h, l) => {
@@ -135,6 +180,13 @@ public static class Embed {
     SetWindowPos(button, IntPtr.Zero, (int)Math.Round(x - size / 2), (int)Math.Round(y - size / 2), 0, 0, 0x4015);
   }
 
+  // Na tela de login, no canto de baixo, a direita. Mede 150x34, como em main.js.
+  static void PlaceConfig(IntPtr config, Rect g) {
+    double s = Math.Min(g.R / 960.0, g.B / 550.0);
+    double x = g.L + (g.R + 960 * s) / 2 - 164 * s, y = g.T + (g.B + 550 * s) / 2 - 48 * s;
+    SetWindowPos(config, IntPtr.Zero, (int)Math.Round(x), (int)Math.Round(y), 0, 0, 0x4015);
+  }
+
   static IntPtr Owner(IntPtr h) { return GetWindow(h, 4); }
 
   // Em tela cheia, o Chromium encolhe a janela em 1 pixel quando ela perde o foco, para a
@@ -153,7 +205,7 @@ public static class Embed {
     var reader = new Thread(() => { string s; while ((s = Console.In.ReadLine()) != null) lines.Enqueue(s); open = false; });
     reader.IsBackground = true; reader.Start();
     Console.WriteLine("ready");
-    uint pid = 0; IntPtr game = IntPtr.Zero, button = IntPtr.Zero; Rect last = new Rect(); bool wantFocus = false, active = false;
+    uint pid = 0; IntPtr game = IntPtr.Zero, button = IntPtr.Zero, config = IntPtr.Zero; Rect last = new Rect(); bool wantFocus = false, active = false;
     while (open && IsWindow(parent)) {
       string line;
       while (lines.TryDequeue(out line)) {
@@ -161,6 +213,8 @@ public static class Embed {
         if (part[0] == "game") { pid = uint.Parse(part[1]); game = IntPtr.Zero; }
         else if (part[0] == "button") { button = (IntPtr)long.Parse(part[1]); last = new Rect(); }
         else if (part[0] == "focus") wantFocus = true;
+        else if (part[0] == "config") { config = (IntPtr)long.Parse(part[1]); last = new Rect(); }
+        else if (part[0] == "look") { look = part[1]; seen = false; seenCount = 0; }
         else if (part[0] == "drops") { drop = (IntPtr)long.Parse(part[1]); if (drop == IntPtr.Zero) DropState(false, false); }
       }
       // Avisa quando o jogo ou o launcher vai para a frente ou deixa de estar.
@@ -188,9 +242,16 @@ public static class Embed {
         if (!IsIconic(parent) && now.R > 0 && now.B > 0 && !now.Equals(last)) {
           SetWindowPos(game, IntPtr.Zero, now.L, now.T, now.R, now.B, 0x4014); last = now;
           if (button != IntPtr.Zero) PlaceButton(button, now);
+          if (config != IntPtr.Zero) PlaceConfig(config, now);
         }
         if (button != IntPtr.Zero && IsWindowVisible(button)) KeepAbove(button, game);
-        if (drop != IntPtr.Zero && now.R > 0 && now.B > 0) Drops(game, now);
+        if (config != IntPtr.Zero && IsWindowVisible(config)) KeepAbove(config, game);
+        if (now.R > 0 && now.B > 0 && !IsIconic(parent)) {
+          try {
+            if (drop != IntPtr.Zero) Drops(game, now);
+            if (look != "" && nowActive) Look(now);
+          } catch (System.ComponentModel.Win32Exception) { } // tela bloqueada: nao da para olhar
+        }
         if (wantFocus) { if (GetForegroundWindow() == parent) Focus(parent, game); wantFocus = false; }
         if (DwmFlush() != 0) Thread.Sleep(10); // uma vez por quadro da tela
       } else Thread.Sleep(pid == 0 ? 50 : 5);
@@ -204,10 +265,10 @@ public static class Embed {
 const handleNumber = (handle) => String(handle.length === 8 ? handle.readBigInt64LE() : handle.readInt32LE());
 
 /**
- * Devolve { game(pid), button(handle), drops(handle), focus() }. Só funciona no Windows. Chame game()
+ * Devolve { game(pid), button(handle), config(handle), drops(handle), look(tela), focus() }. Só funciona no Windows. Chame game()
  * com o jogo já rodando: se a janela mudar antes disso, o motor trava.
  */
-function createEmbedder(handle, { onEmbedded, onActive, onDrop, onProblem }) {
+function createEmbedder(handle, { onEmbedded, onActive, onDrop, onView, onProblem }) {
   const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-InputFormat', 'None', '-Command', SCRIPT], {
     windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
     env: { ...process.env, AQW_WINDOW: handleNumber(handle) },
@@ -221,6 +282,7 @@ function createEmbedder(handle, { onEmbedded, onActive, onDrop, onProblem }) {
   readline.createInterface({ input: child.stdout }).on('line', (line) => { 
     if (line === 'embedded') onEmbedded();
     else if (line.startsWith('drop ')) onDrop(line.slice(5));
+    else if (line.startsWith('view ')) onView(line.split(' ')[1], line.endsWith(' on'));
     else if (line === 'active' || line === 'inactive') onActive(line === 'active');
   });
   const send = (line) => { if (child.stdin.writable) child.stdin.write(`${line}\n`); };
@@ -228,6 +290,8 @@ function createEmbedder(handle, { onEmbedded, onActive, onDrop, onProblem }) {
     game: (pid) => send(`game ${pid}`),
     button: (window) => send(`button ${handleNumber(window)}`),
     drops: (window) => send(`drops ${window ? handleNumber(window) : 0}`), // ícone na lista de drops; null desliga
+    config: (window) => send(`config ${handleNumber(window)}`),
+    look: (view) => send(`look ${view}`), // 'jogo' ou 'login': avisa em onView quando essa tela aparece ou some
     focus: () => send('focus'),
     close: () => { closing = true; child.stdin.end(); },
   };

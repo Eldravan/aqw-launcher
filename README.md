@@ -28,9 +28,15 @@ O programa da Artix não vem junto: cada pessoa baixa no [site da Artix](https:/
 1. Baixe e extraia o Artix Games Launcher (testado com a versão 9.3.0).
 2. Instale e abra o AQW Launcher. O Windows pode avisar que não conhece o programa, porque ele não tem assinatura digital.
 3. Clique em **Escolher o launcher da Artix** e selecione o executável (no Linux, o AppImage). Só precisa fazer isso uma vez: o AQW abre em seguida e, nas próximas vezes, abre direto.
-4. Para usar plugins, clique no botão redondo com a peça de quebra-cabeça, no canto de cima à esquerda, junto do retrato do personagem. Na janela que abre, clique em **Abrir pasta** e coloque lá a pasta de cada plugin.
-5. Clique em **Procurar** e ligue os que for usar. Clique no nome de um plugin para ver as opções dele. O jogo continua aberto enquanto isso.
+4. Para usar plugins, clique em **Configurações**, na tela de login, ou, já no jogo, no botão redondo com a peça de quebra-cabeça, junto do retrato do personagem. Na janela que abre, clique em **Abrir pasta** e coloque lá a pasta de cada plugin.
+5. Clique no botão das **duas setinhas**, ao lado de **Abrir pasta**, para atualizar a lista, e ligue os que for usar. Clique no nome de um plugin para ver as opções dele. O jogo continua aberto enquanto isso.
 6. No Windows, Alt+Enter liga e desliga a tela cheia.
+
+### Atualizar
+
+No Windows, abra a janela de plugins, vá na aba **Launcher** e clique em **Verificar**. Se houver uma versão nova, clique em **Atualizar**: o launcher baixa do GitHub, confere o arquivo, instala por cima e abre de novo. O jogo fecha durante a instalação. Suas opções e seus plugins continuam.
+
+Isso existe a partir da versão 1.0.1. Quem usa uma anterior precisa baixar e instalar essa uma vez. Os plugins não são atualizados junto: baixe os novos no [hub](plugins/README.md).
 
 ## Plugins
 
@@ -55,18 +61,18 @@ contar-drops/
   plugin.json   nome, permissões e opções (obrigatório)
   main.js       o código (obrigatório)
   README.md     o que ele faz e como usar
-  icon.svg      ícone pequeno e quadrado; também pode ser icon.png
+  icon.svg      ícone no estilo do jogo
 ```
 
-O nome da pasta é o identificador: letras minúsculas, números e hífen. O ícone pode ter até 200 KB; sem ele, aparece uma peça de quebra-cabeça.
+O nome da pasta é o identificador: letras minúsculas, números e hífen. Todo plugin compartilhado aqui precisa de um ícone, com moldura dourada e um desenho inspirado no jogo: o [guia do ícone](AGENTS.md#ícone-do-plugin) tem a base pronta, as cores e o passo a passo. Ele pode ter até 200 KB. Enquanto você testa sem ícone, aparece uma peça de quebra-cabeça.
 
 ### Passo a passo
 
 1. No launcher, abra a janela de plugins e clique em **Abrir pasta**.
 2. Crie lá a pasta do seu plugin, com o `plugin.json` e o `main.js`. Comece pelo exemplo abaixo.
-3. Clique em **Procurar** e ligue o plugin. Se houver erro no `plugin.json`, ele aparece na lista.
+3. Clique no botão das **duas setinhas** para atualizar a lista e ligue o plugin. Se houver erro no `plugin.json`, ele aparece na lista.
 4. Teste no jogo, com uma conta que possa ser perdida. O que o plugin escreve com `aqw.notify` aparece na aba **Atividade**.
-5. Mudou algum arquivo? Clique em **Procurar** de novo.
+5. Mudou algum arquivo? Clique nas duas setinhas de novo.
 
 ### Exemplo
 
@@ -111,6 +117,7 @@ https://raw.githubusercontent.com/Eldravan/aqw-launcher/main/README.md
 https://raw.githubusercontent.com/Eldravan/aqw-launcher/main/AGENTS.md
 
 - Entregue a pasta completa: plugin.json, main.js, README.md e icon.svg.
+- O ícone é obrigatório: siga a parte "Ícone do plugin" do AGENTS.md.
 - Use só as funções, os eventos e os tipos de opção que estão no README.
 - Peça só as permissões necessárias.
 - Se a ideia precisar de algo que não existe, me avise em vez de inventar.
@@ -184,7 +191,7 @@ Cada plugin roda isolado: não acessa arquivos, internet, senha nem outros plugi
 
 ### Compartilhar seu plugin
 
-**Direto com alguém:** envie a pasta em um zip. A pessoa extrai na pasta de plugins, clica em **Procurar** e liga. Antes de ligar um plugin de outra pessoa, veja as permissões que ele pede.
+**Direto com alguém:** envie a pasta em um zip. A pessoa extrai na pasta de plugins, clica nas duas setinhas e liga. Antes de ligar um plugin de outra pessoa, veja as permissões que ele pede.
 
 **Neste repositório:**
 
@@ -194,7 +201,7 @@ Cada plugin roda isolado: não acessa arquivos, internet, senha nem outros plugi
 4. Rode `npm test`.
 5. Abra um pull request dizendo o que o plugin faz, quais permissões usa e o que você testou.
 
-Envie só a pasta do plugin e a linha do hub, com um ícone feito por você ou de uso livre. Se ele precisar de uma função que não existe, abra uma issue antes. O [guia para IA](AGENTS.md) explica o projeto por dentro.
+Envie só a pasta do plugin e a linha do hub, com um ícone próprio, no estilo do guia. Se ele precisar de uma função que não existe, abra uma issue antes. O [guia para IA](AGENTS.md) explica o projeto por dentro.
 
 ## Desenvolvimento
 
