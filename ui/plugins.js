@@ -64,6 +64,41 @@ function recentField(input) {
   return box;
 }
 
+/** Procura entre os itens do jogador: um clique põe na lista, outro tira. */
+function itemField(input) {
+  const box = el('div', { className: 'recent' });
+  const search = el('input', { type: 'search', placeholder: 'Procurar nos seus itens' });
+  search.setAttribute('aria-label', search.placeholder);
+  const results = el('div', { className: 'recent' });
+  const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  let names = [];
+  const draw = () => {
+    const lines = input.value.split('\n').filter((line) => line.trim());
+    const wanted = search.value.trim().toLowerCase();
+    const found = wanted ? names.filter((name) => name.toLowerCase().includes(wanted)) : [];
+    const text = !names.length ? 'Entre no jogo para escolher entre os seus itens.' : !wanted ? 'Os do banco aparecem depois que você o abre no jogo.'
+      : !found.length ? 'Nenhum item seu com esse nome. Se ainda não tem, escreva o nome na lista.' : found.length > 8 ? `Mostrando 8 de ${found.length}. Escreva mais do nome.` : 'Clique para marcar.';
+    results.replaceChildren(el('small', { textContent: text }), ...found.slice(0, 8).map((name) => {
+      const listed = lines.some((line) => same(line, name));
+      const button = el('button', {}, el('span', { textContent: name }), el('span', { className: 'mark', textContent: listed ? '✓' : '+' }));
+      button.setAttribute('aria-pressed', listed);
+      button.onclick = () => {
+        input.value = (listed ? lines.filter((line) => !same(line, name)) : [...lines, name]).join('\n');
+        input.dispatchEvent(new Event('input'));
+      };
+      return button;
+    }));
+  };
+  const load = () => launcher.itemNames().then((list) => { names = list; draw(); });
+  search.onfocus = load;
+  search.oninput = draw;
+  input.addEventListener('input', draw);
+  box.append(search, results);
+  draw();
+  load();
+  return box;
+}
+
 const lastNotice = (plugin) => activity.find((a) => a.plugin === plugin.name);
 
 /** Botão do plugin; a resposta dele, um aviso, aparece embaixo. */
@@ -179,7 +214,7 @@ function settingField(plugin, def) {
     for (const draw of recentViews) draw();
   });
 
-  return el('div', { className: 'setting' }, el('label', {}, def.label, ...help, input), ...(def.suggest === 'drops' ? [recentField(input)] : []));
+  return el('div', { className: 'setting' }, el('label', {}, def.label, ...help, input), ...(def.suggest === 'drops' ? [recentField(input)] : def.suggest === 'items' ? [itemField(input)] : []));
 }
 
 let plugins = [];

@@ -447,6 +447,11 @@ test('mapas: atualizar abre só as páginas novas da wiki e guarda o que achou',
   const again = new WikiMaps(file, fetch);
   assert.deepEqual(again.found(), [map]);
   assert.deepEqual(await again.update(['/yulgar']), []);
+  site['/velha'] = page(['location'], 'Map Name: velha'); // o raro voltou ao jogo
+  asked.length = 0;
+  assert.deepEqual(await again.update(['/yulgar']), [{ name: 'velha', title: 'Velha' }]);
+  assert.ok(!asked.includes('/nova'));
+  assert.equal(again.found().length, 2);
 });
 
 test('drops: "sempre aceitar" entra só na lista de plugins ligados, sem repetir', (t) => {
@@ -1370,4 +1375,194 @@ test('nameplates do jogador: adiciona, escolhe, mostra, atualiza e remove', asyn
   assert.equal(manager.settings('placa').moldura, 'b', 'volta para a padrão');
   for (let n = 0; n < 27; n++) manager.addOwn('placa', `n${n}.png`, good);
   assert.throws(() => manager.addOwn('placa', 'mais.png', good), /até 30/);
+});
+
+test('versão: usa a lista publicada, sem gastar as buscas do GitHub, e pergunta a ele se ela faltar', async (t) => {
+  const { fetchRelease, readRelease } = require('../src/updater');
+  const { describe } = require('../tools/versao');
+  const { version } = require('../package.json');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aqw-'));
+  t.after(() => fs.rmSync(dir, { recursive: true }));
+  fs.writeFileSync(path.join(dir, `AQW-Launcher-${version}-instalador.exe`), 'instalador');
+  const list = describe(dir);
+  assert.equal(readRelease(list).size, 10); // passa pelas mesmas conferências
+  const run = async (first, second) => {
+    const asked = [];
+    const fetch = async (url) => { asked.push(new URL(url).host); return asked.length === 1 ? first() : second(); };
+    return { asked, result: await fetchRelease(fetch).catch((error) => error.message) };
+  };
+  const api = () => new Response(JSON.stringify({ tag_name: 'v9.0.0', assets: [] }));
+  assert.deepEqual(await run(() => new Response(JSON.stringify(list)), api), { asked: ['github.com'], result: list });
+  for (const bad of [() => new Response('', { status: 404 }), () => new Response('<html>'), () => new Response('{}'), () => { throw new Error('fetch failed'); }]) {
+    const { asked, result } = await run(bad, api);
+    assert.deepEqual(asked, ['github.com', 'api.github.com']);
+    assert.equal(result.tag_name, 'v9.0.0');
+  }
+  const limit = (headers) => run(() => new Response('', { status: 404 }), () => new Response('', { status: 403, headers }));
+  assert.match((await limit({ 'x-ratelimit-reset': String(Math.floor(Date.now() / 1000) + 600) })).result, /tente de novo depois das \d\d:\d\d$/);
+  assert.match((await limit({})).result, /mais tarde$/);
+});
+
+test('olho no estoque: conta ao vivo, guarda o máximo e lembra se está recolhido', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aqw-'));
+  t.after(() => fs.rmSync(dir, { recursive: true }));
+  for (const id of ['olho-no-estoque', 'moldura']) fs.cpSync(path.join(__dirname, '..', 'plugins', id), path.join(dir, id), { recursive: true });
+  const saved = new Map(); const config = { get: (id) => saved.get(id) ?? {}, set: (id, value) => saved.set(id, value) };
+  const id = 'olho-no-estoque'; const events = {}; const notes = [];
+  const start = async (state) => {
+    const plugins = new PluginManager({ dir, config, state, createHost: () => ({ send: (name, data) => events[name]?.(data), close() {} }) });
+    plugins.canPanel = true;
+    plugins.scan();
+    plugins.setEnabled(id, true);
+    const aqw = { on: (name, fn) => { events[name] = fn; }, notify: (text) => notes.push(text), settings: async () => plugins.settings(id),
+      items: { count: (names) => plugins.call(id, 'items.count', names) }, panel: { show: (panel) => plugins.call(id, 'panel.show', panel), toggle: () => plugins.call(id, 'panel.toggle') } };
+    await new ((async () => {}).constructor)('aqw', fs.readFileSync(path.join(dir, id, 'main.js'), 'utf8'))(aqw);
+    return plugins;
+  };
+  const settle = () => new Promise((resolve) => { setTimeout(resolve, 150); });
+  const values = (plugins) => plugins.panel.rows.map(({ text, value, full }) => [text, value, full]);
+
+  const state = new GameState();
+  const plugins = await start(state);
+  assert.match(plugins.panel.rows[0].text, /Marque no invent/);
+  plugins.setSetting(id, 'itens', ['tainted gem', 'Dark Orb', 'Nunca Visto']);
+  state.onServer({ cmd: 'loadInventoryBig', data: { items: [{ ItemID: 1, CharItemID: 11, sName: 'Tainted Gem', iQty: 998, iStk: 1000 }, { ItemID: 3, CharItemID: 13, sName: 'Bone', iQty: 1, iStk: 1, sIcon: 'iibag', bCoins: 1 }, { ItemID: 4, CharItemID: 14, sName: 'Iron Hammer', iQty: 1, iStk: 1, sIcon: 'iwmace', sES: 'Weapon' }] } });
+  state.onServer({ cmd: 'loadBank', data: { items: [{ ItemID: 2, CharItemID: 12, sName: 'Dark Orb', iQty: 5, iStk: 300 }] } });
+  await settle();
+  assert.deepEqual(values(plugins), [['Tainted Gem', '998/1.000', false], ['Dark Orb', '5/300', false], ['Nunca Visto', '0/?', false]]);
+  assert.deepEqual(plugins.panel.rows.map((row) => row.empty), [false, false, true]);
+  assert.deepEqual(state.itemNames(), ['Bone', 'Dark Orb', 'Tainted Gem']);
+  assert.ok(state.itemNames({ gear: true }).includes('Iron Hammer'));
+  assert.equal(plugins.takesItems, true);
+  assert.equal(plugins.toggleItem('Bone'), true);
+  assert.equal(plugins.settings(id).itens.at(-1), 'Bone');
+  assert.equal(plugins.toggleItem('Bone'), false);
+  assert.equal(plugins.hasItem('Tainted Gem'), true);
+  plugins.movePanel({ x: 900, y: 40, right: true });
+  plugins.pinPanel();
+  assert.equal(plugins.panel.pinned, true);
+  assert.match(plugins.panel.icon, /^plugin-icon\/olho-no-estoque/);
+  assert.deepEqual(plugins.panel.at, { x: 900, y: 40, right: true });
+  state.onServer({ cmd: 'addItems', data: { items: { 1: { iQty: 2 } } } });
+  await settle();
+  assert.deepEqual(values(plugins)[0], ['Tainted Gem', '1.000/1.000', true]);
+  // Drops de vários de uma vez: só contam depois de aceitos.
+  state.onServer({ cmd: 'turnIn', data: { sItems: '1:80' } });
+  state.onServer({ cmd: 'dropItem', data: { items: { 1: { ItemID: 1, sName: 'Tainted Gem', iQty: 50, iStk: 1000 } } } });
+  await settle();
+  assert.equal(values(plugins)[0][1], '920/1.000');
+  state.onServer({ cmd: 'getDrop', data: { ItemID: 1, bSuccess: 1, iQty: 50, CharItemID: 11 } });
+  await settle();
+  assert.equal(values(plugins)[0][1], '970/1.000');
+  state.onServer({ cmd: 'getDrop', data: { ItemID: 1, bSuccess: 1, iQty: 30, iQtyNow: 1000, CharItemID: 11 } });
+  await settle();
+  assert.equal(values(plugins)[0][1], '1.000/1.000');
+  state.onServer({ cmd: 'turnIn', data: { sItems: '1:400' } });
+  await settle();
+  assert.deepEqual(values(plugins)[0], ['Tainted Gem', '600/1.000', false]);
+
+  plugins.setEnabled('moldura', true);
+  assert.equal(plugins.panel.open, true);
+  events.key({ setting: 'tecla' });
+  assert.equal(plugins.panel.open, false);
+  assert.deepEqual(plugins.settings(id).itens, ['tainted gem', 'Dark Orb', 'Nunca Visto']);
+  await assert.rejects(plugins.call('moldura', 'items.count', []), /permissão/);
+  await assert.rejects(plugins.call('moldura', 'panel.show', {}), /permissão/);
+  plugins.setEnabled(id, false);
+  assert.equal(plugins.panel, null);
+
+  // Ao abrir de novo, sem o item no inventário, o máximo continua conhecido.
+  const again = await start(new GameState());
+  assert.equal(again.panel.open, false);
+  assert.deepEqual(values(again)[0], ['tainted gem', '0/1.000', false]);
+  assert.equal(notes.length, 0);
+});
+
+test('contagem: item gasto, no banco ou que o jogador nunca teve', () => {
+  const { GameState } = require('../src/game-state');
+  const state = new GameState();
+  const see = (name) => { const { qty, max } = state.count([name])[0]; return [qty, max]; };
+  state.onServer({ cmd: 'loadInventoryBig', data: { items: [{ ItemID: 7, CharItemID: 70, sName: 'Armor of Awe Pass', iQty: 1, iStk: 1, sES: 'None' }] } });
+  assert.deepEqual(see('armor of awe pass'), [1, 1]);
+  state.onServer({ cmd: 'turnIn', data: { sItems: '7:1' } });
+  assert.deepEqual(see('Armor of Awe Pass'), [0, 1]);
+  assert.deepEqual(see('Loja Gem'), [0, null]);
+  let told = 0;
+  state.on('items', () => told++);
+  state.onServer({ cmd: 'loadShop', data: { shopinfo: { items: [{ ItemID: 8, sName: 'Loja Gem', iStk: 300, iQty: 1, sES: 'None' }] } } });
+  assert.deepEqual(see('Loja Gem'), [0, 300]);
+  state.onServer({ cmd: 'getQuests', data: { quests: { 5: { QuestID: 5, sName: 'Q', oItems: { 9: { ItemID: 9, sName: 'Quest Gem', iStk: 50 } } } } } });
+  assert.deepEqual(see('Quest Gem'), [0, 50]);
+  assert.equal(told, 2);
+  assert.deepEqual(state.itemNames(), []); // vender não é ter
+  state.onServer({ cmd: 'loadBank', data: { items: [{ ItemID: 9, CharItemID: 90, sName: 'Quest Gem', iQty: 12, iStk: 50, sES: 'None' }] } });
+  assert.deepEqual(see('Quest Gem'), [12, 50]);
+  assert.deepEqual(state.itemNames(), ['Quest Gem']);
+});
+
+test('contagem: itens temporários ficam de fora', () => {
+  const { GameState } = require('../src/game-state');
+  const state = new GameState();
+  state.onServer({ cmd: 'addItems', data: { items: { 1: { ItemID: 1, sName: 'Makai Fang', iQty: 4, iStk: 10, bTemp: 1 }, 2: { ItemID: 2, sName: 'Defeated Makai', iQty: 3, iStk: 7, bTemp: 1 } } } });
+  state.onServer({ cmd: 'addItems', data: { items: { 3: { ItemID: 3, sName: 'Defeated Makai', iQty: 2, iStk: 50, bTemp: 0 } } } });
+  assert.deepEqual(state.itemNames(), ['Defeated Makai']);
+  assert.deepEqual(state.count(['Makai Fang', 'Defeated Makai']).map(({ qty, max }) => [qty, max]), [[0, null], [2, 50]]);
+});
+
+test('wiki: máximo de um item que o jogador nunca teve', async (t) => {
+  const { WikiItems, pageOf } = require('../src/wiki-items');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aqw-'));
+  t.after(() => fs.rmSync(dir, { recursive: true }));
+  const html = (title, body) => `<div id="page-title">${title}</div><div id="page-content">${body}</div><div id="page-info"></div>Stacks up to 5`;
+  const site = {
+    'void-aura': html('Void Aura', '<b>Type:</b> Item <li>Stacks up to 7,500.</li>'),
+    'defeated-makai': html('Defeated Makai', '<b>Type:</b> Quest Item Can stack up to x50.'),
+    'armor-of-awe-pass': html('Armor of Awe Pass', '<b>Type:</b> Item'),
+    'fish-oil': html('Fish Oil', '<a href="/fish-oil-1">Fish Oil (1)</a> <a href="/fish-oil-2">Fish Oil (2)</a> <a href="/bone">Bone</a>'),
+    'fish-oil-1': html('Fish Oil (1)', 'Type: Item Stacks up to 150.'), 'fish-oil-2': html('Fish Oil (2)', 'Type: Item'),
+    'blade': html('Dual Blade', 'Type: Item'),
+  };
+  const asked = [];
+  let online = true;
+  const fetch = async (url) => { const page = url.split('/').at(-1); asked.push(page); if (!online) throw new Error('sem internet'); return { ok: page in site, status: page in site ? 200 : 404, text: async () => site[page] }; };
+  const file = path.join(dir, 'itens.json');
+  const wiki = new WikiItems(file, fetch);
+  assert.equal(pageOf("Scroll of Ssikari's Breath"), 'scroll-of-ssikari-s-breath');
+  const first = await wiki.learn(['Void Aura', 'Defeated Makai', 'Armor of Awe Pass', 'Fish Oil', 'Blade', 'Nada']);
+  assert.deepEqual([first.news, first.failed, first.missing.sort()], [true, 0, ['Blade', 'Fish Oil', 'Nada']]);
+  assert.deepEqual(['void aura', 'Defeated Makai', 'Armor of Awe Pass', 'Fish Oil', 'Blade'].map((name) => wiki.max(name)), [7500, 50, 1, null, null]);
+  asked.length = 0;
+  assert.equal((await wiki.learn(['Void Aura', 'Nada'])).news, false);
+  assert.deepEqual(asked, []); // já sabe, ou já não achou
+  site['void-aura'] = site['void-aura'].replace('7,500', '10,000');
+  assert.equal((await wiki.learn(['Void Aura'], { again: true })).news, true);
+  online = false;
+  assert.equal((await wiki.learn(['Void Aura'], { again: true })).failed, 1);
+  assert.equal(new WikiItems(file, fetch).max('Void Aura'), 10000);
+});
+
+test('prévia: acha o item pelo texto lido, e na dúvida não escolhe', () => {
+  const { findItem } = require('../src/preview');
+  const names = ['Gear of Doom', 'Iron Hammer', 'Blood Gem of the Archfiend', 'Unidentified 13', 'Unidentified 19', 'Bone'];
+  assert.equal(findItem(['Gear of Doom', 'Resource - 3/3'], names), 'Gear of Doom');
+  assert.equal(findItem(['~', 'Gear ot D0om', 'Resource - 3/3'], names), 'Gear of Doom');
+  assert.equal(findItem(['Blood Gem of the', 'Archfiend', 'Item'], names), 'Blood Gem of the Archfiend');
+  assert.equal(findItem(['Unidentified 13'], names), 'Unidentified 13');
+  assert.equal(findItem(['Unidentified 1'], names), null);
+  assert.equal(findItem(['Void Aura', 'Collect a Bone to win'], names), null);
+  assert.equal(findItem([], names), null);
+  // O leitor come pedaços de alguns nomes: aí a quantidade escrita embaixo desempata.
+  const has = (qty, max) => ({ qty, max, banked: 0 });
+  const scrolls = new Map([["Scroll of Ssikari's Breath", has(99, 99)], ['Scroll of Plague Flare', has(99, 99)], ['Scroll of Ssikari', has(5, 99)]]);
+  const read = (...lines) => findItem(lines, [...scrolls.keys()], scrolls);
+  assert.equal(read("Scroll of Ssik i's B", 'Item - 99/99', 'Breathes fire'), "Scroll of Ssikari's Breath");
+  assert.equal(read('Scroll of', 'Item - 99/99'), null); // serve para dois
+  assert.equal(read("Scroll of Ssik i's B", 'Item - 7/99'), null);
+  assert.equal(read("Scroll of Ssik i's B"), null);
+  const pass = new Map([['Armor of Awe Pass', has(1, 1)], ['Armor of Awe Relic', has(4, 9)]]);
+  assert.equal(findItem(['Armor of Awe Pass', 'Item', 'Keep this Pass'], [...pass.keys()], pass), 'Armor of Awe Pass');
+  assert.equal(findItem(['Armor of A', 'Item', 'Keep this Pass'], [...pass.keys()], pass), 'Armor of Awe Pass');
+  const numbers = new Map([['Unidentified 1', has(2, 10)], ['Unidentified 13', has(13, 13)]]);
+  assert.equal(findItem(['Unidentified 1', 'Item - 13/13'], [...numbers.keys()], numbers), 'Unidentified 13');
+  assert.equal(findItem(['Unidentified 1', 'Item - 2/10'], [...numbers.keys()], numbers), 'Unidentified 1');
 });

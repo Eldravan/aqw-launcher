@@ -12,11 +12,13 @@ const PERMISSIONS = {
   maps: 'Sugerir mapas quando você escreve /join',
   nameplate: 'Pôr uma moldura na placa do seu personagem',
   skills: 'Esconder a descrição das skills',
+  items: 'Ver quantos itens você tem',
+  panel: 'Mostrar um menu sobre o jogo',
 };
 const EVENT_PERMISSION = {
   drop: 'drops', 'drop:result': 'drops', 'drop:free': 'drops',
   'quest:accepted': 'quests', 'quest:ready': 'quests', 'quest:result': 'quests',
-  chat: 'chat', map: null,
+  chat: 'chat', map: null, items: 'items',
 };
 const SETTING_DEFAULTS = { boolean: false, text: '', list: [], key: '', delay: 1000, choice: '', button: null };
 // Limites da espera, em ms. Abaixo de 400 o próprio jogo já não coleta mais rápido.
@@ -36,6 +38,15 @@ function cleanEffects(list) {
 }
 // Só teclas que não atrapalham quem está escrevendo no chat.
 const KEY = /^(F([1-9]|10)|(Ctrl|Alt)\+[A-Z0-9])$/;
+
+// Menu sobre o jogo (ui/panel.js), com linhas de texto.
+function cleanPanel(arg) {
+  const text = (value, max) => String(value ?? '').slice(0, max);
+  return {
+    title: text(arg?.title, 30),
+    rows: (Array.isArray(arg?.rows) ? arg.rows : []).slice(0, 100).map((row) => ({ text: text(row?.text, 80), value: text(row?.value, 30), full: row?.full === true, empty: row?.empty === true })),
+  };
+}
 
 function fail(message) { throw new Error(message); }
 
@@ -120,7 +131,7 @@ function readManifest(dir) {
     const options = def.type === 'choice' ? readOptions(dir, key, def) : null;
     return {
       key, type: def.type, ...(options && { options }), label: String(def.label ?? key), help: String(def.help ?? ''),
-      suggest: def.type === 'list' && def.suggest === 'drops' ? 'drops' : null,
+      suggest: def.type === 'list' && ['drops', 'items'].includes(def.suggest) ? def.suggest : null,
       ...(options && def.own === 'nameplate' && permissions.includes('nameplate') && { own: 'nameplate' }),
       ...(def.type === 'delay' ? DELAY : {}),
       default: cleanSetting(options ? { ...def, options } : def, def.default ?? SETTING_DEFAULTS[def.type]),
@@ -138,9 +149,9 @@ function readManifest(dir) {
 
 class PluginManager extends EventEmitter {
   /** createHost(plugin) abre o ambiente isolado e devolve { send(event, data), close() }. */
-  constructor({ dir, ownDir = null, config, bridge, state, createHost, wiki }) {
+  constructor({ dir, ownDir = null, config, bridge, state, createHost, wiki, wikiItems = null }) {
     super();
-    Object.assign(this, { dir, ownDir, config, bridge, state, createHost, wiki });
+    Object.assign(this, { dir, ownDir, config, bridge, state, createHost, wiki, wikiItems });
     this.nameplates = false; // main.js liga quando dá para mostrar a moldura sobre o jogo
     this.plugins = new Map();
     this.hosts = new Map();
@@ -148,7 +159,11 @@ class PluginManager extends EventEmitter {
     this.skillTips = false; // main.js liga quando dá para esconder a descrição das skills
     this.tipless = new Set(); // plugins que a escondem
     this.plates = new Map(); // id do plugin -> { image, effects } da moldura da placa
+    this.panels = new Map(); // id do plugin -> { title, rows } do menu sobre o jogo
+    this.canPanel = false; // main.js liga quando dá para mostrar
     state.on('event', (name, data) => this.#broadcast(name, data));
+    // Várias mudanças juntas viram um aviso só.
+    state.on('items', () => { this.itemsTimer ??= setTimeout(() => { this.itemsTimer = null; this.#broadcast('items', {}); }, 100); });
   }
 
   scan() {
@@ -185,6 +200,8 @@ class PluginManager extends EventEmitter {
     this.#read(id);
     this.emit('change');
   }
+
+  #iconUrl(plugin) { return plugin?.icon ? `plugin-icon/${plugin.id}?${plugin.icon.changed}` : null; }
 
   /** Caminho do ícone, ou null. */
   iconFile(id) {
@@ -253,6 +270,56 @@ class PluginManager extends EventEmitter {
   /** Moldura da placa do personagem: a do último plugin que pediu, ou null. */
   get nameplate() { return [...this.plates.values()].at(-1) ?? null; }
 
+  /** Menu sobre o jogo: o do último plugin que pediu, ou null. O jogador o recolhe, e isso fica guardado. */
+  get panel() {
+    const [id, panel] = [...this.panels].at(-1) ?? [];
+    return panel ? { ...panel, open: this.config.get(id).panelClosed !== true, pinned: this.config.get(id).panelPinned === true, at: this.config.get(id).panelAt ?? null, icon: this.#iconUrl(this.plugins.get(id)) } : null;
+  }
+
+  /** Preso, o menu não sai do lugar com o mouse. */
+  pinPanel() {
+    const id = [...this.panels.keys()].at(-1);
+    if (!id) return;
+    this.config.set(id, { ...this.config.get(id), panelPinned: this.config.get(id).panelPinned !== true });
+    this.emit('panel');
+  }
+
+  /** O jogador arrastou o menu: guarda o lugar, { x, y, right }, nas medidas do palco. */
+  movePanel(at) {
+    const id = [...this.panels.keys()].at(-1);
+    if (id) this.config.set(id, { ...this.config.get(id), panelAt: at });
+  }
+
+  togglePanel(id = [...this.panels.keys()].at(-1)) {
+    if (!this.panels.has(id)) return;
+    this.config.set(id, { ...this.config.get(id), panelClosed: this.config.get(id).panelClosed !== true });
+    this.emit('panel');
+  }
+
+  /** Quantidades, lembrando o máximo de cada item: o jogo só o diz quando o item aparece. */
+  #count(id, names) {
+    const known = this.config.get(id).stacks ?? {};
+    const news = {};
+    const list = this.state.count(names).map((one) => {
+      const key = one.name.trim().toLowerCase();
+      if (one.max && known[key] !== one.max) news[key] = one.max;
+      // O do jogo vale mais; a wiki, às vezes atrasada, só completa o que ele ainda não disse.
+      return { ...one, max: one.max ?? known[key] ?? this.wikiItems?.max(one.name) ?? null };
+    });
+    if (Object.keys(news).length) this.config.set(id, { ...this.config.get(id), stacks: { ...known, ...news } });
+    this.#askWiki(list.filter((one) => !one.max).map((one) => one.name));
+    return list;
+  }
+
+  /** Pergunta à wiki o máximo destes itens. Espera um pouco: o jogador pode estar escrevendo o nome. */
+  #askWiki(names) {
+    if (!this.wikiItems) return;
+    clearTimeout(this.wikiTimer);
+    if (!names.length) return;
+    this.wikiTimer = setTimeout(async () => { if ((await this.wikiItems.learn(names)).news) this.#broadcast('items', {}); }, 2500);
+    this.wikiTimer.unref?.();
+  }
+
   isEnabled(id) {
     const plugin = this.plugins.get(id);
     return !!plugin && !plugin.error && this.config.get(id).enabled === true;
@@ -314,6 +381,28 @@ class PluginManager extends EventEmitter {
     this.emit('change');
   }
 
+  #itemLists() {
+    return [...this.hosts.keys()].flatMap((id) => this.plugins.get(id).settings.filter((s) => s.suggest === 'items').map((s) => ({ id, key: s.key })));
+  }
+
+  /** Algum plugin ligado acompanha itens do inventário? */
+  get takesItems() { return this.#itemLists().length > 0; }
+
+  hasItem(name) {
+    return this.#itemLists().some(({ id, key }) => this.settings(id)[key].some((item) => item.trim().toLowerCase() === name.toLowerCase()));
+  }
+
+  /** Põe o item nas listas dos plugins ligados, ou tira, se já estiver. Devolve se ficou marcado. */
+  toggleItem(name) {
+    const add = !this.hasItem(name);
+    for (const { id, key } of this.#itemLists()) {
+      const others = this.settings(id)[key].filter((item) => item.trim().toLowerCase() !== name.toLowerCase());
+      this.setSetting(id, key, add ? [...others, name] : others);
+    }
+    this.emit('change');
+    return add;
+  }
+
   /** Mapas que os plugins ligados sugerem. */
   maps() { return cleanMaps([...this.suggested.values()].flat()); }
 
@@ -327,7 +416,7 @@ class PluginManager extends EventEmitter {
 
   list() {
     return [...this.plugins.values()].map((p) => ({
-      id: p.id, name: p.name, icon: p.icon ? `plugin-icon/${p.id}?${p.icon.changed}` : null, error: p.error ?? null, description: p.description, author: p.author, version: p.version,
+      id: p.id, name: p.name, icon: this.#iconUrl(p), error: p.error ?? null, description: p.description, author: p.author, version: p.version,
       permissions: (p.permissions ?? []).map((key) => PERMISSIONS[key]),
       enabled: this.isEnabled(p.id),
       settings: (p.settings ?? []).map((one) => this.#withOwn(p.id, one)).map((def) => ({
@@ -367,6 +456,23 @@ class PluginManager extends EventEmitter {
         if (arg) this.tipless.add(id); else this.tipless.delete(id);
         this.emit('skills');
         return this.skillTips; // false: este computador não consegue
+      case 'items.count': need('items'); return this.#count(id, (Array.isArray(arg) ? arg : []).slice(0, 200).map((name) => String(name).slice(0, 200)));
+      case 'items.update': {
+        need('items');
+        if (!this.wikiItems) throw new Error('a busca na wiki não está disponível');
+        const names = (Array.isArray(arg) ? arg : []).slice(0, 200).map((name) => String(name).slice(0, 200));
+        const { missing, failed } = await this.wikiItems.learn(names, { again: true });
+        if (names.length && failed === names.length) throw new Error('sem resposta da wiki');
+        this.#broadcast('items', {});
+        return { missing, failed };
+      }
+      case 'panel.show':
+        need('panel');
+        this.panels.set(id, cleanPanel(arg));
+        this.emit('panel');
+        return this.canPanel; // false: este computador não mostra o menu
+      case 'panel.toggle': need('panel'); this.togglePanel(id); return true;
+      case 'panel.hide': need('panel'); if (this.panels.delete(id)) this.emit('panel'); return true;
       case 'nameplate.hide': need('nameplate'); if (this.plates.delete(id)) this.emit('nameplate'); return true;
       default: return fail(`Função desconhecida: ${method}`);
     }
@@ -390,6 +496,7 @@ class PluginManager extends EventEmitter {
     if (this.suggested.delete(id)) this.emit('maps');
     if (this.plates.delete(id)) this.emit('nameplate');
     if (this.tipless.delete(id)) this.emit('skills');
+    if (this.panels.delete(id)) this.emit('panel');
   }
 
   stopAll() { for (const id of [...this.hosts.keys()]) this.#stop(id); }

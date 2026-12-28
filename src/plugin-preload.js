@@ -28,5 +28,7 @@ contextBridge.exposeInMainWorld('aqw', {
   },
   nameplate: { show: (image, effects = []) => call('nameplate.show', { image, effects }), hide: () => call('nameplate.hide') },
   skills: { hideTips: (hide = true) => call('skills.hideTips', Boolean(hide)) },
+  items: { count: (names) => call('items.count', names), update: (names) => call('items.update', names) },
+  panel: { show: (panel) => call('panel.show', panel), toggle: () => call('panel.toggle'), hide: () => call('panel.hide') },
   quests: { list: () => call('quests.list'), complete: (id) => call('quests.complete', id) },
 });

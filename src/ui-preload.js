@@ -25,7 +25,13 @@ contextBridge.exposeInMainWorld('launcher', {
   togglePlugins: call('toggle-plugins'),
   closePlugins: call('close-plugins'),
   tapSkill: call('tap-skill'),
+  togglePanel: call('toggle-panel'),
+  pinPanel: call('pin-panel'),
+  dragPanel: call('drag-panel'),
+  dropPanel: call('drop-panel'),
+  toggleItem: call('toggle-item'),
+  itemNames: call('item-names'),
   on: (name, fn) => {
-    if (['state', 'size', 'suggest', 'hover', 'nameplate', 'bag', 'cut', 'behind', 'motion'].includes(name)) ipcRenderer.on(`ui:${name}`, (_e, data) => fn(data));
+    if (['state', 'size', 'suggest', 'hover', 'nameplate', 'bag', 'cut', 'behind', 'motion', 'panel', 'mark'].includes(name)) ipcRenderer.on(`ui:${name}`, (_e, data) => fn(data));
   },
 });

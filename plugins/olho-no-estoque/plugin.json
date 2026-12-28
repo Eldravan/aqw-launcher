@@ -1,0 +1,28 @@
+{
+  "name": "Olho no Estoque",
+  "description": "Mostra sobre o jogo quantos você tem dos itens que marcar, ao lado do máximo de cada um. Um botão recolhe e expande o menu.",
+  "version": "1.0.0",
+  "main": "main.js",
+  "permissions": [
+    "items",
+    "panel"
+  ],
+  "settings": {
+    "itens": {
+      "type": "list",
+      "label": "Itens para mostrar",
+      "help": "Um por linha, com o nome igual ao do jogo (em inglês). No inventário do jogo, clique no item e no olho, em cima da estrela.",
+      "suggest": "items"
+    },
+    "atualizar": {
+      "type": "button",
+      "label": "Atualizar pela wiki",
+      "help": "Procura de novo na AQW Wiki o máximo dos itens da sua lista. Use depois das atualizações do jogo."
+    },
+    "tecla": {
+      "type": "key",
+      "label": "Tecla para recolher e expandir",
+      "help": "Opcional. O botão do menu faz o mesmo."
+    }
+  }
+}

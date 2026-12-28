@@ -17,7 +17,7 @@ Mostra os mapas que combinam enquanto você escreve `/join` no chat. Só funcion
 | --- | --- |
 | Ir para sala privada | O Tab completa com o número da sala, como em `/join battleon-9999` |
 | Número da sala | O número usado na sala privada, de 1 a 6 números. Vem com 9999 |
-| Atualizar mapas | Procura mapas novos na AQW Wiki e põe nas sugestões |
+| Atualizar mapas | Procura na AQW Wiki mapas novos e raros que voltaram ao jogo, e põe nas sugestões |
 | Mapas a mais | Nomes que você quer nas sugestões, um por linha. Aceita o nome com a sala, como `yulgar-5` |
 
 A lista de mapas já vem no plugin. Ele só consulta a wiki quando você clica em **Atualizar mapas**.

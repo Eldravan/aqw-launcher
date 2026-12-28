@@ -19,6 +19,10 @@ function createQuestLog(file, { bridge, state, plugins, chat = false }) {
       write(from, 'chat', { text, codes: [...text].map((c) => c.codePointAt(0).toString(16)).join(' '), by: cmd === 'chatm' ? args[2] : 'eu' });
       return;
     }
+    if (cmd === 'loadInventoryBig' && data) { // o tipo de cada item, para conferir quais são de saquinho
+      write(from, cmd, Object.values(data.items ?? {}).map((i) => ({ name: i.sName, qty: i.iQty, max: i.iStk, type: i.sType, icon: i.sIcon, slot: i.sES, ac: i.bCoins })));
+      return;
+    }
     if (!COMMANDS.has(cmd)) return;
     if (data?.quests) {
       // Os dados completos são enormes: guarda só o que decide a entrega.

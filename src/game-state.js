@@ -8,12 +8,21 @@ const MAX_TURN_INS = 250; // limite do próprio jogo
 // Campo que marca as quests com prazo: diária, semanal ou mensal.
 const limitOf = ({ sField }) => (sField == null ? null : sField === 'iw0' ? 'weekly' : sField === 'im0' ? 'monthly' : 'daily');
 
+// Mensagens que mudam quantos itens o jogador tem, ou dizem quantos cabem.
+const ITEMS = new Set(['loadShop', 'loadInventoryBig', 'initInventory', 'loadBank', 'getQuests', 'getQuests2', 'dropItem', 'getDrop', 'addItems', 'forceAddItem',
+  'buyItem', 'sellItem', 'removeItem', 'turnIn', 'bankFromInv', 'bankToInv', 'bankSwapInv']);
+
+const GEAR = new Set(['Weapon', 'ar', 'co', 'he', 'ba', 'pe', 'am', 'mi', 'ho', 'hi']); // lugares do corpo e da casa (sES)
+
 class GameState extends EventEmitter {
   constructor() {
     super();
     // Iguais para todas as contas. O jogo guarda e não pede de novo ao sair e entrar.
     this.quests = new Map(); // QuestID -> dados
     this.names = new Map();
+    this.gear = new Set(); // ItemID do que se veste ou vai na casa; o resto são os saquinhos e as poções
+    this.temps = new Set(); // ItemID dos temporários, das quests: ficam fora do inventário e do banco, e não contam
+    this.stacks = new Map(); // ItemID -> quantos cabem; ao contrário de limits, continua ao trocar de conta
     this.reset();
   }
 
@@ -49,6 +58,28 @@ class GameState extends EventEmitter {
 
   /** O jogador mandou completar esta quest, e a resposta ainda não veio? */
   isTurning(id) { return this.turning.get(id) > Date.now(); }
+
+  /** Quantos o jogador tem de cada nome: [{ name, qty, max, banked }]. max é null se o jogo ainda não disse. */
+  count(names) {
+    const key = (name) => String(name).trim().toLowerCase();
+    const found = new Map(names.map((name) => [key(name), { name, qty: 0, max: null, banked: 0 }]));
+    for (const [id, name] of this.names) {
+      const one = found.get(key(name));
+      if (!one || this.temps.has(id)) continue;
+      // O mesmo nome pode ser de dois itens (com e sem AC): vale o que o jogador tem mais.
+      const banked = this.banked.get(id)?.qty ?? 0;
+      const qty = (this.items.get(id)?.qty ?? 0) + banked;
+      const max = this.stacks.get(id) ?? null;
+      if (qty > one.qty || (qty === one.qty && one.max === null)) Object.assign(one, { name, qty, max, banked });
+    }
+    return names.map((name) => found.get(key(name)));
+  }
+
+  /** Nomes do inventário, do banco e dos drops na tela, em ordem. Só saquinhos e poções: dos outros, só cabe um. */
+  itemNames({ gear = false } = {}) {
+    const ids = [...this.items.keys(), ...this.banked.keys(), ...this.drops.keys()].filter((id) => !this.temps.has(id) && (gear || !this.gear.has(id)));
+    return [...new Set(ids.map((id) => this.names.get(id)).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  }
 
   dropList() { return [...this.drops.keys()].map((id) => this.drop(id)); }
 
@@ -118,7 +149,9 @@ class GameState extends EventEmitter {
   // ---- inventário ------------------------------------------------------
   #learn(id, raw) {
     if (raw?.sName) this.names.set(id, raw.sName);
-    if (int(raw?.iStk) > 0) this.limits.set(id, int(raw.iStk));
+    if (GEAR.has(raw?.sES)) this.gear.add(id);
+    if (raw?.bTemp != null) { if (int(raw.bTemp)) this.temps.add(id); else this.temps.delete(id); }
+    if (int(raw?.iStk) > 0) { this.limits.set(id, int(raw.iStk)); this.stacks.set(id, int(raw.iStk)); }
   }
 
   #add(id, raw) {
@@ -191,6 +224,7 @@ class GameState extends EventEmitter {
   onServer(message) {
     this.#apply(message);
     this.#checkDrops();
+    if (message.data && ITEMS.has(message.cmd)) this.emit('items');
   }
 
   /** Avisa quando um drop que estava no limite, ou recusado, volta a poder ser pedido. */
@@ -234,6 +268,9 @@ class GameState extends EventEmitter {
           }
         }
         break;
+      case 'loadShop': // a loja diz quantos cabem do que vende, mesmo do que o jogador nunca teve
+        for (const [, raw] of values(data.shopinfo?.items)) if (int(raw?.ItemID)) this.#learn(int(raw.ItemID), raw);
+        return;
       case 'acceptQuest':
         if (data.bSuccess == null || int(data.bSuccess) !== 0) return;
         this.active.delete(int(data.QuestID));

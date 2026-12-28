@@ -52,6 +52,7 @@ O zip do launcher já traz todos. Para baixar só os que quiser, abra o hub:
 | <img src="plugins/aceitar-drops/icon.svg" width="40" alt=""> | [Aceitar drops](plugins/aceitar-drops/README.md) | Aceita os itens da sua lista, sozinho ou com uma tecla. No Windows, põe um botão "sempre aceitar" nos drops do jogo. |
 | <img src="plugins/sugerir-mapas/icon.svg" width="40" alt=""> | [Sugerir mapas](plugins/sugerir-mapas/README.md) | Sugere mapas quando você escreve `/join` no chat. Tab completa o nome. |
 | <img src="plugins/moldura/icon.svg" width="40" alt=""> | [Nameplates](plugins/moldura/README.md) | Troca a borda da placa do seu personagem. Também aceita a [sua própria nameplate](plugins/moldura/CRIAR-NAMEPLATE.md), a partir da versão 1.0.12. Visível apenas para o usuário. |
+| <img src="plugins/olho-no-estoque/icon.svg" width="40" alt=""> | [Olho no Estoque](plugins/olho-no-estoque/README.md) | Mostra sobre o jogo quantos você tem dos itens que marcar, ao lado do máximo de cada um. Um botão recolhe e expande o menu. |
 | <img src="plugins/esconder-descricao/icon.svg" width="40" alt=""> | [Esconder descrição das skills](plugins/esconder-descricao/README.md) | Tira o quadro branco que aparece no canto quando o mouse passa pela barra de skills. |
 
 No Windows, o jogo fica dentro da janela do launcher. No Linux, ele abre em uma janela separada; deixe o launcher aberto, porque a conexão passa por ele.
@@ -141,7 +142,7 @@ Confira o resultado no jogo antes de compartilhar: a IA pode errar.
 | `main` | Arquivo do código (obrigatório). É um módulo JavaScript e pode usar `await` direto |
 | `description` | O que ele faz, em uma ou duas frases |
 | `author`, `version` | Quem fez e a versão |
-| `permissions` | O que ele pode usar: `drops`, `quests`, `chat`, `maps`, `nameplate` e `skills`. Peça só o necessário; o jogador vê a lista |
+| `permissions` | O que ele pode usar: `drops`, `quests`, `chat`, `maps`, `nameplate`, `skills`, `items` e `panel`. Peça só o necessário; o jogador vê a lista |
 | `settings` | As opções que o jogador pode mudar |
 
 Cada opção tem `type`, `label`, `help` e `default`. Os tipos são:
@@ -150,7 +151,7 @@ Cada opção tem `type`, `label`, `help` e `default`. Os tipos são:
 | --- | --- |
 | `boolean` | Ligado ou desligado |
 | `text` | Um texto |
-| `list` | Uma lista, um item por linha. Com `"suggest": "drops"`, mostra os drops recentes para marcar com um clique e, no Windows, põe o botão ∞ na lista Custom Drops do jogo |
+| `list` | Uma lista, um item por linha. Com `"suggest": "drops"`, mostra os drops recentes para marcar com um clique e, no Windows, põe o botão ∞ na lista Custom Drops do jogo. Com `"suggest": "items"`, dá para procurar entre os itens de saquinho do jogador e, no Windows, marcar pelo olho na prévia do inventário; precisa do Doomgate 1.0.16 |
 | `key` | Uma tecla que o jogador escolhe: F1 a F10, ou Ctrl/Alt com letra ou número. Gera o evento `key` |
 | `delay` | Espera em ms entre os pedidos do plugin, de 400 a 60000. O launcher aplica sozinho |
 | `choice` | Uma entre várias alternativas, em `"options": [{ "value", "label", "image" }]`. `image` é opcional: um SVG ou PNG da pasta do plugin, de até 1 MB. Precisa do Doomgate 1.0.8. Com `"own": "nameplate"` e a permissão `nameplate`, o jogador pode adicionar as molduras dele, a partir da 1.0.12: o valor vem como `minha:nome` ou `minha:nome-animada`, e `aqw.nameplate.show` aceita `minha:nome` |
@@ -173,6 +174,11 @@ Cada opção tem `type`, `label`, `help` e `default`. Os tipos são:
 | `aqw.nameplate.show(imagem, efeitos)` | `nameplate` | Põe uma moldura na placa do personagem: um SVG ou PNG transparente da pasta do plugin, de até 1 MB. Ela ocupa o canto de 215x104 do palco do jogo, que mede 960x550; use a mesma proporção. Devolve `false` se não der para mostrar neste computador. `efeitos` é opcional: uma lista de até 12, como `{ type: 'pulse', x, y, size, color }`. Os tipos são `pulse` (um ponto que acende e apaga), `shine` (um reflexo que corre pela moldura, sem `x` e `y`), `embers` (brasas que sobem, só acima da placa), `glow` (as partes do desenho que já têm a cor pedida, como runas, acendem uma depois da outra; só usa `color`) e `flame` (uma chama que nasce no ponto e sobe `size`, pendendo para o lado de `lean`, de -1 a 1). A cor vai como `#ff8a1e`. Precisa do Doomgate 1.0.8, e `glow` e `flame`, do 1.0.14: antes disso, eles são ignorados. Um PNG animado (APNG) com o nome terminado em `-animada.png` mostra os próprios quadros a partir do Doomgate 1.0.15; antes disso, fica parado no primeiro |
 | `aqw.nameplate.hide()` | `nameplate` | Tira a moldura |
 | `aqw.skills.hideTips(esconder)` | `skills` | Com `true`, ou sem nada, a descrição não abre com o mouse na barra de skills; com `false`, volta. Devolve `false` se não der neste computador. Precisa do Doomgate 1.0.10 |
+| `aqw.items.count([nomes])` | `items` | Quantos o jogador tem de cada item: `[{ name, qty, max, banked }]`, na mesma ordem. `qty` já soma o banco, que só é conhecido depois que o jogador o abre; `banked` é a parte do banco. `max` é o que o jogo disse; antes disso, o da AQW Wiki, ou `null`. Itens temporários não contam. Precisa do Doomgate 1.0.16 |
+| `aqw.items.update([nomes])` | `items` | Procura de novo na AQW Wiki o máximo destes itens. Devolve `{ missing, failed }`: os nomes que ela não tem e quantos não deu para perguntar. Precisa do Doomgate 1.0.16 |
+| `aqw.panel.show({ title, rows })` | `panel` | Mostra um menu sobre o jogo, que o jogador recolhe, expande, arrasta e prende. Recolhido, fica só o ícone do plugin. Cada linha é `{ text, value, full, empty }`: `full` deixa o valor verde, e `empty`, vermelho. Chame de novo para mudar. Devolve `false` se não der neste computador. Só um menu aparece por vez. Precisa do Doomgate 1.0.16 |
+| `aqw.panel.toggle()` | `panel` | Recolhe ou expande o menu |
+| `aqw.panel.hide()` | `panel` | Tira o menu |
 
 Todas devolvem uma promessa, menos `aqw.on`.
 
@@ -185,6 +191,7 @@ Todas devolvem uma promessa, menos `aqw.on`.
 | `quest:accepted` | `quests` | a quest |
 | `quest:ready` | `quests` | a quest |
 | `quest:result` | `quests` | `{ id, name, ok, message }` |
+| `items` | `items` | `{}`; as quantidades podem ter mudado, chame `aqw.items.count` |
 | `chat` | `chat` | `{ channel, text, from }` |
 | `map` | nenhuma | `{ name }` |
 | `settings` | nenhuma | as opções novas |

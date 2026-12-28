@@ -30,7 +30,8 @@ Motor da Artix  ⇄  Launcher (espelho + ponte)  ⇄  Servidores da Artix
 | `resume.js` | Acerta a contagem de mensagens quando a conexão é retomada |
 | `typing.js` | Windows: percebe `/join` no chat e escreve o nome escolhido com Tab |
 | `suggest.js` | Escolhe os mapas que combinam com o texto |
-| `wiki-maps.js` | Procura mapas novos na AQW Wiki, quando o jogador pede |
+| `wiki-items.js` | Procura na AQW Wiki quantos cabem de um item marcado que o jogo ainda não informou |
+| `wiki-maps.js` | Procura na AQW Wiki mapas novos, e raros que voltaram, quando o jogador pede |
 | `plugin-updater.js` | Atualiza pelo GitHub os plugins que o jogador já tem |
 | `plugin-hub.js` | Aba Hub: mostra os plugins publicados e baixa os que o jogador escolher |
 | `boot.js` | Primeiro arquivo a rodar: escolhe entre o código instalado e o de uma atualização leve |
@@ -52,6 +53,8 @@ O jogo cobre a janela do launcher inteira. Por isso, tudo que aparece sobre ele 
 | `suggest.html`, `suggest.js` | Lista de mapas do `/join` |
 | `nameplate.html`, `nameplate.js` | Moldura na placa do personagem |
 | `own-plate.js` | Prepara a imagem de uma moldura do jogador |
+| `panel.html`, `panel.js` | Menu de um plugin, que recolhe e expande |
+| `mark.html`, `mark.js` | Olho "Acompanhar" na prévia do inventário |
 | `skills.html`, `skills.js` | Camada invisível sobre a barra de skills |
 
 Os dois botões abrem a mesma janela de plugins. Quando cada um aparece:
@@ -84,6 +87,14 @@ O jogo abre um quadro branco com o mouse em cima de uma skill. A opção **Disab
 - **Um clique, um envio:** o clique sai no apertar, visto por `MouseDown`. Um toque muito rápido escapa dele, então a página avisa ao soltar (`tap`), e `skillSent` evita o envio em dobro.
 - **Quando liga:** só com o jogo na frente e o retrato à vista. Fora disso, a janela vai para fora da tela.
 - A área, 270x43 a partir de `345,485`, está em `embed.js` e em `main.js`: mude os dois juntos.
+
+### Menu de um plugin sobre o jogo
+
+Um plugin com a permissão `panel` manda título e linhas de texto (`cleanPanel`, em `plugins.js`), e `main.js` mostra o menu em uma janela do tamanho exato dele, para não tirar cliques do jogo. As medidas ficam em `PANEL`, em `main.js`, e em `style.css`: mude os dois juntos. Ele aparece junto do retrato. Recolhido ou não (`panelClosed`; recolhido, fica só o ícone do plugin), preso ou não (`panelPinned`) e o lugar para onde o jogador o arrastou (`panelAt`) ficam guardados no perfil, assim como o máximo de cada item (`stacks`), porque o jogo só o informa quando o item aparece. Antes disso, `wiki-items.js` lê "Stacks up to 99" na página do item na wiki; sem número, só cabe um. O do jogo sempre vale mais.
+
+### Olho na prévia do inventário
+
+Clicar em um item do inventário não avisa o servidor. Com um plugin que tenha uma lista `"suggest": "items"`, `preview.js` abre um processo que olha a tela a cada 120 ms: `Count` acha a coluna de botões da prévia pelo contorno preto, e o leitor de texto do Windows lê o nome ao lado, em uns 10 ms, só quando a imagem muda. `findItem` aceita o nome só se ele bater com um item do jogador. O leitor come pedaços de alguns nomes, por isso a quantidade escrita embaixo também conta. A coluna tem três ou quatro botões e cresce para cima; o olho fica no topo dela, com contorno marrom para não ser contado.
 
 ### Moldura na placa do personagem
 
@@ -240,7 +251,7 @@ Modelos: [aceitar-drops](plugins/aceitar-drops/icon.svg) (saco e ✓), [entregar
 
 ### Cuidados
 
-- Peça só as permissões que usar: `drops`, `quests`, `chat`, `maps`, `nameplate` ou `skills`.
+- Peça só as permissões que usar: `drops`, `quests`, `chat`, `maps`, `nameplate`, `skills`, `items` ou `panel`.
 - Uma opção `key` só funciona com o jogo conectado e na frente.
 - Se o plugin age sozinho, dê a opção de desligar o automático e usar só a tecla, como fazem `entregar-quest` e `aceitar-drops`.
 - Escute `settings` para aplicar mudanças na hora.
@@ -298,12 +309,14 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 3. Teste o programa gerado com um perfil vazio.
 4. Envie o instalador solto, para a atualização completa. Envie também `dist/win-unpacked/resources/app.asar` com o nome `AQW-Launcher-<versão>-codigo-electron-<versão do Electron>.asar`, para a atualização leve, menos quando `boot.js` ou `light.js` tiverem mudado. Monte também o zip com o instalador, `LEIA-ME.txt` (parta do que está no zip da versão anterior) e `plugins/`. Monte também um zip por plugin, com o nome da pasta (`aceitar-drops.zip`) e os arquivos direto na raiz, para o "Extrair Tudo" do Windows criar a pasta certa. Junte as pastas de todos em `todos-os-plugins.zip`. Os botões do [hub](plugins/README.md) apontam para a versão mais recente, então toda versão precisa ter todos esses zips.
 5. Acrescente a versão no histórico deste guia. Se for a correção de um bug, abra antes um issue com o que acontece, como repetir e a causa, ponha o link no histórico e escreva `Closes #<número>` no commit.
-6. Envie o código, crie a versão no GitHub e baixe sem login para comparar o arquivo.
+6. Por último, com todos os arquivos em uma pasta, rode `node tools/versao.js <pasta>` e envie também o `versao.json`. É por ele que o launcher acha a versão nova sem gastar as 60 buscas por hora do GitHub. Se um arquivo mudar, rode de novo: ele guarda o SHA-256 de cada um.
+7. Envie o código, crie a versão no GitHub e baixe sem login para comparar o arquivo.
 
 ## 5. Problemas já resolvidos
 
 | Problema | Causa e solução |
 | --- | --- |
+| "Muitas buscas seguidas" no Hub e na atualização | O GitHub aceita 60 buscas por hora de cada internet, e provedores dividem o mesmo endereço entre clientes. `fetchRelease` agora baixa o `versao.json` da versão, que não tem esse limite, e só pergunta à API se ele faltar |
 | Dois chats sobrepostos no jogo | Usar `Loader4.swf`, como o launcher oficial, e não o `Loader3` |
 | Motor trava ao prender a janela | Só mexer na janela com o jogo já carregando, e sem `SetParent` |
 | Instalador falha com "could not open file" | Caminho longo demais; gerar em pasta curta |
@@ -336,6 +349,7 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 
 ## 7. O que falta
 
+- Confirmar no jogo o Olho no Estoque com um item gasto em quest, um item temporário, os itens do banco, uma loja aberta e a cor vermelha. Tudo isso já passou nos testes. Falta também usá-lo em tela cheia e em um Windows sem o leitor de texto em inglês.
 - Confirmar no jogo a moldura da placa: em cutscene, com um inimigo selecionado, com efeitos ativos e com uma janela do jogo arrastada para cima dela. O menu do personagem, a Mailbox, o banco, o mapa, as quests, a Class Overview, o inventário, as opções e o livro já foram conferidos no jogo. Emotes e Exclamations, em nove tamanhos de janela e em tela cheia; as outras, só em janela.
 - Corrigir a saída da tela cheia pelo botão **Full Screen** do próprio jogo: na 1.0.9 ele não sai. A entrada por ele e a saída com Alt+Enter já funcionaram.
 - Testar o Esconder descrição das skills em tela cheia e com outras classes. Já funcionou com Warrior e Mage, em janela, de 978x584 a 1920x973.
@@ -354,6 +368,13 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 - Testar o botão **Atualizar** com uma versão publicada e o jogo aberto. Ele já funcionou com um programa de teste e um servidor local.
 
 ## 8. Histórico
+
+**1.0.16**
+- O Hub e as atualizações não dependem mais do limite de buscas do GitHub. Vale para quem já está nesta versão.
+- Plugin Olho no Estoque: um menu sobre o jogo, que recolhe e arrasta, com quantos você tem de cada item marcado e o máximo. O olho na prévia do inventário marca o item. Antes de o jogo informar o máximo, vale o da AQW Wiki.
+- No jogo, já foram vistos o olho, um drop, uma venda, uma compra e o menu arrastado, preso e recolhido. O que falta está na seção 7.
+- Sugerir mapas 1.1.1: o botão Atualizar mapas também confere os raros, e o que voltou ao jogo entra nas sugestões.
+- Para quem cria plugins: permissões `items` e `panel`, e lista com `"suggest": "items"`.
 
 **1.0.15**
 - Plugin Nameplates 1.3.0: moldura nova, Legion DoomKnight, estática e animada, com raios azuis.

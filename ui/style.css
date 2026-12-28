@@ -154,3 +154,42 @@ h2::after { content:""; flex:1; min-width:20px; height:1px; background:linear-gr
 /* "Configurações" na tela de login; --s é a escala do palco, e o tamanho é o mesmo de main.js */
 #config { position:absolute; inset:0 auto auto 0; display:flex; align-items:center; justify-content:center; gap:calc(var(--s, 1) * 6px); width:calc(var(--s, 1) * 150px); height:calc(var(--s, 1) * 34px); padding:0; border-image-width:calc(var(--s, 1) * 9px) calc(var(--s, 1) * 10px); font-size:calc(var(--s, 1) * 13.500px); line-height:1; }
 #config img { width:calc(var(--s, 1) * 20px); height:calc(var(--s, 1) * 20px); }
+
+/* Menu de um plugin sobre o jogo; as medidas são as de PANEL, em main.js, e --s é a escala do palco */
+#panel { --u:calc(var(--s, 1) * 1px); position:absolute; top:0; left:0; width:calc(200*var(--u)); height:calc(var(--h, 45)*var(--u)); clip-path:inset(0 calc(168*var(--u)) calc(100% - 32*var(--u)) 0); transition:clip-path .22s cubic-bezier(.3,.7,.2,1); }
+#panel.right { clip-path:inset(0 0 calc(100% - 32*var(--u)) calc(168*var(--u))); }
+#panel.open { clip-path:inset(0); }
+#menu { position:absolute; inset:0; display:flex; flex-direction:column; opacity:0; visibility:hidden; transform:translateY(calc(-5*var(--u))); transition:opacity .16s, transform .22s cubic-bezier(.3,.7,.2,1), visibility 0s .22s; }
+#panel.open #menu { opacity:1; visibility:visible; transform:none; transition-delay:.03s, 0s, 0s; }
+#icon { position:absolute; top:calc(1*var(--u)); left:calc(1*var(--u)); width:calc(30*var(--u)); height:calc(30*var(--u)); cursor:pointer; transition:opacity .14s .08s, transform .22s; }
+#panel.right #icon { left:auto; right:calc(1*var(--u)); }
+#panel.open #icon { opacity:0; transform:scale(.8); pointer-events:none; transition-delay:0s; }
+#icon:hover { filter:brightness(1.2); }
+@media (prefers-reduced-motion:reduce) { #panel, #panel #menu, #panel #icon { transition:none; } }
+#fold { position:relative; z-index:1; flex:none; display:flex; align-items:center; justify-content:space-between; gap:calc(6*var(--u)); width:100%; min-width:0; min-height:0; height:calc(24*var(--u)); padding:0 calc(10*var(--u)); border-image-width:calc(8*var(--u)) calc(9*var(--u)); font-size:calc(12*var(--u)); line-height:1; }
+#title { flex:1; text-align:left; overflow:hidden; text-overflow:ellipsis; line-height:1.400; }
+#pin { flex:none; width:calc(13*var(--u)); height:calc(13*var(--u)); }
+#pin svg { display:block; transform:rotate(38deg); }
+#fold #pin svg path + path { stroke:#fff; stroke-width:1.500; }
+#panel.pinned #fold #pin svg { transform:none; }
+#panel.pinned #fold #pin svg path + path { stroke:#ffd860; fill:#ffd860; }
+#pin:hover { filter:brightness(1.3); }
+#fold svg { flex:none; width:calc(12*var(--u)); fill:none; stroke:#000; stroke-width:4; stroke-linecap:round; stroke-linejoin:round; }
+#fold svg path + path { stroke:#ffd860; stroke-width:2; }
+#fold .arrow { transform:scaleY(-1); }
+#rows { flex:1; min-height:0; margin:calc(-3*var(--u)) calc(4*var(--u)) 0; padding:calc(4*var(--u)) 0 0; list-style:none; overflow-y:auto; border:calc(1.500*var(--u)) solid #b98127; border-top:0; border-radius:0 0 calc(6*var(--u)) calc(6*var(--u)); background:#0d0e10f2; }
+#rows::-webkit-scrollbar { width:calc(7*var(--u)); }
+#rows li { display:flex; align-items:center; gap:calc(8*var(--u)); height:calc(18*var(--u)); padding:0 calc(7*var(--u)); border-bottom:1px solid #000; background:linear-gradient(#222,#0f0f0f); font-size:calc(11*var(--u)); }
+#rows span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#rows b { flex:none; color:var(--gold); }
+#rows .full b { color:#5be01e; }
+#rows .empty b { color:#ff4d40; }
+
+/* "Acompanhar" na prévia do item; o contorno marrom é de propósito: preto, src/preview.js o contaria como botão do jogo */
+#mark { display:block; width:calc(var(--s, 1) * 25px); height:calc(var(--s, 1) * 25px); padding:0; border:0; background:none; }
+#mark svg { display:block; width:100%; height:100%; }
+#mark .eye { fill:none; stroke:#fff; stroke-width:2; stroke-linejoin:round; }
+#mark .ball { fill:#fff; }
+#mark.on .eye { fill:#5b0000; stroke:#ffd860; }
+#mark.on .ball { fill:#ffd860; }
+#mark:hover svg { filter:brightness(1.4); }

@@ -7,6 +7,9 @@ const path = require('node:path');
 const { EventEmitter } = require('node:events');
 
 const LATEST = 'https://api.github.com/repos/Eldravan/aqw-launcher/releases/latest';
+// A mesma resposta, em um arquivo publicado com cada versão (tools/versao.js). Baixar não entra no limite de 60 buscas
+// por hora que o GitHub dá a cada internet; a busca acima fica de reserva.
+const LIST = 'https://github.com/Eldravan/aqw-launcher/releases/latest/download/versao.json';
 const DOWNLOADS = 'https://github.com/Eldravan/aqw-launcher/releases/download/';
 const MAX_SIZE = 500 * 1024 * 1024;
 const MAX_CODE = 20 * 1024 * 1024;
@@ -26,8 +29,17 @@ function isNewer(a, b) {
 
 /** A versão mais recente, como o GitHub responde. */
 async function fetchRelease(fetch) {
+  try {
+    const response = await fetch(LIST, { signal: AbortSignal.timeout(10000) });
+    const list = response.ok ? await response.json() : null;
+    if (isVersion(list?.tag_name) && Array.isArray(list.assets)) return list;
+  } catch { /* sem o arquivo, ou ilegível: pergunta ao GitHub */ }
   const response = await fetch(LATEST, { headers: { accept: 'application/vnd.github+json', 'user-agent': 'AQW-Launcher' }, signal: AbortSignal.timeout(20000) });
-  if (response.status === 403 || response.status === 429) throw new Error('muitas buscas seguidas; tente de novo mais tarde');
+  if (response.status === 403 || response.status === 429) {
+    const reset = Number(response.headers.get('x-ratelimit-reset')) * 1000;
+    const when = reset > Date.now() ? `depois das ${new Date(reset + 60000).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : 'mais tarde';
+    throw new Error(`o GitHub limita quantas buscas cada internet faz por hora; tente de novo ${when}`);
+  }
   if (!response.ok) throw new Error(`o GitHub respondeu ${response.status}`);
   return response.json();
 }

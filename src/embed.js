@@ -636,6 +636,7 @@ public static class Embed {
     SetWindowPos(config, IntPtr.Zero, (int)Math.Round(x), (int)Math.Round(y), 0, 0, 0x4015);
   }
 
+  static IntPtr panel; // menu de um plugin sobre o jogo; main.js cuida do lugar e do tamanho
   static IntPtr Owner(IntPtr h) { return GetWindow(h, 4); }
 
   // Em tela cheia, o Chromium encolhe a janela em 1 pixel quando ela perde o foco, para a
@@ -687,6 +688,7 @@ public static class Embed {
         else if (part[0] == "look") { look = part[1]; seen = false; seenCount = 0; }
         else if (part[0] == "skills") { skills = (IntPtr)long.Parse(part[1]); skillX = 0; }
         else if (part[0] == "tap") skillTap = true;
+        else if (part[0] == "panel") panel = (IntPtr)long.Parse(part[1]);
         else if (part[0] == "drops") { drop = (IntPtr)long.Parse(part[1]); if (drop == IntPtr.Zero) DropState(false, false); }
       }
       // Avisa quando o jogo ou o launcher vai para a frente ou deixa de estar.
@@ -724,6 +726,7 @@ public static class Embed {
         }
         if (button != IntPtr.Zero && IsWindowVisible(button)) KeepAbove(button, game);
         if (config != IntPtr.Zero && IsWindowVisible(config)) KeepAbove(config, game);
+        if (panel != IntPtr.Zero && IsWindowVisible(panel)) KeepAbove(panel, game);
         if (now.R > 0 && now.B > 0 && !IsIconic(parent)) {
           try {
             dropFast = false;
@@ -752,7 +755,7 @@ const COMMAND = SCRIPT.split(/\r?\n/).map((line) => line.replace(/\s\/\/ .*$/, '
 const handleNumber = (handle) => String(handle.length === 8 ? handle.readBigInt64LE() : handle.readInt32LE());
 
 /**
- * Devolve { game(pid), button(handle), config(handle), cover(handle), drops(handle), skills(handle), tap(), frame(handle), look(tela), focus() }. Só funciona no Windows. Chame game()
+ * Devolve { game(pid), button(handle), config(handle), cover(handle), drops(handle), skills(handle), tap(), panel(handle), frame(handle), look(tela), focus() }. Só funciona no Windows. Chame game()
  * com o jogo já rodando: se a janela mudar antes disso, o motor trava.
  */
 function createEmbedder(handle, { onEmbedded, onActive, onFull, onDrop, onView, onBag, onCut, onTip, onProblem }) {
@@ -785,6 +788,7 @@ function createEmbedder(handle, { onEmbedded, onActive, onFull, onDrop, onView, 
     tap: () => send('tap'), // o jogador soltou o mouse nessa camada
     frame: (window) => send(`frame ${window ? handleNumber(window) : 0}`), // moldura da placa do personagem; null tira
     cover: (window) => send(`cover ${window ? handleNumber(window) : 0}`), // janela de plugins, que pode ficar em cima da placa
+    panel: (window) => send(`panel ${handleNumber(window)}`), // menu de um plugin sobre o jogo
     config: (window) => send(`config ${handleNumber(window)}`),
     look: (view) => send(`look ${view}`), // 'jogo' ou 'login': avisa em onView quando essa tela aparece ou some
     focus: () => send('focus'),
