@@ -167,9 +167,9 @@ function animate() {
   if (!running) draw(); // com um pedaço sumindo ou voltando, step() já desenha
 }
 
-/** Abre a imagem: { picture, film }. Só a do próprio jogador pode ter vários quadros. */
+/** Abre a imagem: { picture, film }. Podem ter vários quadros as do jogador e as do plugin com nome terminado em "-animada.png". */
 async function open(image) {
-  if (image.startsWith('own-image/')) {
+  if (image.startsWith('own-image/') || /-animada\.png(\?|$)/.test(image)) {
     const decoder = new ImageDecoder({ data: await (await fetch(image)).arrayBuffer(), type: 'image/png' });
     await decoder.tracks.ready;
     await decoder.completed;

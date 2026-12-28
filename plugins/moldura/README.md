@@ -21,10 +21,11 @@ Troca a borda da placa do seu personagem. Só funciona no Windows e precisa do D
 | Dragão de Jade dourado | O mesmo dragão, com a asa e a borda douradas |
 | Legion | Metal escuro com runas azuis e um dragão de esqueleto |
 | Legion com caveiras | Metal escuro com runas azuis e duas caveiras com chifres |
+| Legion DoomKnight | Armadura escura com espinhos, o elmo do DoomKnight e um cristal azul |
 
-Cada uma tem duas versões, lado a lado na janela: a **estática** e a **animada**. Na animada, um brilho passa pela moldura de tempos em tempos. Nos dragões animados, o olho também pulsa e saem brasas da boca. Nas duas da Legion, as runas acendem uma depois da outra, e as caveiras têm fogo azul nos olhos.
+Cada uma tem duas versões, lado a lado na janela: a **estática** e a **animada**. Na maioria das animadas, um brilho passa pela moldura de tempos em tempos. Nos dragões animados, o olho também pulsa e saem brasas da boca. Na Legion e na Legion com caveiras, as runas acendem uma depois da outra, e as caveiras têm fogo azul nos olhos. Na Legion DoomKnight, raios azuis correm pela armadura.
 
-As molduras de Jade e da Legion chegaram com o Doomgate 1.0.14. Em um Doomgate mais antigo, as runas e o fogo das caveiras não se mexem.
+As molduras de Jade e da Legion chegaram com o Doomgate 1.0.14. Em um Doomgate mais antigo, as runas e o fogo das caveiras não se mexem. A Legion DoomKnight animada precisa do 1.0.15; antes dele, ela aparece parada.
 
 ## Use a sua própria nameplate
 

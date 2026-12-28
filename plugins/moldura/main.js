@@ -25,13 +25,16 @@ const EFFECTS = {
   ],
 };
 
+// Estas têm os quadros prontos em "<nome>-animada.png", sem efeito daqui. Até o Doomgate 1.0.14, só o primeiro quadro aparece.
+const FILMS = ['legion-doomknight'];
+
 // Cada moldura do plugin tem duas opções com a mesma imagem: "legendary" (estática) e "legendary-animada".
 // As do jogador são só o que ele adicionou: a animada já vem com os quadros prontos, sem efeito daqui.
 const show = async ({ moldura }) => {
   const name = moldura.replace(/-animada$/, '');
   const shown = moldura.startsWith('minha:')
     ? await aqw.nameplate.show(moldura, []).catch(() => aqw.nameplate.show(name, [])) // até o Doomgate 1.0.13 não havia arquivo animado
-    : await aqw.nameplate.show(`${name}.png`, name === moldura ? [] : EFFECTS[name]);
+    : await aqw.nameplate.show(`${FILMS.includes(name) ? moldura : name}.png`, name === moldura ? [] : EFFECTS[name]);
   if (!shown) aqw.notify('A moldura só aparece no Windows, com o jogo dentro da janela do Doomgate.');
 };
 

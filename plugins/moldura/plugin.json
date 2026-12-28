@@ -1,7 +1,7 @@
 {
   "name": "Nameplates",
   "description": "Troca a borda da placa do seu personagem, em versão estática ou animada, ou usa a sua própria moldura. Visível apenas para o usuário.",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "main": "main.js",
   "permissions": ["nameplate"],
   "settings": {
@@ -23,7 +23,9 @@
         { "value": "legion", "label": "Legion", "image": "legion.png" },
         { "value": "legion-animada", "label": "Legion animada", "image": "legion.png" },
         { "value": "legion-caveiras", "label": "Legion com caveiras", "image": "legion-caveiras.png" },
-        { "value": "legion-caveiras-animada", "label": "Legion com caveiras animada", "image": "legion-caveiras.png" }
+        { "value": "legion-caveiras-animada", "label": "Legion com caveiras animada", "image": "legion-caveiras.png" },
+        { "value": "legion-doomknight", "label": "Legion DoomKnight", "image": "legion-doomknight.png" },
+        { "value": "legion-doomknight-animada", "label": "Legion DoomKnight animada", "image": "legion-doomknight.png" }
       ]
     }
   }

@@ -486,7 +486,7 @@ test('moldura: mostra a escolhida, só com imagens da pasta do plugin, e some ao
   plugins.scan();
   plugins.setEnabled('moldura', true);
   const [def] = plugins.list()[0].settings;
-  assert.deepEqual(def.options.map((o) => o.value), ['alpha', 'founder', 'epic-founder', 'legendary', 'jade', 'jade-dourada', 'legion', 'legion-caveiras'].flatMap((name) => [name, `${name}-animada`]));
+  assert.deepEqual(def.options.map((o) => o.value), ['alpha', 'founder', 'epic-founder', 'legendary', 'jade', 'jade-dourada', 'legion', 'legion-caveiras', 'legion-doomknight'].flatMap((name) => [name, `${name}-animada`]));
   for (const { value, image } of def.options) assert.match(image, new RegExp(`^plugin-image/moldura/${value.replace('-animada', '')}\\.png\\?\\d+$`));
   assert.equal(def.value, 'founder');
   plugins.setSetting('moldura', 'moldura', 'inventada');
@@ -512,8 +512,14 @@ test('moldura: mostra a escolhida, só com imagens da pasta do plugin, e some ao
   assert.deepEqual(plugins.nameplate.effects, [{ type: 'pulse', x: 215, y: 0, size: 1, color: '#ffffff' }], 'só efeitos conhecidos e valores no limite');
   for (const { value } of def.options.filter((o) => o.value.endsWith('-animada'))) {
     await events.settings({ moldura: value });
-    assert.ok(plugins.nameplate.effects.some((one) => one.type === 'shine'), `${value} tem efeito`);
+    if (value === 'legion-doomknight-animada') { // os quadros vêm prontos
+      assert.match(plugins.nameplate.image, /moldura\/legion-doomknight-animada\.png/);
+      assert.deepEqual(plugins.nameplate.effects, []);
+    } else assert.ok(plugins.nameplate.effects.some((one) => one.type === 'shine'), `${value} tem efeito`);
   }
+  await events.settings({ moldura: 'legion-doomknight' });
+  assert.match(plugins.nameplate.image, /moldura\/legion-doomknight\.png/);
+  await events.settings({ moldura: 'legion-caveiras-animada' });
   assert.deepEqual(plugins.nameplate.effects.filter((one) => one.type === 'flame').map((one) => one.lean), [-1, 1, -1, 1], 'fogo nos quatro olhos');
   assert.equal(notes.length, 1);
 
