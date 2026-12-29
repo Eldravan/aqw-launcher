@@ -26,14 +26,21 @@ contextBridge.exposeInMainWorld('launcher', {
   openRelease: call('open-release'),
   togglePlugins: call('toggle-plugins'),
   closePlugins: call('close-plugins'),
+  closePage: call('close-page'),
+  pageDrawn: call('page-drawn'),
   tapSkill: call('tap-skill'),
   togglePanel: call('toggle-panel'),
+  setTray: call('set-tray'),
+  setInTray: call('set-in-tray'),
+  sortTray: call('sort-tray'),
+  tapTray: call('tap-tray'),
+  trayHint: call('tray-hint'),
   pinPanel: call('pin-panel'),
   dragPanel: call('drag-panel'),
   dropPanel: call('drop-panel'),
   toggleItem: call('toggle-item'),
   itemNames: call('item-names'),
   on: (name, fn) => {
-    if (['state', 'language', 'size', 'suggest', 'hover', 'nameplate', 'bag', 'cut', 'behind', 'motion', 'panel', 'mark'].includes(name)) ipcRenderer.on(`ui:${name}`, (_e, data) => fn(data));
+    if (['state', 'language', 'size', 'suggest', 'hover', 'nameplate', 'bag', 'cut', 'behind', 'motion', 'panel', 'page', 'warm', 'mark'].includes(name)) ipcRenderer.on(`ui:${name}`, (_e, data) => fn(data));
   },
 });

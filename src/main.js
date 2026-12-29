@@ -2,16 +2,17 @@
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
-const { app, BrowserWindow, Menu, dialog, globalShortcut, ipcMain, nativeImage, protocol, screen, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, dialog, globalShortcut, ipcMain, nativeImage, protocol, screen, session, shell, systemPreferences } = require('electron');
 const { Bridge } = require('./bridge');
 const { createEmbedder } = require('./embed');
+const { Fade } = require('./fade');
 const { COLUMN, createPreview, findItem } = require('./preview');
 const { Engine } = require('./engine');
 const { GameState } = require('./game-state');
 const { Mirror } = require('./mirror');
 const { LoginArt } = require('./login-art');
 const { titleScreen } = require('./title');
-const { PluginManager } = require('./plugins');
+const { TRAY, PluginManager } = require('./plugins');
 const { createQuestLog } = require('./quest-log');
 const { Suggester } = require('./suggest');
 const { createTyping } = require('./typing');
@@ -35,22 +36,25 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'plugin', privileges: { standard: true, secure: true } },
 ]);
 
-const PANEL = { width: 200, closed: 32, head: 24, row: 18, end: 3, rows: 14 }; // menu sobre o jogo, como em ui/style.css
+const PANEL = { width: 200, closed: 32, head: 24, row: 18, end: 3, rows: 14 };
+const TRAY_BOX = { button: 34, bar: 40, edge: 3, cell: 35, end: 8 }; // o botão flutuante e a barrinha dele, idem
 const option = (name) => app.commandLine.getSwitchValue(name);
 if (option('profile')) app.setPath('userData', path.resolve(option('profile')));
 if (!app.requestSingleInstanceLock()) app.quit();
 
 let win;
 let manager; // janela de plugins, criada no primeiro uso
+let page = null; // janela de um plugin, com abas e cartões, criada no primeiro uso
+let pageOf = null; // o plugin que está nela
 let badge = null; // botão redondo sobre o jogo; sem foco, para não tirar o teclado dele
 let configButton = null; // "Configurações", na tela de login; sem foco
 let dropIcon = null; // "sempre aceitar" na lista de drops do jogo; sem foco
 let skillCover = null; // recebe o mouse no lugar da barra de skills do jogo, para a descrição não abrir; sem foco
 let plate = null; // moldura na placa do personagem, de um plugin; sem foco e sem mouse
 let mark = null; // "Acompanhar", na prévia do inventário do jogo; sem foco
-let panel = null; // menu de um plugin sobre o jogo, que o jogador recolhe; sem foco
+const panels = []; // menus dos plugins sobre o jogo, { window, id }, que o jogador recolhe; sem foco
 let popup = null; // sugestões de mapas em cima do chat; sem foco
-const uiWindows = () => [win, manager, badge, configButton, popup, dropIcon, plate, skillCover, panel, mark].filter((w) => w && !w.isDestroyed());
+const uiWindows = () => [win, manager, page, badge, configButton, popup, dropIcon, plate, skillCover, ...panels.map((one) => one.window), mark].filter((w) => w && !w.isDestroyed());
 const toUi = (name, data) => { for (const w of uiWindows()) w.webContents.send(`ui:${name}`, data); };
 
 function createConfig(file) {
@@ -202,7 +206,7 @@ app.whenReady().then(async () => {
   } catch { /* nenhum aviso ainda */ }
   const snapshot = () => ({
     engine: config.engine, running: engine.running, trouble: engine.trouble && t(engine.trouble), online,
-    version, update: updater.state, pluginUpdate: pluginUpdater.state, hub: hub.view(), embedded: Boolean(embedder), plugins: plugins.list(), recentDrops, activity, login: loginArt.state(),
+    version, update: updater.state, pluginUpdate: pluginUpdater.state, hub: hub.view(), embedded: Boolean(embedder), plugins: plugins.list(), tray: plugins.canTray ? plugins.trayOn : null, recentDrops, activity, login: loginArt.state(),
   });
   const refresh = () => toUi('state', snapshot());
   const note = (text, plugin = 'Launcher') => {
@@ -277,18 +281,20 @@ app.whenReady().then(async () => {
     badge?.hide();
     configButton?.hide();
     plateSeen = false; // até a tela nova aparecer
-    panel?.hide();
+    for (const { fade } of panels) fade.cut();
     mark?.hide();
     embedder?.look(view);
   };
   // A animação da moldura para quando ela não está à vista ou o jogador está em outra janela.
   let plateSeen = false;
-  const syncMotion = () => plate?.webContents.send('ui:motion', plateSeen && (active || Boolean(manager?.isFocused())));
+  const syncMotion = () => plate?.webContents.send('ui:motion', plateSeen && (active || Boolean(manager?.isFocused() || page?.isFocused())));
+  let prepare = () => {}; // deixa prontas as janelas de plugins e dos guias
   const onView = (name, visible) => {
     if (name !== view) return; // resposta de antes da troca
+    if (visible) prepare();
     plateSeen = view === 'jogo' && visible;
     syncMotion();
-    syncPanel();
+    syncPanels();
     syncPreview();
     const button = view === 'jogo' ? badge : configButton;
     if (visible && engine.running) button?.showInactive(); else button?.hide();
@@ -319,14 +325,23 @@ app.whenReady().then(async () => {
     if (!wanted) skillCover?.hide();
   };
   plugins.on('skills', syncSkills);
-  // O menu aparece junto do retrato: some no login, na escolha do servidor e nas cutscenes.
-  const syncPanel = () => {
-    const look = online && embedder && panel ? plugins.panel : null;
-    if (!look || !plateSeen) { panel?.hide(); return; }
-    placePanel(look);
-    if (!panel.isVisible()) panel.showInactive();
+  // Os menus aparecem junto do retrato: somem no login, na escolha do servidor e nas cutscenes. Cada plugin tem a sua janela,
+  // criada quando ele a pede e reaproveitada quando outro sai.
+  const syncPanels = () => {
+    if (!win || win.isMinimized()) return; // fechando, não há mais onde mostrar os menus; minimizado, embed.js os esconde, e 'restore' passa por aqui de novo
+    const looks = online && embedder && plateSeen ? plugins.openPanels : [];
+    for (const one of panels) if (!looks.some(({ id }) => id === one.id)) { one.id = null; clearTimeout(one.folding); if (looks.length) one.fade.hide(); else one.fade.cut(); } // em uma cutscene, some na hora
+    if (!plugins.canPanel) return;
+    const boxes = placePanels(looks);
+    for (const [index, look] of looks.entries()) {
+      const one = panels.find(({ id }) => id === look.id) ?? panels.find(({ id }) => id === null) ?? createPanel();
+      one.id = look.id;
+      showPanel(one, look, boxes[index]);
+      if (!one.fade.open) one.fade.show();
+    }
   };
-  plugins.on('panel', syncPanel);
+  plugins.on('panel', syncPanels);
+  plugins.on('change', syncPanels); // o menu de plugins mostra os ligados
   let preview = null; // processo que lê o item da prévia do inventário
   let noReader = false; // este Windows não lê texto de imagens
   let syncPreview = () => {};
@@ -344,7 +359,7 @@ app.whenReady().then(async () => {
   plugins.on('change', syncDrops);
   plugins.on('keys', syncKeys);
   plugins.on('change', () => { refresh(); syncKeys(); });
-  bridge.on('status', (value) => { online = value; refresh(); syncKeys(); syncTyping(); syncDrops(); syncPlate(); syncSkills(); syncBadge(); syncPanel(); syncPreview(); });
+  bridge.on('status', (value) => { online = value; refresh(); syncKeys(); syncTyping(); syncDrops(); syncPlate(); syncSkills(); syncBadge(); syncPanels(); syncPreview(); });
   state.on('event', (name, drop) => {
     if (name !== 'drop' || !drop.name) return;
     const old = recentDrops.indexOf(drop.name);
@@ -416,7 +431,7 @@ app.whenReady().then(async () => {
     toUi('language', lang.language);
     manager?.setTitle(t('Plugins do Doomgate'));
     plugins.relanguage(); // também manda o estado novo às telas
-    syncPanel();
+    syncPanels();
     syncMark();
   });
   fromUi('state', snapshot);
@@ -458,9 +473,10 @@ app.whenReady().then(async () => {
   fromUi('rescan', () => plugins.scan());
   fromUi('toggle-plugins', () => toggleManager());
   fromUi('tap-skill', () => embedder?.tap());
-  fromUi('toggle-panel', () => plugins.togglePanel());
+  fromUi('toggle-panel', (id) => plugins.togglePanel(String(id)));
   fromUi('item-names', () => state.itemNames());
-  fromUi('close-plugins', () => hideManager());
+  fromUi('close-plugins', () => hideWindow(manager));
+  fromUi('close-page', () => hideWindow(page));
   fromUi('check-update', () => updater.check());
   fromUi('install-update', () => updater.install());
   fromUi('update-plugins', updatePlugins);
@@ -490,40 +506,104 @@ app.whenReady().then(async () => {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   // O jogo cobre a janela do launcher, então os plugins ficam em uma janela própria.
   // Fechar só esconde: guarda a posição, o plugin aberto e o que ainda está sendo salvo.
-  const hideManager = () => {
-    if (manager.isFocused()) win.focus(); // senão o Windows passa a vez para outro programa
-    manager.hide();
+  const stillWindows = () => systemPreferences.getAnimationSettings().prefersReducedMotion; // o Windows sem animações
+  const hideWindow = (window) => {
+    if (window.isFocused()) win.focus(); // senão o Windows passa a vez para outro programa
+    window.fade.hide();
   };
-  const toggleManager = () => {
-    if (manager?.isVisible() && manager.isFocused()) { hideManager(); return; }
-    if (!manager) {
-      const [width, height] = [780, 580];
+  /** Janela com a moldura dourada, no meio do launcher. Nasce escondida: quem a abre é showWindow. */
+  const openWindow = (file, wide, tall, title) => {
+    const middle = () => {
       const near = win.getBounds();
       const { workArea } = screen.getDisplayMatching(near);
+      const [width, height] = [Math.min(wide, workArea.width), Math.min(tall, workArea.height)];
       const inside = (at, size, start, room) => Math.round(Math.max(start, Math.min(at, start + room - size)));
-      manager = new BrowserWindow({
-        parent: win, minimizable: false, // do launcher: em tela cheia, não chama a barra de tarefas
-        width, height, frame: false, transparent: true, hasShadow: false, resizable: false, title: t('Plugins do Doomgate'), icon: ICON, show: false,
-        x: inside(near.x + (near.width - width) / 2, width, workArea.x, workArea.width),
-        y: inside(near.y + (near.height - height) / 2, height, workArea.y, workArea.height),
-        webPreferences: uiPreferences,
-      });
-      lockDown(manager.webContents);
-      manager.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-      manager.once('ready-to-show', () => manager.show());
-      embedder?.cover(manager.getNativeWindowHandle());
-      manager.on('focus', syncMotion); // com a janela de plugins na frente, dá para ver a moldura escolhida se mexer
-      manager.on('blur', syncMotion);
-      manager.on('closed', () => { manager = null; embedder?.cover(null); });
-      manager.on('close', (event) => { event.preventDefault(); hideManager(); });
-      manager.on('hide', () => { capturing = false; syncKeys(); embedder?.focus(); newLogin(); });
-      manager.loadURL('launcher://app/plugins.html');
-      return;
-    }
-    if (manager.isMinimized()) manager.restore();
-    manager.show();
-    manager.focus();
+      return { width, height, x: inside(near.x + (near.width - width) / 2, width, workArea.x, workArea.width), y: inside(near.y + (near.height - height) / 2, height, workArea.y, workArea.height) };
+    };
+    const window = new BrowserWindow({
+      parent: win, minimizable: false, // do launcher: em tela cheia, não chama a barra de tarefas
+      ...middle(), frame: false, transparent: true, hasShadow: false, resizable: false, title, icon: ICON, show: false,
+      webPreferences: uiPreferences,
+    });
+    window.ready = false; // já desenhada
+    window.wanted = false; // pedida antes de ficar pronta
+    window.place = () => { window.place = null; window.setBounds(middle()); }; // feita antes do uso: o launcher pode ter mudado de lugar
+    lockDown(window.webContents);
+    window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    window.fade = new Fade(window, { still: stillWindows });
+    window.once('ready-to-show', () => { window.ready = true; if (window.wanted) showWindow(window); });
+    window.on('show', () => embedder?.cover(window.getNativeWindowHandle())); // só uma delas fica aberta por vez
+    window.on('focus', syncMotion); // com ela na frente, dá para ver a moldura escolhida se mexer
+    window.on('blur', syncMotion);
+    window.on('close', (event) => { event.preventDefault(); hideWindow(window); });
+    window.loadURL(`launcher://app/${file}`);
+    return window;
   };
+  const showWindow = (window) => {
+    window.wanted = !window.ready;
+    if (window.wanted) return;
+    window.place?.();
+    window.fade.show();
+    window.focus();
+  };
+  const createManager = () => {
+    manager = openWindow('plugins.html', 780, 580, t('Plugins do Doomgate'));
+    manager.on('closed', () => { manager = null; embedder?.cover(null); });
+    manager.on('hide', () => { capturing = false; syncKeys(); if (!page?.fade.open) embedder?.focus(); newLogin(); });
+  };
+  const toggleManager = () => {
+    if (manager?.fade.open && manager.isFocused()) { hideWindow(manager); return; }
+    page?.fade.hide();
+    clearTimeout(drawing?.timer); // um guia pedido há pouco dá lugar a esta
+    drawing = null;
+    if (page) page.wanted = false;
+    if (!manager) createManager();
+    if (manager.isMinimized()) manager.restore();
+    showWindow(manager);
+  };
+  // A janela de um plugin (aqw.window). O botão dela sobre o jogo, ou a tecla, abre e fecha.
+  const syncPage = () => {
+    const look = pageOf && plugins.page(pageOf);
+    if (look) { page?.setTitle(look.title); page?.webContents.send('ui:page', look); } else page?.fade.hide();
+  };
+  const createPage = () => {
+    page = openWindow('page.html', 1020, 620, 'Doomgate');
+    page.webContents.on('did-finish-load', () => { warmPages(); syncPage(); });
+    page.on('closed', () => { page = null; plugins.showPage(null); });
+    page.on('show', () => plugins.showPage(pageOf));
+    page.on('hide', () => { plugins.showPage(null); if (!manager?.fade.open) embedder?.focus(); }); // a outra pode ter aberto no lugar
+  };
+  // As imagens dos guias já ficam carregadas: senão, na primeira vez, o fade começa com eles pela metade.
+  const warmPages = () => page?.webContents.send('ui:warm', [...plugins.pages.values()].flatMap(({ tabs }) => tabs.flatMap(({ cards }) => cards.flatMap(({ image, picture }) => [{ src: image, wide: 50 }, { src: picture, tall: 180 }]))).filter(({ src }) => src));
+  // A página avisa que o guia pedido está desenhado. Se demorar, abre assim mesmo.
+  let drawing = null;
+  const pageDrawn = (id) => {
+    if (!drawing || (id && id !== drawing.id)) return;
+    clearTimeout(drawing.timer);
+    drawing = null;
+    if (page && pageOf && plugins.pages.has(pageOf)) showWindow(page);
+  };
+  fromUi('page-drawn', (id) => pageDrawn(String(id)));
+  // Criar uma janela demora: com o jogo já na tela, as duas ficam prontas, uma de cada vez, antes do primeiro clique.
+  let prepared = false;
+  prepare = () => {
+    if (prepared) return;
+    prepared = true;
+    setTimeout(() => { if (win && !manager) createManager(); }, 1500);
+    setTimeout(() => { if (win && !page && plugins.pages.size) createPage(); }, 3000);
+  };
+  plugins.on('page', (id) => { if (id === pageOf) syncPage(); warmPages(); });
+  plugins.on('open-page', (id) => {
+    if (page?.fade.open && pageOf === id) { hideWindow(page); return; }
+    pageOf = id;
+    plugins.showPage(id);
+    manager?.fade.hide();
+    if (manager) manager.wanted = false;
+    if (!page) createPage();
+    clearTimeout(drawing?.timer);
+    drawing = { id, timer: setTimeout(pageDrawn, 400) };
+    syncPage();
+  });
   win.once('ready-to-show', () => win.show());
   // O Windows não aceita uma janela tão pequena quanto o botão: ela sobra, e o recorte
   // deixa passar para o jogo os cliques fora dele.
@@ -557,58 +637,139 @@ app.whenReady().then(async () => {
     return { scale, x: x + (width - 960 * scale) / 2, y: y + (height - 550 * scale) / 2 };
   };
   const inside = (value, max) => Math.min(Math.max(value, 0), max);
-  let grab = null; // enquanto o jogador arrasta o menu
-  let folding = null; // enquanto o menu encolhe até o ícone
+  let grab = null; // enquanto o jogador arrasta um menu
   // A janela tem sempre o tamanho do menu aberto. Recolhido, só o canto do ícone existe para o mouse e para a tela (setShape):
   // assim a animação é só da página, sem mudar a janela de tamanho no meio. `skip` é onde o ícone começa, dentro dela.
-  const panelBox = (look) => {
-    const h = PANEL.head + Math.min(PANEL.rows, look.rows.length) * PANEL.row + PANEL.end;
+  // O botão flutuante gruda em um dos lados, e a barrinha cresce dele para baixo ou, sem espaço, para cima. A janela fica parada
+  // ao abrir: `skip` e `skipY` são onde começa o que se vê, dentro dela, e `by` é onde o botão está.
+  const trayBox = (look, { y, right }) => {
+    const { button, bar, edge, cell, end } = TRAY_BOX;
+    const gap = (bar - button) / 2;
+    const h = bar + (look.tray.length + 1) * cell + end; // mais um: a engrenagem
+    const up = y - gap + h > 550 && y > 275;
+    const by = up ? h - gap - button : gap;
+    const start = inside(y - by, 550 - h);
+    const [seenW, seenH, side] = look.open ? [bar, h, 0] : [button, button, gap];
+    return { h, seenW, seenH, small: button, skip: right ? PANEL.width - side - seenW : side, skipY: look.open ? 0 : by, by, up, right,
+      left: right ? 960 - edge - side - seenW : edge + side, top: look.open ? start : start + by };
+  };
+  const panelBox = (look, at = look.at) => {
+    if (look.tray) return trayBox(look, at);
+    const h = Math.max(PANEL.closed, PANEL.head + Math.min(PANEL.rows, look.rows.length) * PANEL.row + PANEL.end);
     const [seenW, seenH] = look.open ? [PANEL.width, h] : [PANEL.closed, PANEL.closed];
-    const at = look.at ?? { x: 8, y: 200, right: false }; // na metade direita, vale a borda direita: a setinha não sai do lugar
-    return { h, seenW, seenH, skip: at.right && !look.open ? PANEL.width - PANEL.closed : 0, right: at.right,
+    return { h, seenW, seenH, small: PANEL.closed, skipY: 0, skip: at.right && !look.open ? PANEL.width - PANEL.closed : 0, right: at.right, // na metade direita, vale a borda direita: a setinha não sai do lugar
       left: inside(at.right ? at.x - seenW : at.x, 960 - seenW), top: inside(at.y, 550 - seenH) };
   };
-  const placePanel = (look) => {
-    const { scale, x, y } = stage();
-    const box = panelBox(look);
-    const size = { width: Math.ceil(PANEL.width * scale), height: Math.ceil(box.h * scale) };
-    if (!grab) panel.setBounds({ x: Math.round(x + (box.left - box.skip) * scale), y: Math.round(y + box.top * scale), ...size });
-    const small = () => panel?.setShape([{ x: Math.floor(box.skip * scale), y: 0, width: Math.ceil(PANEL.closed * scale), height: Math.ceil(PANEL.closed * scale) }]);
-    clearTimeout(folding);
-    if (look.open) panel.setShape([{ x: 0, y: 0, ...size }]);
-    else if (panel.isVisible()) folding = setTimeout(small, 240); // depois da animação de style.css
-    else small();
-    panel.webContents.send('ui:size', scale);
-    panel.webContents.send('ui:panel', { ...look, height: box.h, right: box.right });
+  // Os que o jogador ainda não arrastou ficam um embaixo do outro; o que não couber vai para o lado.
+  const placePanels = (looks) => {
+    const first = looks.some((look) => look.tray && !look.at?.right) ? 50 : 8; // ao lado da barrinha, para não pular quando ela abre
+    let [x, y, wide] = [first, 200, 0];
+    return looks.map((look) => {
+      if (look.at || look.tray) return panelBox(look, look.at ?? { y: 200, right: false });
+      const { seenW, seenH } = panelBox(look, { x, y, right: false });
+      if (y > 200 && y + seenH > 550) [x, y, wide] = [x + wide + 4, 200, 0];
+      const box = panelBox(look, { x, y, right: false });
+      [y, wide] = [y + seenH + 4, Math.max(wide, seenW)];
+      return box;
+    });
   };
-  fromUi('pin-panel', () => plugins.pinPanel());
-  fromUi('drag-panel', () => {
-    const look = plugins.panel;
-    if (grab || !look || look.pinned || !panel?.isVisible()) return;
-    const [from, start, box] = [screen.getCursorScreenPoint(), panel.getBounds(), panelBox(look)];
-    grab = { moved: false, timer: setInterval(() => {
+  // Da barrinha aberta, só ela e o nome do ícone em que o mouse está existem para o mouse: o resto do clique é do jogo.
+  const shapeTray = (one, box, scale) => {
+    one.reshape = () => { if (!one.window.isDestroyed()) one.window.setShape([{ x: Math.floor(box.skip * scale), y: 0, width: Math.ceil(TRAY_BOX.bar * scale), height: Math.ceil(box.h * scale) }, ...(one.hint ? [one.hint] : [])]); };
+    one.reshape();
+  };
+  const showPanel = (one, look, box) => {
+    const { window } = one;
+    const { scale, x, y } = stage();
+    const size = { width: Math.ceil(PANEL.width * scale), height: Math.ceil(box.h * scale) };
+    const put = (left, top) => window.setBounds({ x: Math.round(x + (left - box.skip) * scale), y: Math.round(y + (top - box.skipY) * scale), ...size });
+    const small = () => { if (!window.isDestroyed()) window.setShape([{ x: Math.floor(box.skip * scale), y: Math.floor(box.skipY * scale), width: Math.ceil(box.small * scale), height: Math.ceil(box.small * scale) }]); };
+    clearTimeout(one.folding);
+    const { glide } = one;
+    if (grab?.one !== one) {
+      clearInterval(one.gliding);
+      one.glide = null;
+      if (glide && !stillWindows()) { // solto no meio da tela, desliza até o lado
+        const start = Date.now();
+        const step = () => {
+          if (window.isDestroyed()) { clearInterval(one.gliding); return; }
+          const part = Math.min(1, (Date.now() - start) / 220);
+          const rest = (1 - part) ** 3;
+          put(box.left + (glide.left - box.left) * rest, box.top + (glide.top - box.top) * rest);
+          if (part === 1) clearInterval(one.gliding);
+        };
+        one.gliding = setInterval(step, 12);
+        step();
+      } else put(box.left, box.top);
+    }
+    if (!look.open) one.hint = null;
+    if (glide) small();
+    else if (look.tray && look.open) shapeTray(one, box, scale);
+    else if (look.open) window.setShape([{ x: 0, y: 0, ...size }]);
+    else if (window.isVisible()) one.folding = setTimeout(small, 240); // depois da animação de style.css
+    else small();
+    window.webContents.send('ui:size', scale);
+    window.webContents.send('ui:panel', { ...look, height: box.h, right: box.right, by: box.by, up: box.up });
+  };
+  const createPanel = () => {
+    const window = new BrowserWindow({
+      parent: win, width: 220, height: 200, minWidth: 1, minHeight: 1, show: false, frame: false, transparent: true, hasShadow: false, thickFrame: false,
+      focusable: false, skipTaskbar: true, webPreferences: { ...uiPreferences, backgroundThrottling: false },
+    });
+    lockDown(window.webContents);
+    window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    window.loadURL('launcher://app/panel.html').then(syncPanels, () => { /* o launcher fechou antes */ });
+    const one = { window, id: null, folding: null, glide: null, gliding: null, hint: null, reshape: null, fade: new Fade(window, { still: stillWindows, reveal: () => window.showInactive() }) };
+    window.on('closed', () => panels.splice(panels.indexOf(one), 1));
+    panels.push(one);
+    embedder?.panel(window.getNativeWindowHandle());
+    return one;
+  };
+  fromUi('set-tray', (on) => { plugins.trayOn = on === true; });
+  fromUi('set-in-tray', (id, on) => plugins.setInTray(String(id), on === true));
+  fromUi('sort-tray', (ids) => plugins.sortTray(ids));
+  fromUi('tap-tray', (id) => plugins.tapTray(String(id)));
+  fromUi('tray-hint', (at) => {
+    const one = panels.find(({ id }) => id === TRAY);
+    if (!one?.reshape || !plugins.openPanels.some((look) => look.tray && look.open)) return;
+    const part = (key) => Math.round(inside(Number(at?.[key]) || 0, 2000));
+    one.hint = at ? { x: part('x'), y: part('y'), width: part('width'), height: part('height') } : null;
+    if (one.hint && !page?.fade.open && !manager?.fade.open) one.window.moveTop(); // o nome passa por cima dos outros menus
+    one.reshape();
+  });
+  fromUi('pin-panel', (id) => plugins.pinPanel(String(id)));
+  fromUi('drag-panel', (id) => {
+    const looks = plugins.openPanels;
+    const look = looks.find((one) => one.id === id);
+    const one = panels.find((other) => other.id === id);
+    if (grab || !look || look.pinned || (look.tray && look.open) || !one?.window.isVisible()) return;
+    clearInterval(one.gliding);
+    const { window } = one;
+    const [from, start, box] = [screen.getCursorScreenPoint(), window.getBounds(), placePanels(looks)[looks.indexOf(look)]];
+    grab = { one, moved: false, sticks: Boolean(look.tray), seenW: box.seenW, timer: setInterval(() => {
       const now = screen.getCursorScreenPoint();
-      if (!panel || panel.isDestroyed()) { clearInterval(grab.timer); grab = null; return; }
+      if (window.isDestroyed()) { clearInterval(grab.timer); grab = null; return; }
       if (Math.hypot(now.x - from.x, now.y - from.y) > 4) grab.moved = true;
       if (!grab.moved) return;
       const { scale, x, y } = stage();
       grab.left = inside((start.x + now.x - from.x - x) / scale + box.skip, 960 - box.seenW);
-      grab.top = inside((start.y + now.y - from.y - y) / scale, 550 - box.seenH);
-      panel.setBounds({ ...start, x: Math.round(x + (grab.left - box.skip) * scale), y: Math.round(y + grab.top * scale) });
+      grab.top = inside((start.y + now.y - from.y - y) / scale + box.skipY, 550 - box.seenH);
+      window.setBounds({ ...start, x: Math.round(x + (grab.left - box.skip) * scale), y: Math.round(y + (grab.top - box.skipY) * scale) });
     }, 12) };
   });
   // Devolve se o menu mudou de lugar: sem mudar, foi só um clique.
   fromUi('drop-panel', () => {
     if (!grab) return false;
-    const { moved, left, top, timer } = grab;
+    const { one, moved, left, top, seenW, sticks, timer } = grab;
     clearInterval(timer);
-    grab = null;
-    if (moved && plugins.panel) {
-      const { seenW } = panelBox(plugins.panel);
+    if (!sticks) grab = null; // o que gruda ainda não vai para o lugar novo: desliza até ele
+    if (moved && one.id) {
       const right = left + seenW / 2 > 480;
-      plugins.movePanel({ x: Math.round((right ? left + seenW : left) * 10) / 10, y: Math.round(top * 10) / 10, right });
+      plugins.movePanel(one.id, { x: Math.round((right ? left + seenW : left) * 10) / 10, y: Math.round(top * 10) / 10, right });
+      if (sticks) one.glide = { left, top };
     }
-    syncPanel();
+    grab = null;
+    syncPanels();
     return moved;
   });
 
@@ -642,19 +803,12 @@ app.whenReady().then(async () => {
     syncMark();
   };
   plugins.on('change', () => syncPreview());
-  for (const event of ['resize', 'move']) win.on(event, () => { if (panel?.isVisible() && plugins.panel) placePanel(plugins.panel); syncMark(); });
+  for (const event of ['resize', 'move', 'restore']) win.on(event, () => { syncPanels(); syncMark(); });
   if (EMBEDS) {
-    panel = new BrowserWindow({
-      parent: win, width: 220, height: 200, minWidth: 1, minHeight: 1, show: false, frame: false, transparent: true, hasShadow: false, thickFrame: false,
-      focusable: false, skipTaskbar: true, webPreferences: { ...uiPreferences, backgroundThrottling: false },
-    });
-    lockDown(panel.webContents);
-    panel.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-    panel.loadURL('launcher://app/panel.html').then(syncPanel);
-    panel.on('closed', () => { panel = null; });
+    createPanel(); // a primeira já fica pronta
     // Filha do menu: o Windows a deixa sempre por cima dele, que já fica por cima do jogo.
     mark = new BrowserWindow({
-      parent: panel, width: 40, height: 40, minWidth: 1, minHeight: 1, show: false, frame: false, transparent: true, hasShadow: false, thickFrame: false,
+      parent: panels[0].window, width: 40, height: 40, minWidth: 1, minHeight: 1, show: false, frame: false, transparent: true, hasShadow: false, thickFrame: false,
       focusable: false, skipTaskbar: true, webPreferences: { ...uiPreferences, backgroundThrottling: false },
     });
     lockDown(mark.webContents);
@@ -662,6 +816,7 @@ app.whenReady().then(async () => {
     mark.loadURL('launcher://app/mark.html').then(syncMark);
     mark.on('closed', () => { mark = null; });
     plugins.canPanel = true;
+    plugins.canTray = true;
     popup = new BrowserWindow({
       parent: win, width: 260, height: 260, show: false, frame: false, transparent: true, hasShadow: false, thickFrame: false,
       resizable: false, focusable: false, skipTaskbar: true, webPreferences: { ...uiPreferences, backgroundThrottling: false },
@@ -733,7 +888,8 @@ app.whenReady().then(async () => {
         plugins.nameplates = false;
         plugins.skillTips = false;
         plugins.canPanel = false;
-        syncPanel();
+        plugins.canTray = false;
+        syncPanels();
         syncPreview();
         syncPlate();
         syncSkills();
@@ -745,7 +901,7 @@ app.whenReady().then(async () => {
       },
     });
   }
-  win.on('closed', () => { win = null; manager?.destroy(); app.quit(); });
+  win.on('closed', () => { win = null; manager?.destroy(); page?.destroy(); app.quit(); });
   app.on('second-instance', () => { if (win) { win.restore(); win.focus(); } });
   app.on('will-quit', () => { globalShortcut.unregisterAll(); typing?.close(); preview?.close(); embedder?.close(); plugins.stopAll(); engine.stop(); mirror.close(); bridge.close(); });
 
@@ -757,7 +913,7 @@ app.whenReady().then(async () => {
     fs.watch(pluginsDir, { recursive: true }, () => { clearTimeout(reload); reload = setTimeout(() => plugins.scan(), 500); });
   }
   if (badge) embedder?.button(badge.getNativeWindowHandle());
-  if (panel) embedder?.panel(panel.getNativeWindowHandle());
+  for (const { window } of panels) embedder?.panel(window.getNativeWindowHandle());
   if (configButton) embedder?.config(configButton.getNativeWindowHandle());
   syncBadge(true);
   plugins.scan();

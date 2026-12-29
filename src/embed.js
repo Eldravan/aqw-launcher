@@ -35,6 +35,7 @@ public static class Embed {
   [DllImport(User)] static extern bool GetClientRect(IntPtr h, out Rect r);
   [DllImport(User)] static extern IntPtr GetWindow(IntPtr h, uint c);
   [DllImport(User)] static extern IntPtr GetForegroundWindow();
+  [DllImport(User)] static extern bool ShowOwnedPopups(IntPtr h, bool on);
   [DllImport(User)] static extern bool AttachThreadInput(uint a, uint b, bool on);
   [DllImport(User)] static extern bool ClientToScreen(IntPtr h, ref Pos p);
   [DllImport(User)] static extern bool SetForegroundWindow(IntPtr h);
@@ -153,7 +154,7 @@ public static class Embed {
     dropY = y;
     Rect r; GetWindowRect(drop, out r); // o icone fica no meio, com o centro a 12 medidas do fim da janela
     SetWindowPos(drop, IntPtr.Zero, (int)(left + Always * s - (r.R - r.L) / 2.0), (int)(dropY - (r.B - r.T) + 12 * s), 0, 0, dropOn ? 0x4015u : 0x0015u); // ao aparecer, espera chegar no lugar
-    if (!dropOn) KeepAbove(drop, game);
+    if (!dropOn) Above(drop, game);
     DropState(true, dropHover);
   }
 
@@ -190,7 +191,7 @@ public static class Embed {
     int x = on ? (int)(g.L + (g.R - 960 * s) / 2 + 345 * s) : -32000, y = (int)(g.T + (g.B - 550 * s) / 2 + 485 * s);
     if (x != skillX || y != skillY) { skillX = x; skillY = y; SetWindowPos(skills, IntPtr.Zero, x, y, 0, 0, 0x4015); }
     bool down = MouseDown(), click = (down && !skillDown) || taps != skillTaps; skillDown = down; skillTaps = taps;
-    if (on) KeepAbove(skills, game);
+    if (on) Above(skills, game);
     Pos m; GetCursorPos(out m); bool over = on && GetAncestor(WindowFromPoint(m), 2) == skills;
     if (over) skillPos = m;
     if (down) skillAt = Now; else if (Now - skillAt > 400) skillSent = false;
@@ -225,8 +226,8 @@ public static class Embed {
   static bool tapped; static int taps;
   static bool MouseDown() { int k = GetAsyncKeyState(1); if ((k & 1) != 0) { tapped = true; taps++; } return (k & 0x8000) != 0; }
 
-  static string look = ""; static bool seen; static int seenCount, seenAt;
-  static IntPtr frame; static bool frameOn, bag, menu, menuOn, menuLost, plateDown; static int plateUntil, menuAt; static double clickX, clickY, mouseX, mouseY, menuX, menuY;
+  static string look = ""; static bool seen; static int seenRun, seenAt;
+  static IntPtr frame; static bool frameOn, bag, menu, menuOn, menuLost, plateDown; static int plateEnd, menuAt; static double clickX, clickY, mouseX, mouseY, menuX, menuY;
 
   // Mostra e esconde a moldura pela opacidade, para sumir na hora em que uma cutscene comeca.
   static void FrameState() {
@@ -432,7 +433,7 @@ public static class Embed {
     int zone = !on ? 0 : Math.Abs(x - 12.7) < 7.1 && Math.Abs(y - 52.2) < 5.2 ? 3 : far < 9.5 ? 2 : 1;
     if (zone != mailZone) { mailZone = zone; if (on && !tipFirm) tipTop = y - 41.5; }
     if (on == onMail) return;
-    onMail = on; mailAt = time; plateUntil = time + (on ? 900 : 400);
+    onMail = on; mailAt = time; plateEnd = time + (on ? 900 : 400);
     if (on) { tipTop = y - 41.5; tipFirm = false; tipOff = false; }
   }
   static void Tip(Bitmap b, double s) {
@@ -542,13 +543,15 @@ public static class Embed {
   }
 
   // A bolsa de drops so aparece as vezes, embaixo do retrato. As molduras deixam um furo ali.
-  public static bool HasBag(Bitmap b, double s) { return Near(b, 50.5, 86, 1, s, 192, 149, 69); }
+  static bool Hides(Bitmap b, double x, double y, double s) { return Near(b, x, y, 1, s, 255, 0, 254); } // a janela de plugins esta neste ponto
+  // O icone de drops do jogo. Atras da janela de plugins, nao da para saber: vale a ultima resposta, senao a moldura o tapa.
+  public static bool HasBag(Bitmap b, double s, bool was) { return was && Hides(b, 50.5, 86, s) || Near(b, 50.5, 86, 1, s, 192, 149, 69); }
 
   // b mostra um pedaco do palco, a partir de ox,oy. Basta a maioria: um aviso ou um Save marcado muda um ponto.
   public static bool Shows(string view, Bitmap b, double ox, double oy, double s) {
     int[,] marks = view == "login" ? Login : view == "moldura" ? Framed : Portrait; int hits = 0, hid = 0, lost = 0;
     for (int i = 0; i < marks.GetLength(0); i++) {
-      if (Near(b, marks[i,0] - ox - 0.5, marks[i,1] - oy - 0.5, 1, s, 255, 0, 254)) hid++;
+      if (Hides(b, marks[i,0] - ox - 0.5, marks[i,1] - oy - 0.5, s)) hid++;
       else if (Near(b, marks[i,0] - ox - 0.5, marks[i,1] - oy - 0.5, 2, s, marks[i,2], marks[i,3], marks[i,4])) hits++;
       else if (view == "moldura" && i == 9 && b.GetPixel((int)(93 * s), (int)(54 * s)).G < 30) hits++; // vida no fim ou zerada
       else if (view == "moldura" && i > 7) lost++;
@@ -570,7 +573,7 @@ public static class Embed {
     if (onMail && (MouseDown() || tapped)) tipOff = true; // com um clique na carta, o jogo desiste do aviso
     if (frame != IntPtr.Zero) { // um clique na placa pode abrir o menu: olha sem parar por um instante
       Pos m = p; bool down = MouseDown(), click = (down || tapped) && !plateDown; tapped = false;
-      if ((click || down != plateDown) && (menu || (m.X - left < 215 * s && m.Y - top < 104 * s))) plateUntil = Now + 300;
+      if ((click || down != plateDown) && (menu || (m.X - left < 215 * s && m.Y - top < 104 * s))) plateEnd = Now + 300;
       double px = (m.X - left) / s, py = (m.Y - top) / s;
       if (click) {
         menuAt = Now; Moving(px, py);
@@ -580,7 +583,7 @@ public static class Embed {
       if (down && nextX != None) nextAt = Now; // o jogo abre o menu ao soltar
       plateDown = down; mouseX = px; mouseY = py;
     }
-    int wait = plateUntil - Now > 0 ? 0 : pin != "" ? 25 : frame == IntPtr.Zero ? 120 : 50; // a moldura e grande: some mais depressa
+    int wait = plateEnd - Now > 0 ? 0 : pin != "" ? 25 : frame == IntPtr.Zero ? 120 : 50; // a moldura e grande: some mais depressa
     if (Now - seenAt < wait) return;
     seenAt = Now;
     bool login = look == "login", framed = !login && frame != IntPtr.Zero; int ox = login ? 365 : 0, oy = login ? 205 : 0;
@@ -593,11 +596,11 @@ public static class Embed {
       if (framed) { EdgeMenu(left, top, s); CutFrame(b, s); }
       now = menu || over != null || Shows(framed ? "moldura" : look, b, ox, oy, s);
       if (!login) Pin(HasPin(b, s), now);
-      if (framed && now && HasBag(b, s) != bag) { bag = !bag; Say(bag ? "bag on" : "bag off"); }
+      if (framed && now && HasBag(b, s, bag) != bag) { bag = !bag; Say(bag ? "bag on" : "bag off"); }
     }
-    if (now == seen) { seenCount = 0; return; }
-    if (++seenCount < 2) return;
-    seen = now; seenCount = 0; Say("view " + look + (seen ? " on" : " off"));
+    if (now == seen) { seenRun = 0; return; }
+    if (++seenRun < 2) return;
+    seen = now; seenRun = 0; Say("view " + look + (seen ? " on" : " off"));
   }
 
   static IntPtr Find(uint pid) {
@@ -619,11 +622,14 @@ public static class Embed {
     AttachThreadInput(self, target, true); SetForegroundWindow(h); AttachThreadInput(self, target, false);
   }
 
-  // Clicar no jogo o leva para a frente do botao: poe o jogo de volta logo atras dele.
-  static void KeepAbove(IntPtr button, IntPtr game) {
-    IntPtr h = game;
-    for (int i = 0; i < 50 && (h = GetWindow(h, 3)) != IntPtr.Zero; i++) if (h == button) return;
-    SetWindowPos(game, button, 0, 0, 0, 0, 0x4013);
+  // Poe h logo acima de low, e so h: mover o jogo leva junto o launcher e as janelas dele, e um guia aberto ia para tras.
+  // Quem fica atras de uma janela sempre visivel (8) viraria uma: nesse caso, vai para o topo das normais.
+  static void Above(IntPtr h, IntPtr low) {
+    if (!IsWindowVisible(h)) return;
+    IntPtr p = low;
+    for (int i = 0; i < 50 && (p = GetWindow(p, 3)) != IntPtr.Zero; i++) if (p == h) return;
+    p = GetWindow(low, 3);
+    SetWindowPos(h, (GetLong(p, -20).ToInt64() & 8) != 0 ? IntPtr.Zero : p, 0, 0, 0, 0, 0x4213);
   }
 
   // O palco do jogo tem 960x550 e fica centralizado. O botao vai no vao do retrato do
@@ -647,12 +653,21 @@ public static class Embed {
     SetWindowPos(config, IntPtr.Zero, (int)Math.Round(x), (int)Math.Round(y), 0, 0, 0x4015);
   }
 
-  static IntPtr panel; // menu de um plugin sobre o jogo; main.js cuida do lugar e do tamanho
+  static IntPtr button, config; static IntPtr[] panels = new IntPtr[0]; // menus dos plugins sobre o jogo; main.js cuida do lugar e do tamanho
   static IntPtr Owner(IntPtr h) { return GetWindow(h, 4); }
+
+  // Tudo que fica sobre o jogo tem a janela dele como dona: o Windows nunca poe a dona na frente. Com o launcher como
+  // dono, o jogo passava na frente por um quadro a cada troca de janela, e tudo piscava. Sem o jogo, volta ao launcher.
+  static void Own(IntPtr h, IntPtr low) {
+    if (h == IntPtr.Zero) return;
+    if (Owner(h) != low) SetLong(h, -8, low);
+    Above(h, low);
+  }
+  static void OwnAll(IntPtr low) { foreach (var h in new[] { frame, button, config, drop, skills, cover }) Own(h, low); foreach (var h in panels) Own(h, low); }
 
   // Em tela cheia, o Chromium encolhe a janela em 1 pixel quando ela perde o foco, para a
   // barra de tarefas aparecer. Aqui o foco costuma estar no jogo ou nos plugins: desfaz.
-  static void KeepFullScreen(IntPtr parent) {
+  static void KeepFull(IntPtr parent) {
     Rect r; GetWindowRect(parent, out r);
     var m = new Monitor(); m.Size = Marshal.SizeOf(m); GetMonitorInfoW(MonitorFromWindow(parent, 2), ref m);
     if (r.L == m.All.L && r.T == m.All.T && r.R == m.All.R && r.B == m.All.B - 1)
@@ -662,13 +677,13 @@ public static class Embed {
   // O botao Full Screen do jogo estica ou encolhe so a janela dele, que se solta da nossa. Se ela ficar uns quadros
   // fora do lugar, avisa o launcher para entrar ou sair da tela cheia junto, e o encaixe se refaz. Enquanto o motor
   // se acha em tela cheia, ele nao aceita outro tamanho: so sai pelo botao ou pelo Alt+Enter dele, e poe a borda.
-  static int looseCount; static bool gameFull;
+  static int loose; static bool gameFull;
   static void Full(bool on) { gameFull = on; Say(on ? "full on" : "full off"); }
   static bool Loose(IntPtr parent, IntPtr game, Rect now) {
     Rect r; GetWindowRect(game, out r); int w = r.R - r.L, h = r.B - r.T;
-    if (Math.Abs(w - now.R) < 9 && Math.Abs(h - now.B) < 9) { looseCount = 0; return false; }
-    if (++looseCount < 12) return false;
-    looseCount = 0;
+    if (Math.Abs(w - now.R) < 9 && Math.Abs(h - now.B) < 9) { loose = 0; return false; }
+    if (++loose < 12) return false;
+    loose = 0;
     var m = new Monitor(); m.Size = Marshal.SizeOf(m); GetMonitorInfoW(MonitorFromWindow(parent, 2), ref m);
     if (w >= m.All.R - m.All.L && h >= m.All.B - m.All.T) Full(true); else if (gameFull) Full(false);
     return true;
@@ -681,7 +696,7 @@ public static class Embed {
     var reader = new Thread(() => { string s; while ((s = Console.In.ReadLine()) != null) lines.Enqueue(s); open = false; });
     reader.IsBackground = true; reader.Start();
     Say("ready");
-    uint pid = 0; IntPtr game = IntPtr.Zero, button = IntPtr.Zero, config = IntPtr.Zero; Rect last = new Rect(); bool wantFocus = false, active = false;
+    uint pid = 0; IntPtr game = IntPtr.Zero; Rect last = new Rect(); bool wantFocus = false, active = false, away = false;
     while (open && IsWindow(parent)) {
       string line;
       while (lines.TryDequeue(out line)) {
@@ -689,24 +704,24 @@ public static class Embed {
         if (part[0] == "game") { pid = uint.Parse(part[1]); game = IntPtr.Zero; }
         else if (part[0] == "button") { button = (IntPtr)long.Parse(part[1]); last = new Rect(); }
         else if (part[0] == "focus") wantFocus = true;
-        else if (part[0] == "cover") cover = (IntPtr)long.Parse(part[1]);
+        else if (part[0] == "cover") { Own(cover, parent); cover = (IntPtr)long.Parse(part[1]); } // so a que esta aberta fica presa ao jogo
         else if (part[0] == "config") { config = (IntPtr)long.Parse(part[1]); last = new Rect(); }
         else if (part[0] == "frame") {
           var next = (IntPtr)long.Parse(part[1]); if (next == frame) continue;
           if (next != IntPtr.Zero) SetWindowRgn(next, IntPtr.Zero, true);
           frame = next; frameOn = false; bag = false; menu = false; edgeOn = false; edgeX = None; menuOn = false; nextX = None; skipNext = false; openX = None; menuWas = false; lostAt = 0; cut = ""; want = early = tip = told = ""; tipFirm = false; last = new Rect();
         }
-        else if (part[0] == "look") { look = part[1]; seen = false; seenCount = 0; }
+        else if (part[0] == "look") { look = part[1]; seen = false; seenRun = 0; }
         else if (part[0] == "skills") { skills = (IntPtr)long.Parse(part[1]); skillX = 0; }
         else if (part[0] == "tap") skillTap = true;
-        else if (part[0] == "panel") panel = (IntPtr)long.Parse(part[1]);
+        else if (part[0] == "panel") { Array.Resize(ref panels, panels.Length + 1); panels[panels.Length - 1] = (IntPtr)long.Parse(part[1]); }
         else if (part[0] == "drops") { drop = (IntPtr)long.Parse(part[1]); if (drop == IntPtr.Zero) DropState(false, false); }
       }
       // Avisa quando o jogo ou o launcher vai para a frente ou deixa de estar.
       IntPtr front = GetForegroundWindow();
-      bool nowActive = front != IntPtr.Zero && (front == parent || front == game);
-      if (nowActive != active) { active = nowActive; Say(active ? "active" : "inactive"); }
-      if (game != IntPtr.Zero && !IsWindow(game)) { game = IntPtr.Zero; pid = 0; if (gameFull) Full(false); }
+      bool ours = front != IntPtr.Zero && (front == parent || front == game);
+      if (ours != active) { active = ours; Say(active ? "active" : "inactive"); }
+      if (game != IntPtr.Zero && !IsWindow(game)) { game = IntPtr.Zero; pid = 0; away = false; OwnAll(parent); if (gameFull) Full(false); }
       if (pid != 0 && game == IntPtr.Zero) {
         game = Find(pid);
         if (game != IntPtr.Zero) { last = new Rect(); wantFocus = true; }
@@ -721,7 +736,7 @@ public static class Embed {
           SetWindowPos(game, IntPtr.Zero, 0, 0, 0, 0, 0x0037); // aplica o estilo
           last = new Rect(); Say("embedded"); if (gameFull) Full(false);
         }
-        if (nowActive || Owner(front) == parent) KeepFullScreen(parent);
+        if (ours || Owner(front) == game) KeepFull(parent);
         Rect c; Pos o = new Pos(); GetClientRect(parent, out c); ClientToScreen(parent, ref o);
         Rect now = new Rect { L = o.X, T = o.Y, R = c.R, B = c.B };
         if (!IsIconic(parent) && now.R > 0 && now.B > 0 && !now.Equals(last)) {
@@ -731,20 +746,17 @@ public static class Embed {
           if (frame != IntPtr.Zero) PlaceFrame(now);
         } else if (!IsIconic(parent) && IsWindowVisible(game) && Loose(parent, game, now)) last = new Rect();
         if (pinMoved) { pinMoved = false; if (button != IntPtr.Zero) PlaceButton(button, now); }
-        if (frame != IntPtr.Zero && IsWindowVisible(frame)) {
-          if (button != IntPtr.Zero && IsWindowVisible(button)) KeepAbove(button, frame); // o botao do launcher fica sempre por cima da moldura
-          KeepAbove(frame, game);
-        }
-        if (button != IntPtr.Zero && IsWindowVisible(button)) KeepAbove(button, game);
-        if (config != IntPtr.Zero && IsWindowVisible(config)) KeepAbove(config, game);
-        if (panel != IntPtr.Zero && IsWindowVisible(panel)) KeepAbove(panel, game);
+        if (IsWindowVisible(frame)) Above(button, frame); // o botao do launcher fica sempre por cima da moldura
+        OwnAll(game);
+        // Minimizar so esconde o jogo, que e do launcher, e nao o que e do jogo.
+        if (IsIconic(parent) != away) { away = !away; ShowOwnedPopups(game, !away); foreach (var h in panels) ShowOwnedPopups(h, !away); }
         if (now.R > 0 && now.B > 0 && !IsIconic(parent)) {
           try {
             dropFast = false;
             if (drop != IntPtr.Zero) Drops(game, now);
-            if (look != "" && (nowActive || Owner(front) == parent)) Look(now); // tambem com a janela de plugins na frente
+            if (look != "" && (ours || Owner(front) == game)) Look(now); // tambem com a janela de plugins na frente
             FrameState();
-            if (skills != IntPtr.Zero) Skills(game, now, nowActive && look == "jogo" && seen);
+            if (skills != IntPtr.Zero) Skills(game, now, ours && look == "jogo" && seen);
           } catch (System.ComponentModel.Win32Exception) { } // tela bloqueada: nao da para olhar
         }
         if (wantFocus) { if (GetForegroundWindow() == parent) Focus(parent, game); wantFocus = false; }
@@ -760,7 +772,7 @@ public static class Embed {
 
 // O Windows recusa uma linha de comando com mais de 32767 letras: vai sem os comentários, os recuos e os espaços em
 // volta de sinais, menos dentro de aspas.
-const tight = (line) => line.replace(/"[^"]*"|'[^']*'|\s*([,;{}()=<>*+]|&&|\|\|)\s*/g, (all, sign) => sign || all);
+const tight = (line) => line.replace(/"[^"]*"|'[^']*'|\s*([,;{}()=<>*+/?:]|!=|&&|\|\|)\s*/g, (all, sign) => sign || all);
 const COMMAND = SCRIPT.split(/\r?\n/).map((line) => line.replace(/\s\/\/ .*$/, '').trim()).filter((line) => line && !line.startsWith('//')).map(tight).join('\n');
 
 const handleNumber = (handle) => String(handle.length === 8 ? handle.readBigInt64LE() : handle.readInt32LE());
@@ -799,7 +811,7 @@ function createEmbedder(handle, { onEmbedded, onActive, onFull, onDrop, onView, 
     tap: () => send('tap'), // o jogador soltou o mouse nessa camada
     frame: (window) => send(`frame ${window ? handleNumber(window) : 0}`), // moldura da placa do personagem; null tira
     cover: (window) => send(`cover ${window ? handleNumber(window) : 0}`), // janela de plugins, que pode ficar em cima da placa
-    panel: (window) => send(`panel ${handleNumber(window)}`), // menu de um plugin sobre o jogo
+    panel: (window) => send(`panel ${handleNumber(window)}`), // mais um menu de plugin sobre o jogo
     config: (window) => send(`config ${handleNumber(window)}`),
     look: (view) => send(`look ${view}`), // 'jogo' ou 'login': avisa em onView quando essa tela aparece ou some
     focus: () => send('focus'),

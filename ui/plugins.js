@@ -399,6 +399,13 @@ function loginField() {
   return { node, draw };
 }
 
+let tray = null; // o menu de plugins sobre o jogo está ligado? null: este computador não o mostra
+function trayField() {
+  const box = el('input', { type: 'checkbox', checked: tray, onchange: () => launcher.setTray(box.checked) });
+  box.dataset.focus = 'tray';
+  return el('label', { className: 'setting row' }, el('span', {}, t('Botão flutuante no jogo'), el('small', { textContent: t('Abre uma barrinha com os plugins ligados. Arraste para mudar de lugar. Sem ele, cada plugin mostra o próprio ícone.') })), box);
+}
+
 function drawLauncher() {
   loginView ??= loginField();
   const change = el('button', { className: 'red', textContent: engine.path ? t('Trocar') : t('Escolher'), onclick: () => launcher.chooseEngine() });
@@ -406,6 +413,7 @@ function drawLauncher() {
     + (engine.running ? ` ${t('Ao trocar, o jogo fecha e abre de novo.')}` : '');
   $('detail').replaceChildren(el('div', { className: 'setting row' }, el('span', {}, t('Launcher da Artix'), el('small', { textContent: about }), el('small', { textContent: engine.path ?? t('Nenhum escolhido.') })), change),
   loginView.node,
+  ...(tray === null ? [] : [trayField()]),
   updateField(),
   pluginsField(),
   el('div', { className: 'setting' }, `Doomgate ${version}`, el('small', {
@@ -431,6 +439,10 @@ function drawDetail() {
     const about = [plugin.enabled ? t('Ligado') : t('Desligado'), plugin.version && t('versão {version}', { version: plugin.version }), plugin.author && t('por {author}', { author: plugin.author }),
       plugin.permissions.length && t('pode: {list}', { list: plugin.permissions.join(', ') })].filter(Boolean).join(' · ');
     parts.push(el('p', { textContent: plugin.description }), el('p', { className: 'about', textContent: about }), ...plugin.settings.map((def) => settingField(plugin, def)));
+    if (plugin.tray !== null) {
+      const box = el('input', { type: 'checkbox', checked: plugin.tray, onchange: () => launcher.setInTray(plugin.id, box.checked) });
+      parts.push(el('label', { className: 'setting row' }, el('span', {}, t('Mostrar no botão flutuante'), el('small', { textContent: t('Aparece na barrinha enquanto o plugin estiver ligado.') })), box));
+    }
   }
   $('detail').replaceChildren(...parts);
 }
@@ -456,6 +468,10 @@ function render(state) {
   }
   if (JSON.stringify(pluginUpdate) !== JSON.stringify(state.pluginUpdate)) {
     pluginUpdate = state.pluginUpdate;
+    if (tab === 'launcher') drawLauncher();
+  }
+  if (tray !== state.tray) {
+    tray = state.tray;
     if (tab === 'launcher') drawLauncher();
   }
   if (JSON.stringify(hub) !== JSON.stringify(state.hub)) {

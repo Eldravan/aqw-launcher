@@ -1,0 +1,26 @@
+{
+  "name": "Guia de Poções",
+  "description": "Um botão sobre o jogo que abre uma janela com o que os melhores elixires, tônicos, poções e scrolls fazem, onde comprar e o que misturar para fazer.",
+  "version": "1.0.0",
+  "main": "main.js",
+  "permissions": [
+    "window"
+  ],
+  "settings": {
+    "tecla": {
+      "type": "key",
+      "label": "Tecla para abrir e fechar",
+      "help": "Opcional. O botão sobre o jogo faz o mesmo."
+    }
+  },
+  "en": {
+    "name": "Potion Guide",
+    "description": "A button over the game that opens a window with what the best elixirs, tonics, potions and scrolls do, where to buy them and what to mix to make them.",
+    "settings": {
+      "tecla": {
+        "label": "Open and close key",
+        "help": "Optional. The button over the game does the same."
+      }
+    }
+  }
+}

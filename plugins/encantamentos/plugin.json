@@ -1,0 +1,26 @@
+{
+  "name": "Guia de Encantamentos",
+  "description": "Um botão sobre o jogo que abre uma janela com o que cada encantamento Awe, Forge e Darkness faz, os status e como conseguir.",
+  "version": "1.0.0",
+  "main": "main.js",
+  "permissions": [
+    "window"
+  ],
+  "settings": {
+    "tecla": {
+      "type": "key",
+      "label": "Tecla para abrir e fechar",
+      "help": "Opcional. O botão sobre o jogo faz o mesmo."
+    }
+  },
+  "en": {
+    "name": "Enhancement Guide",
+    "description": "A button over the game that opens a window with what each Awe, Forge and Darkness enhancement does, its stats and how to get it.",
+    "settings": {
+      "tecla": {
+        "label": "Open and close key",
+        "help": "Optional. The button over the game does the same."
+      }
+    }
+  }
+}

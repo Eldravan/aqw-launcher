@@ -17,6 +17,7 @@ const PERMISSIONS = {
   skills: 'Esconder a descrição das skills',
   items: 'Ver quantos itens você tem',
   panel: 'Mostrar um menu sobre o jogo',
+  window: 'Abrir uma janela de texto com um botão sobre o jogo',
 };
 const EVENT_PERMISSION = {
   drop: 'drops', 'drop:result': 'drops', 'drop:free': 'drops',
@@ -48,6 +49,25 @@ function cleanPanel(arg) {
   return {
     title: text(arg?.title, 30),
     rows: (Array.isArray(arg?.rows) ? arg.rows : []).slice(0, 100).map((row) => ({ text: text(row?.text, 80), value: text(row?.value, 30), full: row?.full === true, empty: row?.empty === true })),
+  };
+}
+
+/** A janela de um plugin (ui/page.js): abas com cartões. Cada linha do cartão é [rótulo, texto, ícones]; os ícones, opcionais, são [palavra do texto, imagem]. `find` acha uma imagem da pasta do plugin. */
+function cleanPage(arg, find) {
+  const text = (value, max) => String(value ?? '').slice(0, max);
+  const list = (value, max) => (Array.isArray(value) ? value : []).slice(0, max);
+  return {
+    title: text(arg?.title, 40),
+    tabs: list(arg?.tabs, 8).map((tab) => ({
+      title: text(tab?.title, 30), note: text(tab?.note, 400),
+      cards: list(tab?.cards, 100).map((card) => ({
+        title: text(card?.title, 60), tag: text(card?.tag, 40), image: card?.image ? find(String(card.image)) : null, picture: card?.picture ? find(String(card.picture)) : null,
+        lines: list(card?.lines, 12).map((line) => list(line, 3)).map(([label, value, icons]) => {
+          const found = list(icons, 6).map((icon) => [text(icon?.[0], 40), icon?.[1] ? find(String(icon[1])) : null]).filter(([word, image]) => word && image);
+          return [text(label, 20), text(value, 300), ...(found.length ? [found] : [])];
+        }),
+      })),
+    })),
   };
 }
 
@@ -162,6 +182,7 @@ function readManifest(dir) {
       suggest: def.type === 'list' && ['drops', 'items'].includes(def.suggest) ? def.suggest : null,
       ...(options && def.own === 'nameplate' && permissions.includes('nameplate') && { own: 'nameplate' }),
       ...(def.type === 'delay' ? DELAY : {}),
+      ...(def.type === 'boolean' && def.quick === true && { quick: true }),
       default: cleanSetting(options ? { ...def, options } : def, def.default ?? SETTING_DEFAULTS[def.type]),
     };
   });
@@ -176,6 +197,9 @@ function readManifest(dir) {
   };
 }
 
+// O menu de plugins do próprio launcher, sobre o jogo: um botão flutuante, que abre uma barrinha com os ícones deles. As opções dele ficam junto das dos plugins, com este nome.
+const TRAY = '#plugins';
+
 class PluginManager extends EventEmitter {
   /** createHost(plugin) abre o ambiente isolado e devolve { send(event, data), close() }. */
   constructor({ dir, ownDir = null, config, bridge, state, createHost, wiki, wikiItems = null }) {
@@ -189,7 +213,10 @@ class PluginManager extends EventEmitter {
     this.tipless = new Set(); // plugins que a escondem
     this.plates = new Map(); // id do plugin -> { image, effects } da moldura da placa
     this.panels = new Map(); // id do plugin -> { title, rows } do menu sobre o jogo
+    this.pages = new Map(); // id do plugin -> { title, tabs } da janela dele, com um botão sobre o jogo
     this.canPanel = false; // main.js liga quando dá para mostrar
+    this.canTray = false; // idem, para o menu de plugins
+    this.shownPage = null; // o plugin com a janela aberta
     state.on('event', (name, data) => this.#broadcast(name, data));
     // Várias mudanças juntas viram um aviso só.
     state.on('items', () => { this.itemsTimer ??= setTimeout(() => { this.itemsTimer = null; this.#broadcast('items', {}); }, 100); });
@@ -307,30 +334,105 @@ class PluginManager extends EventEmitter {
   /** Moldura da placa do personagem: a do último plugin que pediu, ou null. */
   get nameplate() { return [...this.plates.values()].at(-1) ?? null; }
 
-  /** Menu sobre o jogo: o do último plugin que pediu, ou null. O jogador o recolhe, e isso fica guardado. */
-  get panel() {
-    const [id, panel] = [...this.panels].at(-1) ?? [];
-    return panel ? { ...panel, open: this.config.get(id).panelClosed !== true, pinned: this.config.get(id).panelPinned === true, at: this.config.get(id).panelAt ?? null, icon: this.#iconUrl(this.plugins.get(id)) } : null;
+  /** Os menus sobre o jogo, um por plugin, sempre na mesma ordem. O plugin que tem uma janela ganha só o botão dela. O jogador os recolhe, e isso fica guardado. */
+  get openPanels() {
+    const buttons = [...this.pages].filter(([id]) => !this.panels.has(id)).map(([id, { title }]) => [id, { title, rows: [], button: true }]);
+    const looks = [...this.panels, ...buttons].sort(([a], [b]) => (a < b ? -1 : 1)).map(([id, panel]) => {
+      const { panelClosed, panelPinned, panelAt = null } = this.config.get(id);
+      return { ...panel, id, open: !panel.button && panelClosed !== true, pinned: panelPinned === true, at: panelAt, icon: this.#iconUrl(this.plugins.get(id)) };
+    });
+    if (!this.hasTray) return looks;
+    // No botão flutuante, os que têm janela não mostram ícone próprio na tela. Os que têm menu continuam nela, até o jogador esconder.
+    return [this.#tray(), ...looks.filter(({ id, button }) => !this.inTray(id) || (!button && !this.#hidden(id)))];
+  }
+
+  /** O menu de plugins está na tela? O jogador pode escondê-lo. */
+  get hasTray() { return this.canTray && this.plugins.size > 0 && this.trayOn; }
+
+  get trayOn() { return this.config.get(TRAY).off !== true; }
+  set trayOn(on) { this.config.set(TRAY, { ...this.config.get(TRAY), off: !on }); this.emit('panel'); this.emit('change'); }
+
+  #needs(id, ...names) { return Boolean(this.plugins.get(id)?.permissions?.some((need) => names.includes(need))); }
+  #quick(id) { return this.plugins.get(id)?.settings?.find((def) => def.quick); }
+
+  /** Tem lugar no botão flutuante? Só os que têm algo para abrir ou uma chave rápida ("quick"). O jogador pode tirar. */
+  canTap(id) { return this.#needs(id, 'panel', 'window') || Boolean(this.#quick(id)); }
+  inTray(id) { return this.canTap(id) && this.config.get(id).tray !== false; }
+
+  setInTray(id, on) {
+    if (!this.canTap(id)) return;
+    this.config.set(id, { ...this.config.get(id), tray: Boolean(on) });
+    this.emit('change');
+  }
+
+  #hidden(id) { return this.config.get(id).panelHidden === true; }
+
+  /** main.js diz de qual plugin é a janela aberta. */
+  showPage(id) { if (this.shownPage !== id) { this.shownPage = id; this.emit('panel'); } }
+
+  /** O clique em um ícone do botão flutuante: abre e fecha a janela, mostra e esconde o menu, ou muda a chave rápida. O plugin continua ligado. */
+  tapTray(id) {
+    if (!this.isEnabled(id)) return;
+    if (this.panels.has(id)) { this.#setPanel(id, { panelHidden: !this.#hidden(id) }); return; }
+    if (this.pages.has(id)) { this.togglePanel(id); return; }
+    const def = this.#quick(id);
+    if (def) { this.setSetting(id, def.key, !this.settings(id)[def.key]); this.emit('change'); }
+  }
+
+  /** A ordem da barrinha: a do jogador e, sem ela, primeiro os que abrem algo e depois os que têm chave. */
+  #trayOrder() {
+    const chosen = this.config.get(TRAY).order ?? [];
+    const place = (id) => { const at = chosen.indexOf(id); return at < 0 ? chosen.length : at; };
+    const opens = (id) => (this.#needs(id, 'panel', 'window') ? 0 : 1);
+    return [...this.plugins.values()].map(localize).filter(({ id }) => this.canTap(id))
+      .sort((a, b) => place(a.id) - place(b.id) || opens(a.id) - opens(b.id) || a.name.localeCompare(b.name));
+  }
+
+  /** O jogador arrastou um ícone. `ids` são os que estão na barrinha; os outros ficam no lugar em que estavam. */
+  sortTray(ids) {
+    const all = this.#trayOrder().map(({ id }) => id);
+    const moved = [...new Set(Array.isArray(ids) ? ids : [])].filter((id) => all.includes(id));
+    const next = [...moved];
+    this.config.set(TRAY, { ...this.config.get(TRAY), order: all.map((id) => (moved.includes(id) ? next.shift() : id)) });
+    this.emit('panel');
+  }
+
+  /** Só os plugins ligados, na ordem do jogador. */
+  #tray() {
+    const { panelClosed, panelAt = null } = this.config.get(TRAY);
+    const apps = this.#trayOrder().filter(({ id }) => this.isEnabled(id) && this.inTray(id)).flatMap(({ id, name, settings }) => {
+      const icon = this.#iconUrl(this.plugins.get(id));
+      if (this.pages.has(id)) return [{ id, icon, name, opens: true, on: this.shownPage === id }];
+      if (this.panels.has(id)) return [{ id, icon, name, opens: true, on: !this.#hidden(id) }];
+      const def = settings.find((one) => one.quick);
+      return def ? [{ id, icon, name: def.label, opens: false, on: this.settings(id)[def.key] }] : [];
+    });
+    return { id: TRAY, title: 'Plugins', rows: [], tray: apps, open: panelClosed === false, pinned: false, at: panelAt, icon: null };
+  }
+
+  #setPanel(id, change) {
+    if (id !== TRAY && !this.panels.has(id) && !this.pages.has(id)) return;
+    this.config.set(id, { ...this.config.get(id), ...change });
+    this.emit('panel');
   }
 
   /** Preso, o menu não sai do lugar com o mouse. */
-  pinPanel() {
-    const id = [...this.panels.keys()].at(-1);
-    if (!id) return;
-    this.config.set(id, { ...this.config.get(id), panelPinned: this.config.get(id).panelPinned !== true });
-    this.emit('panel');
-  }
+  pinPanel(id) { this.#setPanel(id, { panelPinned: this.config.get(id).panelPinned !== true }); }
 
   /** O jogador arrastou o menu: guarda o lugar, { x, y, right }, nas medidas do palco. */
-  movePanel(at) {
-    const id = [...this.panels.keys()].at(-1);
-    if (id) this.config.set(id, { ...this.config.get(id), panelAt: at });
+  movePanel(id, at) { this.#setPanel(id, { panelAt: at }); }
+
+  togglePanel(id) {
+    if (id === TRAY) this.#setPanel(TRAY, { panelClosed: this.config.get(TRAY).panelClosed === false });
+    else if (this.panels.has(id) && this.hasTray && this.inTray(id) && this.#hidden(id)) this.#setPanel(id, { panelHidden: false, panelClosed: false }); // pela tecla, com ele escondido
+    else if (this.panels.has(id)) this.#setPanel(id, { panelClosed: this.config.get(id).panelClosed !== true });
+    else if (this.pages.has(id)) this.emit('open-page', id);
   }
 
-  togglePanel(id = [...this.panels.keys()].at(-1)) {
-    if (!this.panels.has(id)) return;
-    this.config.set(id, { ...this.config.get(id), panelClosed: this.config.get(id).panelClosed !== true });
-    this.emit('panel');
+  /** A janela de um plugin, com os endereços das imagens, ou null. */
+  page(id) {
+    const page = this.pages.get(id);
+    return page ? { id, ...page } : null;
   }
 
   /** Quantidades, lembrando o máximo de cada item: o jogo só o diz quando o item aparece. */
@@ -384,6 +486,7 @@ class PluginManager extends EventEmitter {
     this.config.set(id, { ...this.config.get(id), settings });
     this.hosts.get(id)?.send('settings', settings);
     if (def.type === 'key') this.emit('keys');
+    if (def.quick) this.emit('panel');
   }
 
   /** Espera escolhida no plugin; sem essa opção, vale a padrão da ponte. */
@@ -455,7 +558,7 @@ class PluginManager extends EventEmitter {
     return [...this.plugins.values()].map(localize).map((p) => ({
       id: p.id, name: p.name, icon: this.#iconUrl(p), error: p.error ?? null, description: p.description, author: p.author, version: p.version,
       permissions: (p.permissions ?? []).map((key) => t(PERMISSIONS[key])),
-      enabled: this.isEnabled(p.id),
+      enabled: this.isEnabled(p.id), tray: this.trayOn && this.canTray && this.canTap(p.id) ? this.inTray(p.id) : null,
       settings: (p.settings ?? []).map((one) => this.#withOwn(p.id, one)).map((def) => ({
         ...def, value: this.settings(p.id)[def.key],
         ...(def.options && { options: def.options.map((o) => ({ ...o, image: o.image && imageUrl(p.id, o.image, o.own ? 'own' : 'plugin') })) }),
@@ -510,6 +613,14 @@ class PluginManager extends EventEmitter {
         this.emit('panel');
         return this.canPanel; // false: este computador não mostra o menu
       case 'panel.toggle': need('panel'); this.togglePanel(id); return true;
+      case 'window.show':
+        need('window');
+        this.pages.set(id, cleanPage(arg, (name) => { const image = findImage(path.join(this.dir, id), name); return image && imageUrl(id, image); }));
+        this.emit('panel');
+        this.emit('page', id);
+        return this.canPanel; // false: este computador não mostra o botão
+      case 'window.toggle': need('window'); if (this.pages.has(id)) this.emit('open-page', id); return true;
+      case 'window.hide': need('window'); if (this.pages.delete(id)) { this.emit('panel'); this.emit('page', id); } return true;
       case 'panel.hide': need('panel'); if (this.panels.delete(id)) this.emit('panel'); return true;
       case 'nameplate.hide': need('nameplate'); if (this.plates.delete(id)) this.emit('nameplate'); return true;
       default: return fail('Função desconhecida: {name}', { name: method });
@@ -535,9 +646,10 @@ class PluginManager extends EventEmitter {
     if (this.plates.delete(id)) this.emit('nameplate');
     if (this.tipless.delete(id)) this.emit('skills');
     if (this.panels.delete(id)) this.emit('panel');
+    if (this.pages.delete(id)) { this.emit('panel'); this.emit('page', id); }
   }
 
   stopAll() { for (const id of [...this.hosts.keys()]) this.#stop(id); }
 }
 
-module.exports = { PERMISSIONS, PluginManager, readManifest, localize, cleanMaps };
+module.exports = { TRAY, PERMISSIONS, PluginManager, readManifest, localize, cleanMaps };

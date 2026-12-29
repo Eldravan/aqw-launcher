@@ -1,6 +1,6 @@
 # Doomgate: guia para outro agente
 
-Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 1.0.18. A lista completa de funções e eventos fica no [README](README.md).
+Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 1.0.19. A lista completa de funções e eventos fica no [README](README.md).
 
 ## 1. O que é
 
@@ -53,7 +53,8 @@ O jogo cobre a janela do launcher inteira. Por isso, tudo que aparece sobre ele 
 | `suggest.html`, `suggest.js` | Lista de mapas do `/join` |
 | `nameplate.html`, `nameplate.js` | Moldura na placa do personagem |
 | `own-plate.js` | Prepara a imagem de uma moldura do jogador |
-| `panel.html`, `panel.js` | Menu de um plugin, que recolhe e expande |
+| `panel.html`, `panel.js` | Menu de um plugin, que recolhe e expande, só o botão da janela dele, ou o botão flutuante |
+| `page.html`, `page.js` | Janela de um plugin, com abas e cartões |
 | `mark.html`, `mark.js` | Olho "Acompanhar" na prévia do inventário |
 | `skills.html`, `skills.js` | Camada invisível sobre a barra de skills |
 
@@ -100,7 +101,13 @@ O jogo abre um quadro branco com o mouse em cima de uma skill. A opção **Disab
 
 ### Menu de um plugin sobre o jogo
 
-Um plugin com a permissão `panel` manda título e linhas de texto (`cleanPanel`, em `plugins.js`), e `main.js` mostra o menu em uma janela do tamanho exato dele, para não tirar cliques do jogo. As medidas ficam em `PANEL`, em `main.js`, e em `style.css`: mude os dois juntos. Ele aparece junto do retrato. Recolhido ou não (`panelClosed`; recolhido, fica só o ícone do plugin), preso ou não (`panelPinned`) e o lugar para onde o jogador o arrastou (`panelAt`) ficam guardados no perfil, assim como o máximo de cada item (`stacks`), porque o jogo só o informa quando o item aparece. Antes disso, `wiki-items.js` lê "Stacks up to 99" na página do item na wiki; sem número, só cabe um. O do jogo sempre vale mais.
+Um plugin com a permissão `panel` manda título e linhas de texto (`cleanPanel`, em `plugins.js`), e `main.js` mostra o menu em uma janela do tamanho exato dele, para não tirar cliques do jogo. Cada plugin tem a sua (`panels`), e as que o jogador ainda não arrastou ficam em coluna (`placePanels`). As medidas ficam em `PANEL`, em `main.js`, e em `style.css`: mude os dois juntos. Ele aparece junto do retrato. Recolhido ou não (`panelClosed`; recolhido, fica só o ícone do plugin), preso ou não (`panelPinned`) e o lugar para onde o jogador o arrastou (`panelAt`) ficam guardados no perfil, assim como o máximo de cada item (`stacks`), porque o jogo só o informa quando o item aparece. Antes disso, `wiki-items.js` lê "Stacks up to 99" na página do item na wiki; sem número, só cabe um. O do jogo sempre vale mais.
+
+Com a permissão `window`, o plugin manda abas com cartões (`cleanPage`, em `plugins.js`). O ícone dele fica sobre o jogo, em uma janela igual à dos menus, sempre recolhida, e abre `page.html`. Ela e a janela de plugins nunca ficam abertas juntas, porque `embed.js` só conhece uma janela que pode cobrir a placa (`cover`).
+
+O botão flutuante (`TRAY`, em `plugins.js`) é mais um `panel`, com `tray` no lugar das linhas: aberto, vira uma barrinha só de ícones (`drawTray`, em `panel.js`), que cresce para baixo ou, sem espaço, para cima. As medidas ficam em `TRAY_BOX`, em `main.js`, e em `style.css`. Só entram plugins ligados: os que abrem janela ou menu e os que têm uma opção com `quick`, que o clique liga e desliga sem desligar o plugin (`tapTray`). O nome aparece ao passar o mouse, e a janela só abre lugar para ele nessa hora (`tray-hint`): o resto do clique é do jogo. A ordem é a do jogador, que arrasta os ícones (`sortTray`). Solto depois de um arrasto, o botão desliza até o lado mais perto (`glide`). Quem está nele (`inTray`) e tem janela não mostra ícone próprio na tela. Quem tem menu continua nela, aberto ou recolhido, e o clique na barrinha só o esconde ou mostra (`panelHidden`). O jogador tira um plugin dele nas opções do plugin, e o esconde inteiro na aba Launcher.
+
+As janelas abrem e fecham com `fade.js`, que muda a opacidade aos poucos. Pergunte `fade.open`, e não `isVisible()`, para saber se uma está aberta: fechando, ela ainda é visível. Em uma cutscene, use `cut()`, que some na hora.
 
 ### Olho na prévia do inventário
 
@@ -112,7 +119,7 @@ Um plugin com a permissão `nameplate` escolhe uma imagem da pasta dele, e o lau
 
 - **Medidas:** a imagem ocupa o canto de 215x104 do palco, a partir de `0,0`. O retrato tem centro em `49.1,48.3` e raio livre de 30.4; o interior da placa vai de `88.2,24` a `200.3,80.7`.
 - **Nada do jogo pode ser coberto:** a classe `.plate`, em `style.css`, recorta de qualquer moldura o nosso botão, a caveira, a carta, o "!", o nível e a bolsa de drops. O interior da placa e o rosto dependem do desenho. A janela do botão redondo fica sempre por cima.
-- **Bolsa de drops:** só aparece às vezes, embaixo do retrato. A classe `.plate` abre um furo pequeno em `51,86.5`, por onde `HasBag` vê a cor dela e avisa a página para abrir o recorte.
+- **Bolsa de drops:** só aparece às vezes, embaixo do retrato. A classe `.plate` abre um furo pequeno em `51,86.5`, por onde `HasBag` vê a cor dela e avisa a página para abrir o recorte. Com um guia em cima desse ponto, `HasBag` repete a última resposta: antes, o recorte fechava e a moldura tapava a bolsa.
 - **Quando aparece:** a moldura cobre os pontos de `Portrait`, então, com ela ligada, vale a lista `Framed`, só com pontos que nenhuma moldura pode cobrir. Se mudar um desenho, deixe sem nada a área de `88.8,31` a `197.4,79.7` (acima de `y=48`, só até `x=187`): é onde o detector mede. `embed.js` olha a tela a cada 50 ms e muda só a opacidade, para ela sumir logo quando uma cutscene começa.
 - **Janelas do jogo na placa:** `WindowCorner` acha as de borda marrom, como a Mailbox, e a moldura some só atrás delas. As que começam em cima do retrato, como o banco, ficam com `LeftWindow`. A procura vem antes da do menu, porque o fundo escuro de uma janela parece o dele. `LowWindow` cuida das que só cobrem a parte de baixo: Class Overview, lista de quests, mapa do mundo (a ponta direita) e os submenus Emotes e Exclamations do balão do chat. Se algo desconhecido cobrir dois destes três, a carta, a vida e o "!", a moldura some inteira.
 - **Travel Menu minimizado:** vira um ícone vermelho no canto, onde fica o botão de plugins. `HasPin` o acha, a moldura abre espaço e o botão vai para o lado até o ícone sumir, com ou sem moldura. Ela só olha pontos que nenhuma moldura cobre: o dourado escuro das molduras é igual ao marrom da borda, e o corte ficava piscando. O jogo clareia o ícone com o mouse em cima, em degradê, então `Pinned` aceita uma faixa de cores e procura a listra clara em vários pontos: uma cor exata falhava em alguns tamanhos de janela, e o botão mudava de lugar com o mouse parado. O botão só volta ao lugar normal quando o Travel Menu fecha, e troca de lugar enquanto está escondido.
@@ -261,7 +268,7 @@ Modelos: [aceitar-drops](plugins/aceitar-drops/icon.svg) (saco e ✓), [entregar
 
 ### Cuidados
 
-- Peça só as permissões que usar: `drops`, `quests`, `chat`, `maps`, `nameplate`, `skills`, `items` ou `panel`.
+- Peça só as permissões que usar: `drops`, `quests`, `chat`, `maps`, `nameplate`, `skills`, `items`, `panel` ou `window`.
 - Uma opção `key` só funciona com o jogo conectado e na frente.
 - Se o plugin age sozinho, dê a opção de desligar o automático e usar só a tecla, como fazem `entregar-quest` e `aceitar-drops`.
 - Escute `settings` para aplicar mudanças na hora.
@@ -351,7 +358,8 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 | Atividade sumia ao reabrir | Ficava só na memória; agora vai para `atividade.json`, no perfil |
 | Launcher poderia não abrir depois de atualizar | O instalador baixado ainda estava em uso ao ser apagado; `updater.js` ignora esse erro e tenta de novo depois |
 | `app.quit()` não fecha o launcher | A janela de plugins cancela o próprio fechamento para só se esconder; feche `win`, que derruba a outra |
-| Barra de tarefas aparece em tela cheia | O Chromium encolhe 1 pixel ao perder o foco; `KeepFullScreen` desfaz |
+| Tudo que fica sobre o jogo piscava ao abrir a janela de plugins, um guia ou com Alt+Tab | A janela do jogo e as nossas tinham o mesmo dono, o launcher. Quando o jogo recebia o foco, o Windows o punha na frente das nossas, e `embed.js` só arrumava no quadro seguinte. Agora o jogo é o dono delas e também da janela de plugins ou do guia aberto (`Own`, `cover`): sem isso, o guia ia para trás do jogo, e o Windows nunca põe o dono na frente. Como minimizar o launcher só esconde o que é dele, `ShowOwnedPopups` esconde e devolve as do jogo |
+| Barra de tarefas aparece em tela cheia | O Chromium encolhe 1 pixel ao perder o foco; `KeepFull` desfaz |
 
 ## 6. Limites
 
@@ -380,6 +388,17 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 - Testar o botão **Atualizar** com uma versão publicada e o jogo aberto. Ele já funcionou com um programa de teste e um servidor local.
 
 ## 8. Histórico
+
+**1.0.19**
+- Dois plugins novos: Guia de Encantamentos, com o que cada encantamento Awe, Forge e da Darkness Shop faz, quando ativa e como conseguir, e Guia de Poções, com elixires, tônicos, poções e scrolls: onde comprar, o que misturar, onde achar os ingredientes e as runas do craft. Abrem pelo botão flutuante; sem ele, cada um tem o seu botão sobre o jogo.
+- Botão flutuante no jogo: abre uma barrinha com os plugins ligados, para abrir os guias, esconder ou mostrar o Olho no Estoque e ligar e desligar o automático do Auto Turn In e do Aceitar drops. Dá para mudar a ordem dos ícones e arrastar o botão, que gruda no lado mais perto.
+- Auto Turn In 1.6.0 e Aceitar drops 1.5.0: a opção automática tem chave no botão flutuante. Para quem cria plugins: `"quick": true` em uma opção `boolean`.
+- A janela de plugins, os guias e os menus abrem e fecham aos poucos.
+- A janela de plugins e a dos guias ficam prontas antes do primeiro clique (`prepare`, em `main.js`), e as imagens dos guias, já pintadas (`warm`, em `page.js`). A primeira abertura caiu de uns 510 ms para uns 180 ms, com o fade.
+- O que fica sobre o jogo não deve mais piscar ao abrir uma janela do launcher ou com Alt+Tab.
+- Para quem cria plugins: permissão `window` e `aqw.window`, que abrem uma janela com abas e cartões, com um botão sobre o jogo.
+- Cada plugin com menu ou botão sobre o jogo tem a sua janela; antes, só um aparecia por vez.
+- Os menus, os guias e a piscada foram conferidos no jogo. Falta conferir no jogo o ícone do Custom Drops com um guia aberto e o resto do teste de regressão.
 
 **1.0.18**
 - O launcher, os seis plugins e o instalador em português e em inglês, com duas bandeiras para trocar. Abre no idioma do Windows: português para qualquer português, inglês para o resto.

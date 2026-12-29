@@ -1238,6 +1238,27 @@ foreach ($caso in 'inteiro', 'entalhe', 'sem o X', 'mapa', 'sem vao') { for ($s 
   } finally { fs.rmSync(path.dirname(file), { recursive: true, force: true }); }
 });
 
+test('moldura: com um guia em cima do ícone de drops, vale o que se sabia dele, em qualquer tamanho', { skip: process.platform !== 'win32' }, () => {
+  const { COMMAND } = require('../src/embed.js');
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'drops-')), 'drops.ps1');
+  // A cor do ícone, a pintura que marca a janela de plugins e a moldura fechada, no lugar do ícone.
+  fs.writeFileSync(file, `${COMMAND.replace(/^\[Embed\]::Run.*$/m, '')}
+Add-Type -AssemblyName System.Drawing
+$ruins = @(); $n = 0
+foreach ($caso in @('icone', 192, 149, 69), @('guia', 255, 0, 254), @('moldura', 20, 90, 60)) { foreach ($antes in $true, $false) { for ($s = 0.8; $s -lt 2.4; $s += 0.1) {
+  $b = New-Object Drawing.Bitmap ([int](206 * $s)), ([int](114 * $s)); $g = [Drawing.Graphics]::FromImage($b); $g.Clear([Drawing.Color]::FromArgb($caso[1], $caso[2], $caso[3]))
+  $certo = if ($caso[0] -eq 'guia') { $antes } else { $caso[0] -eq 'icone' }
+  $n++; if ([Embed]::HasBag($b, $s, $antes) -ne $certo) { $ruins += "$($caso[0]) $antes $s" }
+  $g.Dispose(); $b.Dispose()
+} } }
+"$n casos, ruins: $($ruins -join '; ')"
+`, 'utf8');
+  try {
+    const out = require('node:child_process').execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', file], { encoding: 'utf8', windowsHide: true, timeout: 40000 });
+    assert.match(out.trim(), /^9\d casos, ruins:$/);
+  } finally { fs.rmSync(path.dirname(file), { recursive: true, force: true }); }
+});
+
 test('moldura: barra vazia não é o menu do personagem, em qualquer tamanho', { skip: process.platform !== 'win32' }, () => {
   const { COMMAND } = require('../src/embed.js');
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'barras-')), 'barras.ps1');
@@ -1435,6 +1456,163 @@ test('versão: usa a lista publicada, sem gastar as buscas do GitHub, e pergunta
   assert.match((await limit({})).result, /mais tarde$/);
 });
 
+test('guia de encantamentos: botão ao lado do menu de outro plugin, janela com imagens e texto nos dois idiomas', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aqw-'));
+  t.after(() => fs.rmSync(dir, { recursive: true }));
+  for (const id of ['encantamentos', 'olho-no-estoque']) fs.cpSync(path.join(__dirname, '..', 'plugins', id), path.join(dir, id), { recursive: true });
+  const saved = new Map(); const config = { get: (id) => saved.get(id) ?? {}, set: (id, value) => saved.set(id, value) };
+  const plugins = new PluginManager({ dir, config, state: new GameState(), createHost: () => ({ send() {}, close() {} }) });
+  plugins.canPanel = true;
+  plugins.scan();
+  const id = 'encantamentos'; const other = 'olho-no-estoque'; const events = {}; const notes = []; const opened = [];
+  plugins.on('open-page', (one) => opened.push(one));
+  for (const one of [id, other]) plugins.setEnabled(one, true);
+  const aqw = { on: (name, fn) => { events[name] = fn; }, notify: (text) => notes.push(text), language: async () => 'pt', window: { show: (page) => plugins.call(id, 'window.show', page), toggle: () => plugins.call(id, 'window.toggle') } };
+  await new ((async () => {}).constructor)('aqw', fs.readFileSync(path.join(dir, id, 'main.js'), 'utf8'))(aqw);
+  await plugins.call(other, 'panel.show', { title: 'Itens', rows: [] });
+  assert.deepEqual(plugins.openPanels.map((one) => [one.id, one.open, one.button === true]), [[id, false, true], [other, true, false]]);
+  const pt = plugins.page(id);
+  assert.deepEqual(pt.tabs.map((tab) => tab.cards.length), [5, 10, 6, 6, 2]);
+  for (const card of pt.tabs.flatMap((tab) => tab.cards)) {
+    assert.match(card.image, /^plugin-image\/encantamentos\/[a-z-]+\.svg/, card.title);
+    assert.ok(card.tag && card.lines.length >= 2 && card.lines.every(([label, text]) => label && text && text.length < 300), card.title);
+  }
+  plugins.togglePanel(id);
+  events.key({ setting: 'tecla' });
+  assert.deepEqual(opened, [id, id]);
+  plugins.togglePanel(other);
+  assert.deepEqual(plugins.openPanels.map((one) => one.open), [false, false]);
+  plugins.movePanel(id, { x: 900, y: 40, right: true });
+  assert.deepEqual(plugins.openPanels.map((one) => one.at), [{ x: 900, y: 40, right: true }, null]);
+  for (const card of pt.tabs.flatMap((tab) => tab.cards)) assert.equal(card.lines[0][0], 'Ativa', `${card.title}: quando ativa`);
+  await events.language('en');
+  const en = plugins.page(id);
+  assert.deepEqual(en.tabs.map((tab) => tab.cards.map((card) => card.lines.length)), pt.tabs.map((tab) => tab.cards.map((card) => card.lines.length)));
+  assert.doesNotMatch(JSON.stringify(en), /[à-ú]|undefined/);
+  assert.doesNotMatch(JSON.stringify(pt), /undefined/);
+  await assert.rejects(plugins.call(other, 'window.show', {}), /permissão/);
+  plugins.setEnabled(id, false);
+  assert.equal(plugins.page(id), null);
+  assert.equal(plugins.openPanels.length, 1);
+  assert.equal(notes.length, 0);
+});
+
+test('botão flutuante: só os plugins ligados, abre e fecha, muda o automático, e o jogador escolhe quem fica nele', async (t) => {
+  const { TRAY } = require('../src/plugins');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aqw-'));
+  t.after(() => fs.rmSync(dir, { recursive: true }));
+  for (const id of ['encantamentos', 'pocoes', 'olho-no-estoque', 'aceitar-drops']) fs.cpSync(path.join(__dirname, '..', 'plugins', id), path.join(dir, id), { recursive: true });
+  const saved = new Map(); const config = { get: (id) => saved.get(id) ?? {}, set: (id, value) => saved.set(id, value) };
+  const plugins = new PluginManager({ dir, config, state: new GameState(), createHost: () => ({ send() {}, close() {} }) });
+  plugins.canPanel = plugins.canTray = true;
+  plugins.scan();
+  const opened = []; plugins.on('open-page', (id) => opened.push(id));
+  const start = async (id) => { plugins.setEnabled(id, true); if (id === 'olho-no-estoque') await plugins.call(id, 'panel.show', { title: 'Itens', rows: [] }); else await plugins.call(id, 'window.show', { title: id, tabs: [] }); };
+  for (const id of ['encantamentos', 'pocoes', 'olho-no-estoque']) await start(id);
+  const seen = () => plugins.openPanels.map((look) => look.id);
+  const tray = () => plugins.openPanels.find((look) => look.id === TRAY);
+  assert.deepEqual(seen(), [TRAY, 'olho-no-estoque']); // os botões dos guias saíram da tela; o menu aberto fica
+  assert.equal(tray().open, false);
+  plugins.togglePanel('olho-no-estoque');
+  assert.deepEqual([seen(), plugins.openPanels[1].open], [[TRAY, 'olho-no-estoque'], false]); // recolhido, o ícone dele continua na tela
+  plugins.togglePanel(TRAY);
+  assert.equal(tray().open, true);
+  const apps = () => tray().tray.map((app) => [app.id, app.opens, app.on]);
+  assert.deepEqual(apps(), [['encantamentos', true, false], ['pocoes', true, false], ['olho-no-estoque', true, true]]); // aceitar-drops está desligado
+  plugins.tapTray('olho-no-estoque'); // só esconde e mostra: volta recolhido, como estava
+  assert.deepEqual([seen(), apps()[2][2]], [[TRAY], false]);
+  plugins.tapTray('olho-no-estoque');
+  assert.deepEqual([seen(), plugins.openPanels[1].open], [[TRAY, 'olho-no-estoque'], false]);
+  plugins.tapTray('olho-no-estoque');
+  plugins.togglePanel('olho-no-estoque'); // a tecla mostra de novo, aberto
+  assert.equal(plugins.openPanels[1].open, true);
+  plugins.tapTray('olho-no-estoque');
+  plugins.tapTray('pocoes');
+  assert.deepEqual(opened, ['pocoes']);
+  plugins.showPage('pocoes');
+  assert.deepEqual(apps()[1], ['pocoes', true, true]);
+  plugins.setEnabled('aceitar-drops', true); // ligado, entra no fim, com a chave do automático
+  assert.deepEqual([apps()[3], tray().tray[3].name], [['aceitar-drops', false, true], 'Aceitar sozinho']);
+  plugins.tapTray('aceitar-drops');
+  assert.deepEqual([apps()[3][2], plugins.settings('aceitar-drops').automatico, plugins.isEnabled('aceitar-drops')], [false, false, true]);
+  plugins.setEnabled('pocoes', false);
+  assert.deepEqual(apps().map(([id]) => id), ['encantamentos', 'olho-no-estoque', 'aceitar-drops']);
+  plugins.sortTray(['aceitar-drops', 'encantamentos', 'olho-no-estoque', 'nao-existe']); // a ordem do jogador
+  assert.deepEqual(apps().map(([id]) => id), ['aceitar-drops', 'encantamentos', 'olho-no-estoque']);
+  assert.deepEqual(saved.get(TRAY).order, ['aceitar-drops', 'pocoes', 'encantamentos', 'olho-no-estoque']); // o desligado guarda o lugar dele
+  plugins.sortTray(['encantamentos', 'olho-no-estoque', 'aceitar-drops']);
+  plugins.setInTray('encantamentos', false);
+  assert.deepEqual(apps().map(([id]) => id), ['olho-no-estoque', 'aceitar-drops']);
+  assert.deepEqual(seen(), [TRAY, 'encantamentos']); // fora dele, volta o ícone próprio
+  plugins.movePanel(TRAY, { x: 300, y: 40, right: false });
+  assert.equal(tray().at.x, 300);
+  plugins.trayOn = false;
+  assert.deepEqual(seen(), ['encantamentos', 'olho-no-estoque']);
+});
+
+test('fade: abre e fecha aos poucos, e abrir no meio do fechamento não esconde a janela', async () => {
+  const { Fade } = require('../src/fade');
+  const levels = []; let visible = false;
+  const window = { isDestroyed: () => false, isVisible: () => visible, show: () => { visible = true; }, hide: () => { visible = false; }, setOpacity: (level) => levels.push(level) };
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const fade = new Fade(window);
+  fade.show();
+  assert.equal(levels[0], 0);
+  assert.equal(fade.open, true);
+  await wait(400);
+  assert.equal(levels.at(-1), 1);
+  assert.ok(levels.filter((level) => level > 0 && level < 1).length >= 2);
+  fade.hide();
+  assert.deepEqual([visible, fade.open], [true, false]);
+  await wait(30);
+  fade.show();
+  await wait(400);
+  assert.deepEqual([visible, fade.open, levels.at(-1)], [true, true, 1]);
+  fade.hide();
+  await wait(400);
+  assert.deepEqual([visible, fade.open, levels.at(-1)], [false, false, 0]);
+  const still = new Fade(window, { still: () => true });
+  still.show();
+  assert.equal(levels.at(-1), 1);
+  still.hide();
+  assert.equal(visible, false);
+});
+
+test('guia de poções: um botão só dele, textos nos dois idiomas e o desenho do craft nos scrolls que têm craft', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aqw-'));
+  t.after(() => fs.rmSync(dir, { recursive: true }));
+  for (const id of ['encantamentos', 'pocoes']) fs.cpSync(path.join(__dirname, '..', 'plugins', id), path.join(dir, id), { recursive: true });
+  const saved = new Map(); const config = { get: (id) => saved.get(id) ?? {}, set: (id, value) => saved.set(id, value) };
+  const plugins = new PluginManager({ dir, config, state: new GameState(), createHost: () => ({ send() {}, close() {} }) });
+  plugins.canPanel = true;
+  plugins.scan();
+  const events = {};
+  for (const id of ['encantamentos', 'pocoes']) {
+    plugins.setEnabled(id, true);
+    const aqw = { on: (name, fn) => { (events[id] ??= {})[name] = fn; }, notify: assert.fail, language: async () => 'pt', window: { show: (page) => plugins.call(id, 'window.show', page) } };
+    await new ((async () => {}).constructor)('aqw', fs.readFileSync(path.join(dir, id, 'main.js'), 'utf8'))(aqw);
+  }
+  assert.deepEqual(plugins.openPanels.map((one) => [one.id, one.button === true]), [['encantamentos', true], ['pocoes', true]]);
+  const pt = plugins.page('pocoes');
+  assert.deepEqual(pt.tabs.map((tab) => [tab.title, tab.cards.length]), [['Elixires', 10], ['Tônicos', 6], ['Poções', 8], ['Scrolls', 5], ['Alquimia', 18]]);
+  for (const card of pt.tabs.flatMap((tab) => tab.cards)) {
+    assert.match(card.image, /^plugin-image\/pocoes\/[a-z-]+\.svg/, card.title);
+    assert.ok(card.tag && card.lines.length >= 1 && card.lines.every(([label, text]) => label && text && text.length < 300), card.title);
+  }
+  assert.deepEqual(pt.tabs.flatMap((tab) => tab.cards).filter((card) => card.picture).map((card) => card.title), ['Scroll of Enrage', 'Scroll of Bane', 'Scroll of Dark Grip']);
+  for (const card of pt.tabs.slice(0, 3).flatMap((tab) => tab.cards)) assert.ok(card.lines.some(([label, text]) => label === 'Loja' && (text.includes('no /') || text.startsWith('não vende'))), `${card.title}: onde compra`);
+  const reagents = pt.tabs[4].cards.map((card) => card.title);
+  for (const [, text] of pt.tabs.flatMap((tab) => tab.cards.flatMap((card) => card.lines)).filter(([label]) => label === 'Fazer')) for (const name of text.split(', no /')[0].split(' + ')) assert.ok(reagents.includes(name), name);
+  const drawing = new Map(pt.tabs[4].cards.map((card) => [card.title, card.image]));
+  for (const [, text, icons] of pt.tabs.flatMap((tab) => tab.cards.flatMap((card) => card.lines)).filter(([label]) => label === 'Fazer')) assert.deepEqual(icons, text.split(', no /')[0].split(' + ').map((name) => [name, drawing.get(name)])); // o mesmo ícone da aba Alquimia
+  assert.doesNotMatch(JSON.stringify(pt), /unstable/i);
+  await events.pocoes.language('en');
+  const en = plugins.page('pocoes');
+  assert.deepEqual(en.tabs.map((tab) => tab.cards.map((card) => card.lines.length)), pt.tabs.map((tab) => tab.cards.map((card) => card.lines.length)));
+  assert.doesNotMatch(JSON.stringify(en), /[à-ú]|undefined/);
+  assert.doesNotMatch(JSON.stringify(pt), /undefined/);
+});
+
 test('olho no estoque: conta ao vivo, guarda o máximo e lembra se está recolhido', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aqw-'));
   t.after(() => fs.rmSync(dir, { recursive: true }));
@@ -1452,17 +1630,17 @@ test('olho no estoque: conta ao vivo, guarda o máximo e lembra se está recolhi
     return plugins;
   };
   const settle = () => new Promise((resolve) => { setTimeout(resolve, 150); });
-  const values = (plugins) => plugins.panel.rows.map(({ text, value, full }) => [text, value, full]);
+  const values = (plugins) => plugins.openPanels[0].rows.map(({ text, value, full }) => [text, value, full]);
 
   const state = new GameState();
   const plugins = await start(state);
-  assert.match(plugins.panel.rows[0].text, /Marque no invent/);
+  assert.match(plugins.openPanels[0].rows[0].text, /Marque no invent/);
   plugins.setSetting(id, 'itens', ['tainted gem', 'Dark Orb', 'Nunca Visto']);
   state.onServer({ cmd: 'loadInventoryBig', data: { items: [{ ItemID: 1, CharItemID: 11, sName: 'Tainted Gem', iQty: 998, iStk: 1000 }, { ItemID: 3, CharItemID: 13, sName: 'Bone', iQty: 1, iStk: 1, sIcon: 'iibag', bCoins: 1 }, { ItemID: 4, CharItemID: 14, sName: 'Iron Hammer', iQty: 1, iStk: 1, sIcon: 'iwmace', sES: 'Weapon' }] } });
   state.onServer({ cmd: 'loadBank', data: { items: [{ ItemID: 2, CharItemID: 12, sName: 'Dark Orb', iQty: 5, iStk: 300 }] } });
   await settle();
   assert.deepEqual(values(plugins), [['Tainted Gem', '998/1.000', false], ['Dark Orb', '5/300', false], ['Nunca Visto', '0/?', false]]);
-  assert.deepEqual(plugins.panel.rows.map((row) => row.empty), [false, false, true]);
+  assert.deepEqual(plugins.openPanels[0].rows.map((row) => row.empty), [false, false, true]);
   assert.deepEqual(state.itemNames(), ['Bone', 'Dark Orb', 'Tainted Gem']);
   assert.ok(state.itemNames({ gear: true }).includes('Iron Hammer'));
   assert.equal(plugins.takesItems, true);
@@ -1470,11 +1648,11 @@ test('olho no estoque: conta ao vivo, guarda o máximo e lembra se está recolhi
   assert.equal(plugins.settings(id).itens.at(-1), 'Bone');
   assert.equal(plugins.toggleItem('Bone'), false);
   assert.equal(plugins.hasItem('Tainted Gem'), true);
-  plugins.movePanel({ x: 900, y: 40, right: true });
-  plugins.pinPanel();
-  assert.equal(plugins.panel.pinned, true);
-  assert.match(plugins.panel.icon, /^plugin-icon\/olho-no-estoque/);
-  assert.deepEqual(plugins.panel.at, { x: 900, y: 40, right: true });
+  plugins.movePanel(id, { x: 900, y: 40, right: true });
+  plugins.pinPanel(id);
+  assert.equal(plugins.openPanels[0].pinned, true);
+  assert.match(plugins.openPanels[0].icon, /^plugin-icon\/olho-no-estoque/);
+  assert.deepEqual(plugins.openPanels[0].at, { x: 900, y: 40, right: true });
   state.onServer({ cmd: 'addItems', data: { items: { 1: { iQty: 2 } } } });
   await settle();
   assert.deepEqual(values(plugins)[0], ['Tainted Gem', '1.000/1.000', true]);
@@ -1494,18 +1672,18 @@ test('olho no estoque: conta ao vivo, guarda o máximo e lembra se está recolhi
   assert.deepEqual(values(plugins)[0], ['Tainted Gem', '600/1.000', false]);
 
   plugins.setEnabled('moldura', true);
-  assert.equal(plugins.panel.open, true);
+  assert.equal(plugins.openPanels[0].open, true);
   events.key({ setting: 'tecla' });
-  assert.equal(plugins.panel.open, false);
+  assert.equal(plugins.openPanels[0].open, false);
   assert.deepEqual(plugins.settings(id).itens, ['tainted gem', 'Dark Orb', 'Nunca Visto']);
   await assert.rejects(plugins.call('moldura', 'items.count', []), /permissão/);
   await assert.rejects(plugins.call('moldura', 'panel.show', {}), /permissão/);
   plugins.setEnabled(id, false);
-  assert.equal(plugins.panel, null);
+  assert.equal(plugins.openPanels.length, 0);
 
   // Ao abrir de novo, sem o item no inventário, o máximo continua conhecido.
   const again = await start(new GameState());
-  assert.equal(again.panel.open, false);
+  assert.equal(again.openPanels[0].open, false);
   assert.deepEqual(values(again)[0], ['tainted gem', '0/1.000', false]);
   assert.equal(notes.length, 0);
 });

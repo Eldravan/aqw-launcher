@@ -168,7 +168,7 @@ h2::after { content:""; flex:1; min-width:20px; height:1px; background:linear-gr
 #panel { --u:calc(var(--s, 1) * 1px); position:absolute; top:0; left:0; width:calc(200*var(--u)); height:calc(var(--h, 45)*var(--u)); clip-path:inset(0 calc(168*var(--u)) calc(100% - 32*var(--u)) 0); transition:clip-path .22s cubic-bezier(.3,.7,.2,1); }
 #panel.right { clip-path:inset(0 0 calc(100% - 32*var(--u)) calc(168*var(--u))); }
 #panel.open { clip-path:inset(0); }
-#menu { position:absolute; inset:0; display:flex; flex-direction:column; opacity:0; visibility:hidden; transform:translateY(calc(-5*var(--u))); transition:opacity .16s, transform .22s cubic-bezier(.3,.7,.2,1), visibility 0s .22s; }
+#menu { position:absolute; inset:0; display:flex; flex-direction:column; opacity:0; visibility:hidden; transform:translateY(calc(-5*var(--u))); transition:opacity .22s, transform .22s cubic-bezier(.3,.7,.2,1), visibility 0s .22s; }
 #panel.open #menu { opacity:1; visibility:visible; transform:none; transition-delay:.03s, 0s, 0s; }
 #icon { position:absolute; top:calc(1*var(--u)); left:calc(1*var(--u)); width:calc(30*var(--u)); height:calc(30*var(--u)); cursor:pointer; transition:opacity .14s .08s, transform .22s; }
 #panel.right #icon { left:auto; right:calc(1*var(--u)); }
@@ -194,6 +194,43 @@ h2::after { content:""; flex:1; min-width:20px; height:1px; background:linear-gr
 #rows .full b { color:#5be01e; }
 #rows .empty b { color:#ff4d40; }
 
+/* O botão flutuante e a barrinha dele, com as medidas de TRAY_BOX. Parado, o botão fica meio transparente. */
+#panel.tray { clip-path:none; }
+.tray #fold { display:none; }
+.tray #icon { z-index:1; top:calc(var(--by, 0)*var(--u)); left:calc(3*var(--u)); width:calc(34*var(--u)); height:calc(34*var(--u)); opacity:.55; transition:opacity .6s 1.200s; }
+.tray.right #icon { left:auto; right:calc(3*var(--u)); }
+.tray #icon:hover { opacity:1; filter:brightness(1.12); transition:opacity .12s; }
+#panel.tray.open #icon { opacity:1; transform:none; pointer-events:auto; transition:opacity .12s; }
+.tray #menu { inset:0 auto 0 0; box-sizing:border-box; width:calc(40*var(--u)); opacity:1; transform:none; border-radius:calc(20*var(--u)); background:linear-gradient(90deg,#201d1af2,#100f11f2); box-shadow:inset 0 0 0 calc(1*var(--u)) #c08a2c; clip-path:inset(calc(3*var(--u)) calc(3*var(--u)) calc(100% - 37*var(--u)) round calc(17*var(--u))); transition:clip-path .24s cubic-bezier(.25,.8,.25,1), visibility 0s .24s; }
+.tray.right #menu { left:auto; right:0; }
+.tray.up #menu { clip-path:inset(calc(100% - 37*var(--u)) calc(3*var(--u)) calc(3*var(--u)) round calc(17*var(--u))); }
+#panel.tray.open #menu { clip-path:inset(0 round calc(20*var(--u))); transition-delay:0s; }
+#panel.tray #rows { flex:none; display:flex; flex-direction:column; margin:0; padding:calc(40*var(--u)) 0 0; overflow:hidden; border:0; border-radius:0; background:none; }
+#panel.tray.up #rows { flex-direction:column-reverse; padding:calc(8*var(--u)) 0 0; }
+.tray #rows li { position:relative; flex:none; justify-content:center; height:calc(35*var(--u)); padding:0; border:0; background:none; cursor:pointer; opacity:0; transform:scale(.5); transition:opacity .1s, transform .1s; }
+.tray.open #rows li { opacity:1; transform:none; transition:opacity .16s calc(40ms + var(--i)*22ms), transform .22s calc(40ms + var(--i)*22ms) cubic-bezier(.3,1.500,.5,1); }
+.tray .app img { width:calc(27*var(--u)); height:calc(27*var(--u)); object-fit:contain; transition:transform .13s, filter .16s; }
+.tray .app:hover img { transform:scale(1.13); filter:brightness(1.15); }
+.tray .app:active img { transform:scale(.95); }
+.tray .moving { z-index:1; }
+.tray .moving img, .tray .moving:active img { transform:scale(1.28); filter:brightness(1.2) drop-shadow(0 calc(2*var(--u)) calc(3*var(--u)) #000); }
+.tray .gear img { width:calc(18*var(--u)); height:calc(18*var(--u)); opacity:.8; }
+/* Aberto: um traço dourado do lado da borda. Com chave: uma luz no canto, verde quando ligada. */
+.tray .app i { position:absolute; transition:opacity .16s, background .16s, box-shadow .16s; }
+.tray .opens i { left:calc(1.500*var(--u)); top:50%; width:calc(3*var(--u)); height:calc(17*var(--u)); margin-top:calc(-8.500*var(--u)); border-radius:calc(2*var(--u)); background:#ffd860; opacity:0; }
+.tray.right .opens i { left:auto; right:calc(1.500*var(--u)); }
+.tray .opens.on i { opacity:1; }
+.tray .auto i { right:calc(5*var(--u)); bottom:calc(3*var(--u)); width:calc(8*var(--u)); height:calc(8*var(--u)); border:calc(1.500*var(--u)) solid #141315; border-radius:50%; background:#77757a; }
+.tray .auto.on i { background:#58e02a; box-shadow:0 0 calc(5*var(--u)) #58e02acc; }
+.tray .auto:not(.on) img { filter:saturate(.35) brightness(.75); }
+.tray .gear::before { content:''; position:absolute; top:0; left:calc(11*var(--u)); right:calc(11*var(--u)); height:1px; background:#c08a2c80; }
+.tray.up .gear::before { top:auto; bottom:0; }
+#hint { display:none; }
+.tray #hint { position:absolute; left:calc(46*var(--u)); display:block; max-width:calc(152*var(--u)); box-sizing:border-box; padding:calc(4*var(--u)) calc(8*var(--u)); overflow:hidden; border-radius:calc(9*var(--u)); background:#100f11f5; box-shadow:inset 0 0 0 1px #c08a2c; color:#fff; font-size:calc(9.500*var(--u)); font-weight:400; line-height:1.200; text-overflow:ellipsis; white-space:nowrap; pointer-events:none; opacity:0; }
+.tray.right #hint { left:auto; right:calc(46*var(--u)); }
+.tray #hint.seen { opacity:1; transition:opacity .12s; }
+@media (prefers-reduced-motion:reduce) { #panel.tray #menu, #panel.tray #rows li, #panel.tray #rows img { transition:none; } }
+
 /* "Acompanhar" na prévia do item; o contorno marrom é de propósito: preto, src/preview.js o contaria como botão do jogo */
 #mark { display:block; width:calc(var(--s, 1) * 25px); height:calc(var(--s, 1) * 25px); padding:0; border:0; background:none; }
 #mark svg { display:block; width:100%; height:100%; }
@@ -202,3 +239,17 @@ h2::after { content:""; flex:1; min-width:20px; height:1px; background:linear-gr
 #mark.on .eye { fill:#5b0000; stroke:#ffd860; }
 #mark.on .ball { fill:#ffd860; }
 #mark:hover svg { filter:brightness(1.4); }
+
+/* Janela de um plugin: abas com cartões */
+#note { margin:12px 4px 0; color:#cfcfcf; }
+#cards { flex:1; min-height:0; margin-top:12px; padding-right:8px; overflow-y:auto; display:grid; grid-template-columns:repeat(auto-fill,minmax(290px,1fr)); grid-auto-rows:max-content; gap:10px; }
+.card { display:grid; grid-template-columns:50px 1fr; column-gap:12px; align-content:start; padding:11px 13px 12px; border:1px solid #5d431d; border-radius:9px; background:linear-gradient(#26211a,#121110 70%); }
+.card > img, .card > canvas { width:50px; }
+.card > .picture { grid-column:1 / -1; justify-self:center; width:auto; height:180px; margin-top:9px; }
+.card h2 { margin:3px 0 0; color:#ffd860; font-size:15px; line-height:1.3; letter-spacing:0; gap:8px; }
+.card .tag { margin:1px 0 0; color:#b9b2a0; font-size:13px; }
+.card dl { grid-column:1 / -1; display:grid; grid-template-columns:50px 1fr; gap:4px 12px; margin:9px 0 0; }
+.card dt { color:var(--gold); font-size:12px; line-height:19px; }
+.card dd { margin:0; color:#e6e6e6; font-size:13px; line-height:19px; }
+.card .named { white-space:nowrap; }
+.card .named img, .card .named canvas { width:22px; height:22px; margin:-3px 4px -3px 0; vertical-align:middle; }

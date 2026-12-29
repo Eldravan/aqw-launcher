@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="#ecca55"/><stop offset="1" stop-color="#9a6420"/></linearGradient><radialGradient id="b"><stop stop-color="#4a4a42"/><stop offset="1" stop-color="#17171a"/></radialGradient></defs>
+  <rect x="2" y="2" width="60" height="60" rx="13" fill="url(#g)" stroke="#1c0e05" stroke-width="2"/><rect x="6.500" y="6.500" width="51" height="51" rx="9" fill="url(#b)" stroke="#1c0e05" stroke-width="1.500"/>
+  <g stroke="#17171a" stroke-width="2.200" stroke-linejoin="round">
+    <path d="M27 18h10v8a14.500 14.500 0 1 1-10 0z" fill="#d8dde3"/>
+    <path d="M20 37h24a12 12 0 1 1-24 0z" fill="#c62a8c"/>
+    <path d="M24 15h16v5H24z" fill="#c3c9d1"/>
+    <path d="M27.500 9h9v6h-9z" fill="#b5772e"/>
+  </g>
+  <path d="M22 39h5c0 4 1 6 3 8-5-1-8-4-8-8z" fill="#ff86d0"/><circle cx="35" cy="42" r="1.800" fill="#ffd0ee"/><circle cx="31" cy="32" r="1.600" fill="#c62a8c"/>
+  <path d="M47 14l1.600 4.400L53 20l-4.400 1.600L47 26l-1.600-4.400L41 20l4.400-1.600z" fill="#ffd860"/>
+</svg>

@@ -9,7 +9,7 @@
 <p align="center">Launcher não oficial de AdventureQuest Worlds com suporte a plugins, para Windows.<br>Até a versão 1.0.1, ele se chamava AQW Launcher.</p>
 
 <p align="center">
-  <a href="https://github.com/Eldravan/aqw-launcher/releases/download/v1.0.18/AQW-Launcher-1.0.18-instalador.exe"><img src="assets/baixar-windows.svg" width="318" alt="Download para Windows"></a>
+  <a href="https://github.com/Eldravan/aqw-launcher/releases/download/v1.0.19/AQW-Launcher-1.0.19-instalador.exe"><img src="assets/baixar-windows.svg" width="318" alt="Download para Windows"></a>
   <a href="LINUX.md"><img src="assets/baixar-linux.svg" width="318" alt="Download para Linux"></a>
 </p>
 
@@ -35,7 +35,7 @@ O programa da Artix não vem junto: cada pessoa baixa no [site da Artix](https:/
 
 ## Baixar
 
-**[Download para Windows](https://github.com/Eldravan/aqw-launcher/releases/download/v1.0.18/AQW-Launcher-1.0.18-instalador.exe)**: baixa direto o instalador. Os plugins você baixa depois, na aba **Hub** do launcher.
+**[Download para Windows](https://github.com/Eldravan/aqw-launcher/releases/download/v1.0.19/AQW-Launcher-1.0.19-instalador.exe)**: baixa direto o instalador. Os plugins você baixa depois, na aba **Hub** do launcher.
 
 **[Ver todos os arquivos](https://github.com/Eldravan/aqw-launcher/releases/latest)**: a lista completa da versão, com o zip, que traz o instalador, os plugins e um passo a passo.
 
@@ -48,7 +48,8 @@ O programa da Artix não vem junto: cada pessoa baixa no [site da Artix](https:/
 3. Clique em **Escolher o launcher da Artix** e selecione o executável (no Linux, o AppImage). Só precisa fazer isso uma vez: o AQW abre em seguida e, nas próximas vezes, abre direto.
 4. Para usar plugins, clique em **Configurações**, na tela de login, ou, já no jogo, no botão redondo com a peça de quebra-cabeça, junto do retrato do personagem. Na janela que abre, vá na aba **Hub** e clique em **Baixar** nos que quiser (a partir da versão 1.0.10). Se preferir, clique em **Abrir pasta**, na aba **Plugins**, e coloque lá a pasta de cada plugin.
 5. Ligue os que for usar, na aba **Plugins**. Se colocou alguma pasta à mão, clique antes no botão das **duas setinhas**, ao lado de **Abrir pasta**. Clique no nome de um plugin para ver as opções dele. O jogo continua aberto enquanto isso.
-6. No Windows, Alt+Enter liga e desliga a tela cheia.
+6. No jogo, o botão redondo flutuante abre uma barrinha com os plugins ligados, e a setinha a recolhe. Passe o mouse para ver os nomes. Um clique abre ou fecha os guias, e mostra ou esconde o Olho no Estoque; nos que têm uma luz, como o Auto Turn In, liga ou desliga o automático. Para mudar a ordem, arraste um ícone para cima ou para baixo. Arraste o botão para onde quiser: ao soltar, ele gruda no lado mais perto. Para escondê-lo, há uma opção na aba **Launcher**.
+7. No Windows, Alt+Enter liga e desliga a tela cheia.
 
 ### Idioma
 
@@ -75,6 +76,8 @@ O zip do launcher já traz todos. Para baixar só os que quiser, abra o hub:
 | <img src="plugins/sugerir-mapas/icon.svg" width="40" alt=""> | [Sugerir mapas](plugins/sugerir-mapas/README.md) | Sugere mapas quando você escreve `/join` no chat. Tab completa o nome. |
 | <img src="plugins/moldura/icon.svg" width="40" alt=""> | [Nameplates](plugins/moldura/README.md) | Troca a borda da placa do seu personagem. Também aceita a [sua própria nameplate](plugins/moldura/CRIAR-NAMEPLATE.md), a partir da versão 1.0.12. Visível apenas para o usuário. |
 | <img src="plugins/olho-no-estoque/icon.svg" width="40" alt=""> | [Olho no Estoque](plugins/olho-no-estoque/README.md) | Mostra sobre o jogo quantos você tem dos itens que marcar, ao lado do máximo de cada um. Um botão recolhe e expande o menu. |
+| <img src="plugins/encantamentos/icon.svg" width="40" alt=""> | [Guia de Encantamentos](plugins/encantamentos/README.md) | Um botão sobre o jogo que abre uma janela com o que cada encantamento Awe, Forge e Darkness faz, os status e como conseguir. |
+| <img src="plugins/pocoes/icon.svg" width="40" alt=""> | [Guia de Poções](plugins/pocoes/README.md) | Um botão sobre o jogo que abre uma janela com o que os melhores elixires, tônicos, poções e scrolls fazem, onde comprar e o que misturar para fazer. |
 | <img src="plugins/esconder-descricao/icon.svg" width="40" alt=""> | [Esconder descrição das skills](plugins/esconder-descricao/README.md) | Tira o quadro branco que aparece no canto quando o mouse passa pela barra de skills. |
 
 No Windows, o jogo fica dentro da janela do launcher. No Linux, ele abre em uma janela separada; deixe o launcher aberto, porque a conexão passa por ele.
@@ -164,7 +167,7 @@ Confira o resultado no jogo antes de compartilhar: a IA pode errar.
 | `main` | Arquivo do código (obrigatório). É um módulo JavaScript e pode usar `await` direto |
 | `description` | O que ele faz, em uma ou duas frases |
 | `author`, `version` | Quem fez e a versão |
-| `permissions` | O que ele pode usar: `drops`, `quests`, `chat`, `maps`, `nameplate`, `skills`, `items` e `panel`. Peça só o necessário; o jogador vê a lista |
+| `permissions` | O que ele pode usar: `drops`, `quests`, `chat`, `maps`, `nameplate`, `skills`, `items`, `panel` e `window`. Peça só o necessário; o jogador vê a lista |
 | `settings` | As opções que o jogador pode mudar |
 | `en` | Opcional: os mesmos textos em inglês. Veja [Dois idiomas](#dois-idiomas) |
 
@@ -172,7 +175,7 @@ Cada opção tem `type`, `label`, `help` e `default`. Os tipos são:
 
 | Tipo | O que é |
 | --- | --- |
-| `boolean` | Ligado ou desligado |
+| `boolean` | Ligado ou desligado. Com `"quick": true`, em uma só opção, ganha uma chave no botão flutuante do jogo, a partir do Doomgate 1.0.19 |
 | `text` | Um texto |
 | `list` | Uma lista, um item por linha. Com `"suggest": "drops"`, mostra os drops recentes para marcar com um clique e, no Windows, põe o botão ∞ na lista Custom Drops do jogo. Com `"suggest": "items"`, dá para procurar entre os itens de saquinho do jogador e, no Windows, marcar pelo olho na prévia do inventário; precisa do Doomgate 1.0.16 |
 | `key` | Uma tecla que o jogador escolhe: F1 a F10, ou Ctrl/Alt com letra ou número. Gera o evento `key` |
@@ -219,9 +222,12 @@ O launcher funciona em português e em inglês, e o seu plugin também pode. É 
 | `aqw.skills.hideTips(esconder)` | `skills` | Com `true`, ou sem nada, a descrição não abre com o mouse na barra de skills; com `false`, volta. Devolve `false` se não der neste computador. Precisa do Doomgate 1.0.10 |
 | `aqw.items.count([nomes])` | `items` | Quantos o jogador tem de cada item: `[{ name, qty, max, banked }]`, na mesma ordem. `qty` já soma o banco, que só é conhecido depois que o jogador o abre; `banked` é a parte do banco. `max` é o que o jogo disse; antes disso, o da AQW Wiki, ou `null`. Itens temporários não contam. Precisa do Doomgate 1.0.16 |
 | `aqw.items.update([nomes])` | `items` | Procura de novo na AQW Wiki o máximo destes itens. Devolve `{ missing, failed }`: os nomes que ela não tem e quantos não deu para perguntar. Precisa do Doomgate 1.0.16 |
-| `aqw.panel.show({ title, rows })` | `panel` | Mostra um menu sobre o jogo, que o jogador recolhe, expande, arrasta e prende. Recolhido, fica só o ícone do plugin. Cada linha é `{ text, value, full, empty }`: `full` deixa o valor verde, e `empty`, vermelho. Chame de novo para mudar. Devolve `false` se não der neste computador. Só um menu aparece por vez. Precisa do Doomgate 1.0.16 |
+| `aqw.panel.show({ title, rows })` | `panel` | Mostra um menu sobre o jogo, que o jogador recolhe, expande, arrasta e prende. Recolhido, fica só o ícone do plugin. Cada linha é `{ text, value, full, empty }`: `full` deixa o valor verde, e `empty`, vermelho. Chame de novo para mudar. Devolve `false` se não der neste computador. Precisa do Doomgate 1.0.16. A partir do 1.0.19, cada plugin tem o seu menu; antes, só um aparecia por vez |
 | `aqw.panel.toggle()` | `panel` | Recolhe ou expande o menu |
 | `aqw.panel.hide()` | `panel` | Tira o menu |
+| `aqw.window.show({ title, tabs })` | `window` | Põe o ícone do plugin sobre o jogo, e o clique nele abre uma janela com abas e cartões. Cada aba é `{ title, note, cards }`, e cada cartão, `{ title, tag, image, lines, picture }`: `picture`, opcional, é uma imagem maior embaixo do texto, `image` é um SVG ou PNG da pasta do plugin, e cada linha é `[rótulo, texto]` ou `[rótulo, texto, ícones]`, com ícones como `[['Necrot', 'necrot.svg']]`: cada um aparece antes da palavra. Chame de novo para mudar. Devolve `false` se o ícone não aparecer neste computador. Precisa do Doomgate 1.0.19 |
+| `aqw.window.toggle()` | `window` | Abre ou fecha a janela |
+| `aqw.window.hide()` | `window` | Tira o ícone e a janela |
 
 Todas devolvem uma promessa, menos `aqw.on`.
 
