@@ -371,6 +371,11 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 
 ## 8. Histórico
 
+**1.0.17**
+- A moldura, o botão de plugins e o painel do Olho no Estoque somem em cutscenes com cenário marrom ([issue 18](https://github.com/Eldravan/aqw-launcher/issues/18)).
+- O ícone "sempre aceitar" não aparece mais no mapa, em cima de uma seta verde ([issue 18](https://github.com/Eldravan/aqw-launcher/issues/18)).
+- Testado com fotos reais do jogo: cutscene, mapa, banco, Mailbox, quests, Class Overview, submenus do chat e lista de drops. Falta conferir dentro do jogo.
+
 **1.0.16**
 - O Hub e as atualizações não dependem mais do limite de buscas do GitHub. Vale para quem já está nesta versão.
 - Plugin Olho no Estoque: um menu sobre o jogo, que recolhe e arrasta, com quantos você tem de cada item marcado e o máximo. O olho na prévia do inventário marca o item. Antes de o jogo informar o máximo, vale o da AQW Wiki.
