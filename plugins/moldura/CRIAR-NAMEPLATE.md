@@ -1,3 +1,5 @@
+**Português** | [English](CREATE-NAMEPLATE.md)
+
 # Como criar a sua nameplate
 
 Uma nameplate é **uma imagem só**: a borda que fica em volta da placa do seu personagem. Se quiser, ela pode ter também uma versão animada, feita por você. O Doomgate cuida do encaixe e do recorte.

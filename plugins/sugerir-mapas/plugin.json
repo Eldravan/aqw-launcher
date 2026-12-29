@@ -1,7 +1,7 @@
 {
   "name": "Sugerir mapas",
   "description": "Escreva /join e o começo do nome no chat: aparecem os mapas que combinam. Tab escolhe, Enter vai.",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "main": "main.js",
   "permissions": ["maps"],
   "settings": {
@@ -9,5 +9,27 @@
     "sala": { "type": "text", "label": "Número da sala", "help": "De 1 a 6 números. Passe o seu para os amigos jogarem com você no mesmo mapa.", "default": "9999" },
     "atualizar": { "type": "button", "label": "Atualizar mapas", "help": "Procura mapas novos na AQW Wiki e põe nas sugestões." },
     "extras": { "type": "list", "label": "Mapas a mais", "help": "Um por linha. Para mapas novos, que ainda não estão na lista." }
+  },
+  "en": {
+    "name": "Suggest Maps",
+    "description": "Type /join and the start of the name in chat: matching maps show up. Tab picks, Enter goes.",
+    "settings": {
+      "privada": {
+        "label": "Go to a private room",
+        "help": "Tab completes with the room number: /join battleon-9999."
+      },
+      "sala": {
+        "label": "Room number",
+        "help": "1 to 6 digits. Share yours with friends to play in the same map."
+      },
+      "atualizar": {
+        "label": "Update maps",
+        "help": "Looks for new maps on the AQW Wiki and adds them to the suggestions."
+      },
+      "extras": {
+        "label": "Extra maps",
+        "help": "One per line. For new maps that are not on the list yet."
+      }
+    }
   }
 }

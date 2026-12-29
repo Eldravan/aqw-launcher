@@ -37,6 +37,15 @@ textarea, input[type=text], input[type=number], input[type=search] { border:1px 
 #hint { margin:0; color:#d5d5d5; }
 #play { min-width:180px; min-height:40px; padding:0 20px; border-image-width:12px 14px; font-size:17px; line-height:40px; }
 
+/* As duas bandeiras de idioma */
+.flags { position:absolute; z-index:2; display:flex; gap:6px; }
+.flags button { padding:2px; border:2px solid transparent; border-radius:5px; background:none; opacity:.5; -webkit-app-region:no-drag; }
+.flags button:hover { opacity:.85; }
+.flags button[aria-pressed=true] { border-color:#ffd860; opacity:1; }
+.flags img { display:block; width:25px; height:18px; border-radius:2px; }
+#stage > .flags { top:14px; right:14px; }
+.window > .flags { top:15px; left:54px; }
+
 /* Janela de plugins */
 .manager { background:none; padding:8px 8px 0 0; }
 .window { height:calc(100vh - 8px); display:flex; flex-direction:column; padding:16px 26px 20px; }

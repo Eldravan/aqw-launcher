@@ -1,3 +1,5 @@
+**Português** | [English](README.en.md)
+
 # <img src="icon.svg" width="40" alt=""> Sugerir mapas
 
 Mostra os mapas que combinam enquanto você escreve `/join` no chat. Só funciona no Windows.

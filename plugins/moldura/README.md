@@ -1,3 +1,5 @@
+**Português** | [English](README.en.md)
+
 # <img src="icon.svg" width="40" alt=""> Nameplates
 
 Troca a borda da placa do seu personagem. Só funciona no Windows e precisa do Doomgate 1.0.8 ou mais novo.

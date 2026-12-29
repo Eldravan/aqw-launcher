@@ -1,3 +1,5 @@
+**Português** | [English](README.en.md)
+
 # Hub de plugins
 
 Baixe só os plugins que quiser, ou todos de uma vez. Clique no nome de um plugin para ver como ele funciona e as opções.

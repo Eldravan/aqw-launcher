@@ -1,7 +1,7 @@
 {
   "name": "Auto Turn In",
   "description": "Completa as quests em que você já juntou todos os itens, sozinho ou com uma tecla. Quests em que você escolhe a recompensa ficam com você.",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "main": "main.js",
   "permissions": [
     "quests"
@@ -29,6 +29,28 @@
       "type": "list",
       "label": "Não completar estas quests",
       "help": "Uma por linha: nome ou número da quest."
+    }
+  },
+  "en": {
+    "name": "Auto Turn In",
+    "description": "Turns in quests once you have all the items, by itself or with a key. Quests where you choose the reward are left to you.",
+    "settings": {
+      "automatico": {
+        "label": "Turn in automatically",
+        "help": "When off, it only turns in when you press the key."
+      },
+      "tecla": {
+        "label": "Turn in key",
+        "help": "Turns in every quest that is ready."
+      },
+      "espera": {
+        "label": "Delay (ms)",
+        "help": "Time before turning in and between one quest and the next. 1000 = 1 second, minimum 400. Between quests, the game requires at least 1250. Adds up to 1 random second."
+      },
+      "ignorar": {
+        "label": "Do not turn in these quests",
+        "help": "One per line: quest name or number."
+      }
     }
   }
 }

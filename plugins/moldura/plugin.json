@@ -1,7 +1,7 @@
 {
   "name": "Nameplates",
   "description": "Troca a borda da placa do seu personagem, em versão estática ou animada, ou usa a sua própria moldura. Visível apenas para o usuário.",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "main": "main.js",
   "permissions": ["nameplate"],
   "settings": {
@@ -27,6 +27,36 @@
         { "value": "legion-doomknight", "label": "Legion DoomKnight", "image": "legion-doomknight.png" },
         { "value": "legion-doomknight-animada", "label": "Legion DoomKnight animada", "image": "legion-doomknight.png" }
       ]
+    }
+  },
+  "en": {
+    "name": "Nameplates",
+    "description": "Changes the border of your nameplate, still or animated, or uses your own frame. Only visible to you.",
+    "settings": {
+      "moldura": {
+        "label": "Frame",
+        "help": "Click one to use it. The plugin frames have the still version on the left and the animated one on the right. It hides on the login screen and in cutscenes.",
+        "options": {
+          "alpha": "Alpha",
+          "alpha-animada": "Alpha (animated)",
+          "founder": "Founder",
+          "founder-animada": "Founder (animated)",
+          "epic-founder": "Epic Founder",
+          "epic-founder-animada": "Epic Founder (animated)",
+          "legendary": "Legendary",
+          "legendary-animada": "Legendary (animated)",
+          "jade": "Jade Dragon",
+          "jade-animada": "Jade Dragon (animated)",
+          "jade-dourada": "Golden Jade Dragon",
+          "jade-dourada-animada": "Golden Jade Dragon (animated)",
+          "legion": "Legion",
+          "legion-animada": "Legion (animated)",
+          "legion-caveiras": "Legion with skulls",
+          "legion-caveiras-animada": "Legion with skulls (animated)",
+          "legion-doomknight": "Legion DoomKnight",
+          "legion-doomknight-animada": "Legion DoomKnight (animated)"
+        }
+      }
     }
   }
 }

@@ -8,7 +8,8 @@ const path = require('node:path');
 const zlib = require('node:zlib');
 const { EventEmitter } = require('node:events');
 const { DOWNLOADS, explain, fetchRelease, isNewer, isVersion } = require('./updater');
-const { PERMISSIONS, readManifest } = require('./plugins');
+const { PERMISSIONS, localize, readManifest } = require('./plugins');
+const { t } = require('../ui/lang');
 
 const MAX_ZIP = 5 * 1024 * 1024;
 const MAX_FILES = 200;
@@ -16,7 +17,7 @@ const MAX_CONTENT = 20 * 1024 * 1024;
 
 /** Arquivos de um zip simples: [{ name, data }]. Recusa nomes que sairiam da pasta. */
 function unzip(zip) {
-  const bad = () => { throw new Error('o zip está com problema'); };
+  const bad = () => { throw new Error(t('o zip está com problema')); };
   let end = zip.length - 22;
   while (end >= 0 && zip.readUInt32LE(end) !== 0x06054b50) end--;
   if (end < 0) bad();
@@ -46,11 +47,11 @@ function unzip(zip) {
 
 /** Baixa o zip de um plugin publicado, confere com o SHA-256 do GitHub e devolve os arquivos dele. */
 async function download(fetch, { browser_download_url: url, size, digest }) {
-  if (!String(url).startsWith(DOWNLOADS) || !/^sha256:[0-9a-f]{64}$/.test(digest) || !(size > 0 && size <= MAX_ZIP)) throw new Error('o GitHub respondeu em um formato diferente');
+  if (!String(url).startsWith(DOWNLOADS) || !/^sha256:[0-9a-f]{64}$/.test(digest) || !(size > 0 && size <= MAX_ZIP)) throw new Error(t('o GitHub respondeu em um formato diferente'));
   const response = await fetch(url, { signal: AbortSignal.timeout(30000) });
-  if (!response.ok) throw new Error(`o GitHub respondeu ${response.status}`);
+  if (!response.ok) throw new Error(t('o GitHub respondeu {status}', response));
   const data = Buffer.from(await response.arrayBuffer());
-  if (data.length !== size || `sha256:${crypto.createHash('sha256').update(data).digest('hex')}` !== digest) throw new Error('o arquivo baixado não confere com o do GitHub');
+  if (data.length !== size || `sha256:${crypto.createHash('sha256').update(data).digest('hex')}` !== digest) throw new Error(t('o arquivo baixado não confere com o do GitHub'));
   return unzip(data);
 }
 
@@ -86,17 +87,17 @@ class PluginUpdater extends EventEmitter {
         try {
           const next = await this.#update(plugin, asset);
           if (next) changed.push(next);
-        } catch (error) { problems.push(`${plugin.name}: ${explain(error)}`); }
+        } catch (error) { problems.push(`${localize(plugin).name}: ${explain(error)}`); }
       }
       if (changed.length) this.plugins.scan();
       const text = [
-        changed.length && `Atualizado: ${changed.join('; ')}.`,
-        problems.length && `Não deu para atualizar ${problems.join('; ')}.`,
-        !changed.length && !problems.length && (known.length ? 'Seus plugins já estão em dia.' : 'Nenhum dos seus plugins está no hub.'),
+        changed.length && t('Atualizado: {list}.', { list: changed.join('; ') }),
+        problems.length && t('Não deu para atualizar {list}.', { list: problems.join('; ') }),
+        !changed.length && !problems.length && (known.length ? t('Seus plugins já estão em dia.') : t('Nenhum dos seus plugins está no hub.')),
       ].filter(Boolean).join(' ');
       this.#set({ step: problems.length ? 'error' : 'done', changed: changed.length > 0, text });
     } catch (error) {
-      this.#set({ step: 'error', changed: false, text: `Não deu para atualizar: ${explain(error)}.` });
+      this.#set({ step: 'error', changed: false, text: t('Não deu para atualizar: {why}.', { why: explain(error) }) });
     } finally {
       fs.rmSync(this.temp, { recursive: true, force: true, maxRetries: 3 });
     }
@@ -109,8 +110,8 @@ class PluginUpdater extends EventEmitter {
     // Sem uma versão para comparar, só troca o que já não funciona.
     if (isVersion(plugin.version) ? !isNewer(next.version, plugin.version) : !plugin.error) return null;
     this.#swap(path.join(this.plugins.dir, plugin.id), fresh, path.join(this.backup, plugin.id));
-    const asks = plugin.error ? [] : next.permissions.filter((p) => !plugin.permissions.includes(p)).map((p) => PERMISSIONS[p]);
-    return `${next.name} ${next.version}${asks.length ? ` (agora também pode: ${asks.join(', ')})` : ''}`;
+    const asks = plugin.error ? [] : next.permissions.filter((p) => !plugin.permissions.includes(p)).map((p) => t(PERMISSIONS[p]));
+    return `${localize(next).name} ${next.version}${asks.length ? ` ${t('(agora também pode: {list})', { list: asks.join(', ') })}` : ''}`;
   }
 
   /** Guarda a pasta antiga e põe a nova no lugar; se falhar no meio, volta a antiga. */

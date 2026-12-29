@@ -2,6 +2,7 @@
 // Procura mapas novos na AQW Wiki, quando o jogador pede. Lê a lista de locais e abre
 // só as páginas ainda desconhecidas e as que não davam mapa, porque um raro pode voltar ao jogo. Guarda o que achou, para valer nas próximas vezes.
 const fs = require('node:fs');
+const { t } = require('../ui/lang');
 
 const WIKI = 'https://aqwwiki.wikidot.com';
 const LIST = '/system:page-tags/tag/location';
@@ -46,13 +47,13 @@ class WikiMaps {
 
   async #get(page) {
     const response = await this.fetch(WIKI + page, { signal: AbortSignal.timeout(20000) });
-    if (!response.ok) throw new Error(`a wiki respondeu ${response.status}`);
+    if (!response.ok) throw new Error(t('a wiki respondeu {status}', response));
     return response.text();
   }
 
   async #update(known) {
     const all = parseList(await this.#get(LIST));
-    if (!all.length) throw new Error('a lista de mapas da wiki mudou de formato');
+    if (!all.length) throw new Error(t('a lista de mapas da wiki mudou de formato'));
     const queue = all.filter(({ page }) => !known.has(page) && !this.pages[page])
       .sort((a, b) => Object.hasOwn(this.pages, a.page) - Object.hasOwn(this.pages, b.page)).slice(0, MAX_NEW); // as nunca lidas primeiro
     const found = [];

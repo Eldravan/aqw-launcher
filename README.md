@@ -1,3 +1,5 @@
+<p align="center"><b>Português</b> | <a href="README.en.md">English</a></p>
+
 <p align="center">
   <img src="assets/icon.png" width="160" alt="Ícone do Doomgate: guerreira ruiva de capuz">
 </p>
@@ -7,7 +9,7 @@
 <p align="center">Launcher não oficial de AdventureQuest Worlds com suporte a plugins, para Windows.<br>Até a versão 1.0.1, ele se chamava AQW Launcher.</p>
 
 <p align="center">
-  <a href="https://github.com/Eldravan/aqw-launcher/releases/download/v1.0.17/AQW-Launcher-1.0.17-instalador.exe"><img src="assets/baixar-windows.svg" width="318" alt="Download para Windows"></a>
+  <a href="https://github.com/Eldravan/aqw-launcher/releases/download/v1.0.18/AQW-Launcher-1.0.18-instalador.exe"><img src="assets/baixar-windows.svg" width="318" alt="Download para Windows"></a>
   <a href="LINUX.md"><img src="assets/baixar-linux.svg" width="318" alt="Download para Linux"></a>
 </p>
 
@@ -33,7 +35,7 @@ O programa da Artix não vem junto: cada pessoa baixa no [site da Artix](https:/
 
 ## Baixar
 
-**[Download para Windows](https://github.com/Eldravan/aqw-launcher/releases/download/v1.0.17/AQW-Launcher-1.0.17-instalador.exe)**: baixa direto o instalador. Os plugins você baixa depois, na aba **Hub** do launcher.
+**[Download para Windows](https://github.com/Eldravan/aqw-launcher/releases/download/v1.0.18/AQW-Launcher-1.0.18-instalador.exe)**: baixa direto o instalador. Os plugins você baixa depois, na aba **Hub** do launcher.
 
 **[Ver todos os arquivos](https://github.com/Eldravan/aqw-launcher/releases/latest)**: a lista completa da versão, com o zip, que traz o instalador, os plugins e um passo a passo.
 
@@ -47,6 +49,10 @@ O programa da Artix não vem junto: cada pessoa baixa no [site da Artix](https:/
 4. Para usar plugins, clique em **Configurações**, na tela de login, ou, já no jogo, no botão redondo com a peça de quebra-cabeça, junto do retrato do personagem. Na janela que abre, vá na aba **Hub** e clique em **Baixar** nos que quiser (a partir da versão 1.0.10). Se preferir, clique em **Abrir pasta**, na aba **Plugins**, e coloque lá a pasta de cada plugin.
 5. Ligue os que for usar, na aba **Plugins**. Se colocou alguma pasta à mão, clique antes no botão das **duas setinhas**, ao lado de **Abrir pasta**. Clique no nome de um plugin para ver as opções dele. O jogo continua aberto enquanto isso.
 6. No Windows, Alt+Enter liga e desliga a tela cheia.
+
+### Idioma
+
+A partir da versão 1.0.18, o launcher abre em português se o seu Windows estiver em português, e em inglês em qualquer outro idioma. Para trocar, clique em uma das duas bandeiras, no alto da janela de plugins.
 
 ### Atualizar
 
@@ -160,6 +166,7 @@ Confira o resultado no jogo antes de compartilhar: a IA pode errar.
 | `author`, `version` | Quem fez e a versão |
 | `permissions` | O que ele pode usar: `drops`, `quests`, `chat`, `maps`, `nameplate`, `skills`, `items` e `panel`. Peça só o necessário; o jogador vê a lista |
 | `settings` | As opções que o jogador pode mudar |
+| `en` | Opcional: os mesmos textos em inglês. Veja [Dois idiomas](#dois-idiomas) |
 
 Cada opção tem `type`, `label`, `help` e `default`. Os tipos são:
 
@@ -173,12 +180,32 @@ Cada opção tem `type`, `label`, `help` e `default`. Os tipos são:
 | `choice` | Uma entre várias alternativas, em `"options": [{ "value", "label", "image" }]`. `image` é opcional: um SVG ou PNG da pasta do plugin, de até 1 MB. Precisa do Doomgate 1.0.8. Com `"own": "nameplate"` e a permissão `nameplate`, o jogador pode adicionar as molduras dele, a partir da 1.0.12: o valor vem como `minha:nome` ou `minha:nome-animada`, e `aqw.nameplate.show` aceita `minha:nome` |
 | `button` | Um botão que gera o evento `button`. O último `aqw.notify` do plugin aparece ao lado dele |
 
+### Dois idiomas
+
+O launcher funciona em português e em inglês, e o seu plugin também pode. É opcional: escrito em um idioma só, ele aparece igual nos dois. Precisa do Doomgate 1.0.18; os mais antigos ignoram.
+
+- **No `plugin.json`:** os textos principais são os em português, e o bloco `en` traz os em inglês. O que faltar nele fica como no texto principal. Os nomes e os valores das opções são os mesmos nos dois.
+
+  ```json
+  "en": {
+    "name": "Count Drops",
+    "description": "Counts the items that dropped and shows the total of each one.",
+    "settings": {
+      "repetidos": { "label": "Only repeated", "help": "Only tells you from the second equal item on." }
+    }
+  }
+  ```
+
+  Em uma opção `choice`, `"options": { "valor": "Nome em inglês" }` traduz as alternativas.
+- **No `main.js`:** `aqw.language()` diz o idioma em uso, e o evento `language` avisa quando o jogador troca.
+
 ### Funções
 
 | Função | Permissão | O que faz |
 | --- | --- | --- |
 | `aqw.on(evento, função)` | a do evento | Avisa quando algo acontece |
 | `aqw.settings()` | nenhuma | Valores atuais das opções |
+| `aqw.language()` | nenhuma | O idioma do launcher: `pt` ou `en`. Precisa do Doomgate 1.0.18; para funcionar também nos mais antigos, use `await aqw.language?.() ?? 'pt'` |
 | `aqw.notify(texto)` | nenhuma | Escreve na lista de atividade |
 | `aqw.drops.list()` | `drops` | Drops esperando resposta |
 | `aqw.drops.accept(id)` | `drops` | Aceita um drop |
@@ -211,6 +238,7 @@ Todas devolvem uma promessa, menos `aqw.on`.
 | `chat` | `chat` | `{ channel, text, from }` |
 | `map` | nenhuma | `{ name }` |
 | `settings` | nenhuma | as opções novas |
+| `language` | nenhuma | `pt` ou `en`, o idioma que o jogador escolheu |
 | `key` | nenhuma | `{ setting }`, a opção do tipo `key` que o jogador apertou |
 | `button` | nenhuma | `{ setting }`, a opção do tipo `button` em que o jogador clicou |
 

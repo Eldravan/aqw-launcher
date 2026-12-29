@@ -1,7 +1,7 @@
 {
   "name": "Aceitar drops",
   "description": "Aceita os itens da sua lista, sozinho ou com uma tecla. Os outros drops continuam aparecendo normalmente.",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "main": "main.js",
   "permissions": [
     "drops"
@@ -30,6 +30,28 @@
       "label": "Itens para aceitar",
       "help": "Um por linha, com o nome igual ao do jogo (em inglês).",
       "suggest": "drops"
+    }
+  },
+  "en": {
+    "name": "Accept Drops",
+    "description": "Accepts the items on your list, by itself or with a key. Other drops keep showing up as usual.",
+    "settings": {
+      "automatico": {
+        "label": "Accept automatically",
+        "help": "When off, it only accepts when you press the key."
+      },
+      "tecla": {
+        "label": "Collect key",
+        "help": "Collects every drop that is on the list."
+      },
+      "espera": {
+        "label": "Delay (ms)",
+        "help": "Time between one item and the next. 1000 = 1 second, minimum 400. Adds up to 1 random second."
+      },
+      "itens": {
+        "label": "Items to accept",
+        "help": "One per line, with the same name as in the game."
+      }
     }
   }
 }

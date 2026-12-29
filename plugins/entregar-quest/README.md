@@ -1,3 +1,5 @@
+**Português** | [English](README.en.md)
+
 # <img src="icon.svg" width="40" alt=""> Auto Turn In
 
 Completa as quests aceitas quando você já tem todos os itens, sozinho ou com uma tecla.

@@ -1,7 +1,7 @@
 {
   "name": "aqw-launcher",
   "productName": "AQW Launcher",
-  "version": "1.0.17",
+  "version": "1.0.18",
   "description": "Launcher não oficial de AdventureQuest Worlds com suporte a plugins",
   "main": "src/boot.js",
   "private": true,
@@ -35,9 +35,9 @@
       "allowElevation": false,
       "allowToChangeInstallationDirectory": true,
       "installerLanguages": [
+        "en_US",
         "pt_BR"
       ],
-      "language": "1046",
       "artifactName": "AQW-Launcher-${version}-instalador.${ext}",
       "shortcutName": "Doomgate",
       "uninstallDisplayName": "Doomgate ${version}",

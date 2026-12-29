@@ -5,6 +5,7 @@ const net = require('node:net');
 const { EventEmitter } = require('node:events');
 const { Framer, frame, parseServer, parseClient, command } = require('./protocol');
 const { ResumeLedger } = require('./resume');
+const { t } = require('../ui/lang');
 
 const ALLOWED_HOST = /^([a-z0-9-]+\.)*(aq|artix)\.com$/i;
 // Intervalo mínimo entre envios, igual ao que o próprio jogo respeita.
@@ -136,7 +137,7 @@ class Bridge extends EventEmitter {
     }
     const finalArgs = stillValid() ?? args;
     const conn = this.current;
-    if (!conn || conn.tcp.readyState !== 'open' || this.state.room == null) throw new Error('O jogo não está conectado.');
+    if (!conn || conn.tcp.readyState !== 'open' || this.state.room == null) throw new Error(t('O jogo não está conectado.'));
     this.lastAt[cmd] = Date.now();
     this.ledger.record(false);
     conn.tcp.write(frame(command(cmd, this.state.room, finalArgs)));
@@ -145,8 +146,8 @@ class Bridge extends EventEmitter {
 
   async acceptDrop(id, gap) {
     const check = () => {
-      if (!this.state.drops.has(id)) throw new Error('Esse item não está na lista de drops.');
-      if (this.state.isTaking(id)) throw new Error('O jogador já pediu esse item.');
+      if (!this.state.drops.has(id)) throw new Error(t('Esse item não está na lista de drops.'));
+      if (this.state.isTaking(id)) throw new Error(t('O jogador já pediu esse item.'));
     };
     check();
     await this.#send('getDrop', [id], check, gap);
@@ -155,9 +156,9 @@ class Bridge extends EventEmitter {
   async completeQuest(id, gap) {
     const check = () => {
       const quest = this.state.quest(id);
-      if (this.state.isTurning(id)) throw new Error('O jogador já pediu para completar essa quest.');
-      if (!quest?.ready) throw new Error('Essa quest ainda não está pronta.');
-      if (quest.needsRewardChoice) throw new Error('Essa quest pede para escolher a recompensa.');
+      if (this.state.isTurning(id)) throw new Error(t('O jogador já pediu para completar essa quest.'));
+      if (!quest?.ready) throw new Error(t('Essa quest ainda não está pronta.'));
+      if (quest.needsRewardChoice) throw new Error(t('Essa quest pede para escolher a recompensa.'));
       return [id, -1, false, quest.times, 'wvz']; // conta de novo na hora de enviar
     };
     await this.#send('tryQuestComplete', check(), check, gap);

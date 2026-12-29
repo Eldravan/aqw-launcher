@@ -2,6 +2,7 @@
 // Quantos cabem de um item que o jogador ainda não teve: o jogo não diz, mas a AQW Wiki sim ("Stacks up to 99.").
 // Só pergunta pelos itens que o jogador marcou, uma vez, e guarda a resposta.
 const fs = require('node:fs');
+const { t } = require('../ui/lang');
 
 const WIKI = 'https://aqwwiki.wikidot.com/';
 const DAYS = 30; // depois disso, pergunta de novo: o jogo às vezes aumenta o máximo
@@ -41,7 +42,7 @@ class WikiItems {
   async #page(page) {
     const response = await this.fetch(WIKI + page, { signal: AbortSignal.timeout(15000) });
     if (response.status === 404) return null;
-    if (!response.ok) throw new Error(`a wiki respondeu ${response.status}`);
+    if (!response.ok) throw new Error(t('a wiki respondeu {status}', response));
     return response.text();
   }
 

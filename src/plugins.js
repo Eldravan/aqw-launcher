@@ -4,6 +4,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
+const lang = require('../ui/lang');
+
+const { t } = lang;
 
 const PERMISSIONS = {
   drops: 'Ver e aceitar drops',
@@ -18,7 +21,7 @@ const PERMISSIONS = {
 const EVENT_PERMISSION = {
   drop: 'drops', 'drop:result': 'drops', 'drop:free': 'drops',
   'quest:accepted': 'quests', 'quest:ready': 'quests', 'quest:result': 'quests',
-  chat: 'chat', map: null, items: 'items',
+  chat: 'chat', map: null, language: null, items: 'items',
 };
 const SETTING_DEFAULTS = { boolean: false, text: '', list: [], key: '', delay: 1000, choice: '', button: null };
 // Limites da espera, em ms. Abaixo de 400 o próprio jogo já não coleta mais rápido.
@@ -48,7 +51,32 @@ function cleanPanel(arg) {
   };
 }
 
-function fail(message) { throw new Error(message); }
+function fail(text, values) { throw new Error(t(text, values)); }
+function failNewer(text, values) { throw Object.assign(new Error(t(text, values)), { newer: true }); } // pede algo que este launcher não tem
+
+/** O plugin com os textos no idioma em uso. O português é o do próprio plugin.json; o inglês vem do bloco "en", se houver. */
+function localize(plugin) {
+  const { en } = plugin;
+  if (lang.language !== 'en' || !en) return plugin;
+  return {
+    ...plugin, name: en.name || plugin.name, description: en.description || plugin.description,
+    ...(plugin.settings && { settings: plugin.settings.map((def) => {
+      const own = en.settings?.[def.key];
+      return own ? { ...def, label: own.label || def.label, help: own.help || def.help,
+        ...(def.options && { options: def.options.map((o) => ({ ...o, label: own.options[o.value] || o.label })) }) } : def;
+    }) }),
+  };
+}
+
+/** O bloco "en" do plugin.json, só com textos e nos mesmos tamanhos dos outros. */
+function readEnglish(en) {
+  const text = (value, max) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
+  const texts = (value, read) => Object.assign(Object.create(null), Object.fromEntries(Object.entries(value && typeof value === 'object' ? value : {}).map(([key, one]) => [key, read(one)])));
+  return {
+    name: text(en?.name, 60), description: text(en?.description, 300),
+    settings: texts(en?.settings, (def) => ({ label: text(def?.label, 500), help: text(def?.help, 1000), options: texts(def?.options, (label) => text(label, 60)) })),
+  };
+}
 
 function cleanSetting(def, value) {
   if (def.type === 'button') return null; // só avisa o plugin, não guarda nada
@@ -89,7 +117,7 @@ function readOptions(dir, key, def) {
   const options = (Array.isArray(def.options) ? def.options : []).slice(0, 50).map((o) => ({
     value: String(o?.value ?? '').slice(0, 60), label: String(o?.label ?? o?.value ?? '').slice(0, 60), image: findImage(dir, String(o?.image ?? '')),
   }));
-  if (!options.length || options.some((o) => !o.value)) fail(`A opção "${key}" precisa de "options", cada uma com "value".`);
+  if (!options.length || options.some((o) => !o.value)) fail('A opção "{key}" precisa de "options", cada uma com "value".', { key });
   return options;
 }
 
@@ -118,16 +146,16 @@ function readManifest(dir) {
   if (typeof raw.name !== 'string' || !raw.name.trim()) fail('Falta "name" no plugin.json.');
   const permissions = raw.permissions ?? [];
   if (!Array.isArray(permissions)) fail('"permissions" precisa ser uma lista.');
-  for (const p of permissions) if (!Object.hasOwn(PERMISSIONS, p)) fail(`Permissão desconhecida: ${p}`);
+  for (const p of permissions) if (!Object.hasOwn(PERMISSIONS, p)) failNewer('Permissão desconhecida: {name}', { name: p });
 
   let main = null;
   if (raw.main != null) {
     main = path.resolve(dir, String(raw.main));
-    if (!main.startsWith(dir + path.sep) || !fs.existsSync(main)) fail(`Arquivo não encontrado: ${raw.main}`);
+    if (!main.startsWith(dir + path.sep) || !fs.existsSync(main)) fail('Arquivo não encontrado: {name}', { name: raw.main });
     if (!fs.realpathSync(main).startsWith(fs.realpathSync(dir) + path.sep)) fail('"main" precisa ficar dentro da pasta do plugin.');
   }
   const settings = Object.entries(raw.settings ?? {}).map(([key, def]) => {
-    if (!Object.hasOwn(SETTING_DEFAULTS, def?.type)) fail(`Tipo inválido na opção "${key}".`);
+    if (!Object.hasOwn(SETTING_DEFAULTS, def?.type)) failNewer('Tipo inválido na opção "{key}".', { key });
     const options = def.type === 'choice' ? readOptions(dir, key, def) : null;
     return {
       key, type: def.type, ...(options && { options }), label: String(def.label ?? key), help: String(def.help ?? ''),
@@ -144,6 +172,7 @@ function readManifest(dir) {
     description: String(raw.description ?? '').slice(0, 300),
     author: String(raw.author ?? '').slice(0, 60),
     version: String(raw.version ?? '').slice(0, 20),
+    en: raw.en ? readEnglish(raw.en) : null,
   };
 }
 
@@ -201,6 +230,13 @@ class PluginManager extends EventEmitter {
     this.emit('change');
   }
 
+  /** O jogador trocou o idioma: avisa os plugins ligados e lê de novo os que têm erro, para o texto dele mudar. */
+  relanguage() {
+    for (const { id, error } of [...this.plugins.values()]) if (error) this.#read(id);
+    this.#broadcast('language', lang.language);
+    this.emit('change');
+  }
+
   #iconUrl(plugin) { return plugin?.icon ? `plugin-icon/${plugin.id}?${plugin.icon.changed}` : null; }
 
   /** Caminho do ícone, ou null. */
@@ -226,7 +262,8 @@ class PluginManager extends EventEmitter {
   #withOwn(id, def) {
     if (!def.own) return def;
     const mine = this.#own(id).map((image) => {
-      const label = image.name.slice(0, -4).replaceAll('-', ' ').replace(/^./, (first) => first.toUpperCase());
+      const name = image.name.slice(0, -4).replaceAll('-', ' ').replace(/^./, (first) => first.toUpperCase());
+      const label = lang.language === 'en' ? name.replace(/ animada$/, ' (animated)') : name;
       return { value: OWN + image.name.slice(0, -4), label, image, own: true };
     });
     return { ...def, options: [...def.options, ...mine] };
@@ -241,12 +278,12 @@ class PluginManager extends EventEmitter {
     const def = this.plugins.get(id)?.settings?.find((s) => s.own);
     if (!def || !this.ownDir) fail('Este plugin não aceita molduras suas.');
     const kind = plateKind(png) ?? fail('Imagem inválida.');
-    if (this.#own(id).length >= MAX_OWN) fail(`Dá para ter até ${MAX_OWN} molduras suas. Remova uma antes.`);
+    if (this.#own(id).length >= MAX_OWN) fail('Dá para ter até {max} molduras suas. Remova uma antes.', { max: MAX_OWN });
     const dir = path.join(this.ownDir, id);
     fs.mkdirSync(dir, { recursive: true });
-    // "-animada" no fim é só da animada: com o mesmo nome, as duas versões ficam lado a lado.
+    // "-animada" no fim é só da animada, e "-animated" vira a mesma coisa: com o mesmo nome, as duas versões ficam lado a lado.
     const base = name.replace(/\.[^.]*$/, '').normalize('NFD').replace(/[^a-z0-9]+/gi, (part) => (/^[\u0300-\u036f]+$/.test(part) ? '' : '-'))
-      .toLowerCase().slice(0, 40).replace(/(-animada)+-*$/, '').replace(/^-+|-+$/g, '') || 'moldura';
+      .toLowerCase().slice(0, 40).replace(/(-anima(da|ted))+-*$/, '').replace(/^-+|-+$/g, '') || 'moldura';
     const end = kind === 'animada' ? '-animada' : '';
     let file = base + end;
     for (let n = 2; fs.existsSync(path.join(dir, `${file}.png`)); n++) file = `${base}-${n}${end}`;
@@ -415,9 +452,9 @@ class PluginManager extends EventEmitter {
   }
 
   list() {
-    return [...this.plugins.values()].map((p) => ({
+    return [...this.plugins.values()].map(localize).map((p) => ({
       id: p.id, name: p.name, icon: this.#iconUrl(p), error: p.error ?? null, description: p.description, author: p.author, version: p.version,
-      permissions: (p.permissions ?? []).map((key) => PERMISSIONS[key]),
+      permissions: (p.permissions ?? []).map((key) => t(PERMISSIONS[key])),
       enabled: this.isEnabled(p.id),
       settings: (p.settings ?? []).map((one) => this.#withOwn(p.id, one)).map((def) => ({
         ...def, value: this.settings(p.id)[def.key],
@@ -430,10 +467,11 @@ class PluginManager extends EventEmitter {
   async call(id, method, arg) {
     const plugin = this.plugins.get(id);
     if (!plugin || !this.hosts.has(id)) fail('Plugin desligado.');
-    const need = (p) => plugin.permissions.includes(p) || fail(`O plugin não pediu a permissão "${p}".`);
+    const need = (p) => plugin.permissions.includes(p) || fail('O plugin não pediu a permissão "{name}".', { name: p });
     switch (method) {
       case 'settings': return this.settings(id);
-      case 'notify': this.emit('notify', { plugin: plugin.name, text: String(arg).slice(0, 200) }); return true;
+      case 'language': return lang.language;
+      case 'notify': this.emit('notify', { plugin: localize(plugin).name, text: String(arg).slice(0, 200) }); return true;
       case 'drops.list': need('drops'); return this.state.dropList();
       case 'drops.accept': need('drops'); await this.bridge.acceptDrop(Number(arg), this.#delay(id)); return true;
       case 'quests.list': need('quests'); return [...this.state.active].map((q) => this.state.quest(q)).filter(Boolean);
@@ -445,7 +483,7 @@ class PluginManager extends EventEmitter {
         need('nameplate');
         const name = String(arg?.image);
         const mine = name.startsWith(OWN); // "minha:nome": uma moldura do jogador
-        const image = (mine ? this.#own(id).find((one) => one.name === `${name.slice(OWN.length)}.png`) : findImage(path.join(this.dir, id), name)) ?? fail(`Imagem não encontrada: ${arg?.image}`);
+        const image = (mine ? this.#own(id).find((one) => one.name === `${name.slice(OWN.length)}.png`) : findImage(path.join(this.dir, id), name)) ?? fail('Imagem não encontrada: {name}', { name: arg?.image });
         this.plates.delete(id); // volta para o fim: vale a última
         this.plates.set(id, { image: imageUrl(id, image, mine ? 'own' : 'plugin'), effects: cleanEffects(arg.effects) });
         this.emit('nameplate');
@@ -459,10 +497,10 @@ class PluginManager extends EventEmitter {
       case 'items.count': need('items'); return this.#count(id, (Array.isArray(arg) ? arg : []).slice(0, 200).map((name) => String(name).slice(0, 200)));
       case 'items.update': {
         need('items');
-        if (!this.wikiItems) throw new Error('a busca na wiki não está disponível');
+        if (!this.wikiItems) throw new Error(t('a busca na wiki não está disponível'));
         const names = (Array.isArray(arg) ? arg : []).slice(0, 200).map((name) => String(name).slice(0, 200));
         const { missing, failed } = await this.wikiItems.learn(names, { again: true });
-        if (names.length && failed === names.length) throw new Error('sem resposta da wiki');
+        if (names.length && failed === names.length) throw new Error(t('sem resposta da wiki'));
         this.#broadcast('items', {});
         return { missing, failed };
       }
@@ -474,7 +512,7 @@ class PluginManager extends EventEmitter {
       case 'panel.toggle': need('panel'); this.togglePanel(id); return true;
       case 'panel.hide': need('panel'); if (this.panels.delete(id)) this.emit('panel'); return true;
       case 'nameplate.hide': need('nameplate'); if (this.plates.delete(id)) this.emit('nameplate'); return true;
-      default: return fail(`Função desconhecida: ${method}`);
+      default: return fail('Função desconhecida: {name}', { name: method });
     }
   }
 
@@ -502,4 +540,4 @@ class PluginManager extends EventEmitter {
   stopAll() { for (const id of [...this.hosts.keys()]) this.#stop(id); }
 }
 
-module.exports = { PERMISSIONS, PluginManager, readManifest, cleanMaps };
+module.exports = { PERMISSIONS, PluginManager, readManifest, localize, cleanMaps };

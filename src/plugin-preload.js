@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('aqw', {
     listeners.get(name).add(fn);
   },
   settings: () => call('settings'),
+  language: () => call('language'),
   notify: (text) => call('notify', text),
   drops: { list: () => call('drops.list'), accept: (id) => call('drops.accept', id) },
   maps: {

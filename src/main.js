@@ -20,8 +20,10 @@ const { PluginUpdater } = require('./plugin-updater');
 const { PluginHub } = require('./plugin-hub');
 const { WikiItems } = require('./wiki-items');
 const { WikiMaps } = require('./wiki-maps');
+const lang = require('../ui/lang');
 const { version } = require('../package.json'); // app.getVersion() é a do programa instalado, que pode ser mais antiga
 
+const { t } = lang;
 const UI_DIR = path.join(__dirname, '..', 'ui');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.bmp': 'image/bmp', '.gif': 'image/gif', '.avif': 'image/avif', '.ttf': 'font/ttf' };
 const ICON = path.join(__dirname, '..', 'assets', 'icon.png');
@@ -57,9 +59,10 @@ function createConfig(file) {
   const plugins = new Map(Object.entries(data.plugins ?? {}));
   let engine = typeof data.engine === 'string' ? data.engine : null;
   let login = typeof data.login === 'string' ? data.login : ''; // imagem do login; veja login-art.js
+  let language = ['pt', 'en'].includes(data.language) ? data.language : ''; // vazio: o do Windows
   let updatePlugins = data.updatePlugins === true; // o launcher foi atualizado: faltam os plugins
   const save = () => {
-    fs.writeFileSync(`${file}.tmp`, JSON.stringify({ engine, ...(login ? { login } : {}), ...(updatePlugins ? { updatePlugins } : {}), plugins: Object.fromEntries(plugins) }, null, 2));
+    fs.writeFileSync(`${file}.tmp`, JSON.stringify({ engine, ...(language ? { language } : {}), ...(login ? { login } : {}), ...(updatePlugins ? { updatePlugins } : {}), plugins: Object.fromEntries(plugins) }, null, 2));
     fs.renameSync(`${file}.tmp`, file);
   };
   return {
@@ -69,6 +72,8 @@ function createConfig(file) {
     set engine(value) { engine = value; save(); },
     get login() { return login; },
     set login(value) { login = value; save(); },
+    get language() { return language; },
+    set language(value) { language = value; save(); },
     get updatePlugins() { return updatePlugins; },
     set updatePlugins(value) { updatePlugins = value; save(); },
   };
@@ -144,6 +149,7 @@ app.whenReady().then(async () => {
   const userData = app.getPath('userData');
   const pluginsDir = option('plugins') ? path.resolve(option('plugins')) : path.join(userData, 'plugins');
   const config = createConfig(path.join(userData, 'config.json'));
+  lang.language = config.language || lang.detect(app.getLocale()); // o idioma da tela do Windows; a lista de idiomas dele começa pelo do teclado
   if (option('engine')) config.engine = path.resolve(option('engine'));
 
   const game = session.fromPartition('persist:game');
@@ -169,7 +175,7 @@ app.whenReady().then(async () => {
     run: (file) => new Promise((resolve, reject) => {
       config.updatePlugins = true; // ao abrir de novo, os plugins também são atualizados
       const child = spawn(file, ['/S', '--updated', '--force-run'], { detached: true, stdio: 'ignore' });
-      child.once('error', () => { config.updatePlugins = false; reject(new Error('o Windows não deixou abrir o instalador')); });
+      child.once('error', () => { config.updatePlugins = false; reject(new Error(t('o Windows não deixou abrir o instalador'))); });
       child.once('spawn', () => { child.unref(); resolve(); win?.close(); });
     }),
   });
@@ -195,8 +201,8 @@ app.whenReady().then(async () => {
     if (Array.isArray(saved)) activity = saved.filter((a) => a && Number.isFinite(a.time) && a.plugin && a.text).slice(0, 50);
   } catch { /* nenhum aviso ainda */ }
   const snapshot = () => ({
-    engine: config.engine, running: engine.running, trouble: engine.trouble, online,
-    version, update: updater.state, pluginUpdate: pluginUpdater.state, hub: hub.state, embedded: Boolean(embedder), plugins: plugins.list(), recentDrops, activity, login: loginArt.state(),
+    engine: config.engine, running: engine.running, trouble: engine.trouble && t(engine.trouble), online,
+    version, update: updater.state, pluginUpdate: pluginUpdater.state, hub: hub.view(), embedded: Boolean(embedder), plugins: plugins.list(), recentDrops, activity, login: loginArt.state(),
   });
   const refresh = () => toUi('state', snapshot());
   const note = (text, plugin = 'Launcher') => {
@@ -222,7 +228,7 @@ app.whenReady().then(async () => {
     if (!online || capturing) return;
     for (const key of plugins.keys()) {
       if (globalShortcut.register(key, () => plugins.press(key))) refused.delete(key);
-      else if (!refused.has(key)) { refused.add(key); note(`A tecla ${key} já é usada por outro programa. Escolha outra.`); }
+      else if (!refused.has(key)) { refused.add(key); note(t('A tecla {key} já é usada por outro programa. Escolha outra.', { key })); }
     }
   };
   // Sugestões de mapas ao escrever /join. Só escuta o teclado com a conta conectada, o jogo
@@ -253,7 +259,7 @@ app.whenReady().then(async () => {
       onProblem: (text) => {
         console.warn('[sugestões]', text);
         hideMaps();
-        note('As sugestões de mapas não funcionaram neste computador.'); // typing fica preenchido: não tenta de novo
+        note(t('As sugestões de mapas não funcionaram neste computador.')); // typing fica preenchido: não tenta de novo
       },
     });
   };
@@ -333,7 +339,7 @@ app.whenReady().then(async () => {
     if (from !== 'jogo' || cmd !== 'getDrop' || Date.now() > alwaysUntil) return;
     alwaysUntil = 0;
     const name = state.names.get(Number(args[0]));
-    if (name) { plugins.addDrop(name); note(`${name}: entrou na lista de sempre aceitar.`); }
+    if (name) { plugins.addDrop(name); note(t('{name}: entrou na lista de sempre aceitar.', { name })); }
   });
   plugins.on('change', syncDrops);
   plugins.on('keys', syncKeys);
@@ -361,7 +367,7 @@ app.whenReady().then(async () => {
   mirror.on('bank', (items) => state.onServer({ cmd: 'loadBank', data: { items } })); // para contar o que sair do banco
   mirror.on('asked', () => engine.asked());
   mirror.on('game-loading', () => { engine.loading(); embedder?.game(engine.pid); });
-  engine.on('trouble', (text) => { if (text) note(text); else refresh(); });
+  engine.on('trouble', (text) => { if (text) note(t(text)); else refresh(); });
   engine.on('exit', (problem, log) => {
     online = false;
     syncPlate();
@@ -403,12 +409,22 @@ app.whenReady().then(async () => {
     if (!uiWindows().some((w) => w.webContents === event.sender)) throw new Error('Origem inválida');
     return fn(...args);
   });
+  ipcMain.on('ui:language', (event) => { event.returnValue = lang.language; }); // ui-preload.js pergunta ao abrir cada tela
+  fromUi('set-language', (next) => {
+    lang.language = next;
+    config.language = lang.language;
+    toUi('language', lang.language);
+    manager?.setTitle(t('Plugins do Doomgate'));
+    plugins.relanguage(); // também manda o estado novo às telas
+    syncPanel();
+    syncMark();
+  });
   fromUi('state', snapshot);
   fromUi('play', play);
   fromUi('choose-engine', async () => {
     const windows = process.platform === 'win32';
     const { filePaths } = await dialog.showOpenDialog(manager?.isVisible() ? manager : win, {
-      title: 'Escolha o Artix Games Launcher', properties: ['openFile'],
+      title: t('Escolha o Artix Games Launcher'), properties: ['openFile'],
       filters: windows ? [{ name: 'Artix Games Launcher', extensions: ['exe'] }] : [{ name: 'AppImage', extensions: ['AppImage'] }],
     });
     if (!filePaths[0] || (engine.running && filePaths[0] === config.engine)) return;
@@ -435,7 +451,7 @@ app.whenReady().then(async () => {
   });
   fromUi('add-plate', (id, name, png) => plugins.addOwn(String(id), String(name), png));
   fromUi('remove-plate', (id, value) => plugins.removeOwn(String(id), String(value), (file) => shell.trashItem(file)));
-  fromUi('plate-guide', () => shell.openExternal('https://github.com/Eldravan/aqw-launcher/blob/main/plugins/moldura/CRIAR-NAMEPLATE.md'));
+  fromUi('plate-guide', () => shell.openExternal(`https://github.com/Eldravan/aqw-launcher/blob/main/plugins/moldura/${lang.language === 'en' ? 'CREATE' : 'CRIAR'}-NAMEPLATE.md`));
   fromUi('set-enabled', (id, on) => plugins.setEnabled(id, on));
   fromUi('set-setting', (id, key, value) => plugins.setSetting(id, key, value));
   fromUi('capturing-key', (on) => { capturing = Boolean(on); syncKeys(); });
@@ -451,7 +467,7 @@ app.whenReady().then(async () => {
   fromUi('load-hub', (again) => hub.load(again === true));
   fromUi('install-plugin', async (id) => {
     const name = await hub.install(String(id));
-    if (name) note(`${name}: baixado do hub. Ligue na aba Plugins.`);
+    if (name) note(t('{name}: baixado do hub. Ligue na aba Plugins.', { name }));
     return Boolean(name);
   });
   fromUi('open-release', () => shell.openExternal('https://github.com/Eldravan/aqw-launcher/releases/latest'));
@@ -487,7 +503,7 @@ app.whenReady().then(async () => {
       const inside = (at, size, start, room) => Math.round(Math.max(start, Math.min(at, start + room - size)));
       manager = new BrowserWindow({
         parent: win, minimizable: false, // do launcher: em tela cheia, não chama a barra de tarefas
-        width, height, frame: false, transparent: true, hasShadow: false, resizable: false, title: 'Plugins do Doomgate', icon: ICON, show: false,
+        width, height, frame: false, transparent: true, hasShadow: false, resizable: false, title: t('Plugins do Doomgate'), icon: ICON, show: false,
         x: inside(near.x + (near.width - width) / 2, width, workArea.x, workArea.width),
         y: inside(near.y + (near.height - height) / 2, height, workArea.y, workArea.height),
         webPreferences: uiPreferences,
@@ -724,7 +740,7 @@ app.whenReady().then(async () => {
         syncTyping();
         active = true;
         syncKeys();
-        note('Não deu para juntar as janelas; o jogo abre em uma janela separada.');
+        note(t('Não deu para juntar as janelas; o jogo abre em uma janela separada.'));
         refresh();
       },
     });

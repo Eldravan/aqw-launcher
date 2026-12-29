@@ -1,3 +1,5 @@
+**Português** | [English](README.en.md)
+
 # <img src="icon.svg" width="40" alt=""> Aceitar drops
 
 Aceita os drops que estão na sua lista, sozinho ou com uma tecla. Os outros continuam na tela, para você decidir.

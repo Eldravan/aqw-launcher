@@ -3,7 +3,7 @@
 
 /** Botão que mostra a tecla escolhida; clique nele e aperte outra para trocar. */
 function keyField(def, save) {
-  const button = el('button', { className: 'red', textContent: def.value || 'Nenhuma' });
+  const button = el('button', { className: 'red', textContent: def.value || t('Nenhuma') });
   const message = el('small', { textContent: def.help });
   button.setAttribute('aria-label', `${def.label}: ${button.textContent}`);
   let waiting = false;
@@ -11,7 +11,7 @@ function keyField(def, save) {
     waiting = false;
     launcher.capturingKey(false);
     if (value != null) save(value);
-    button.textContent = def.value || 'Nenhuma';
+    button.textContent = def.value || t('Nenhuma');
     button.setAttribute('aria-label', `${def.label}: ${button.textContent}`);
     message.textContent = def.help;
   };
@@ -19,8 +19,8 @@ function keyField(def, save) {
     if (waiting) return;
     waiting = true;
     launcher.capturingKey(true);
-    button.textContent = 'Aperte a tecla…';
-    message.textContent = 'F1 a F10, ou Ctrl/Alt com letra ou número. Esc cancela, Delete tira a tecla.';
+    button.textContent = t('Aperte a tecla…');
+    message.textContent = t('F1 a F10, ou Ctrl/Alt com letra ou número. Esc cancela, Delete tira a tecla.');
   };
   button.onblur = () => { if (waiting) stop(); };
   button.onkeydown = (event) => {
@@ -47,7 +47,7 @@ function recentField(input) {
   const draw = () => {
     const lines = input.value.split('\n').filter((line) => line.trim());
     box.hidden = !recentDrops.length;
-    box.replaceChildren(el('small', { textContent: 'Drops recentes: clique para aceitar sempre' }), ...recentDrops.map((name) => {
+    box.replaceChildren(el('small', { textContent: t('Drops recentes: clique para aceitar sempre') }), ...recentDrops.map((name) => {
       const listed = lines.some((line) => same(line, name));
       const button = el('button', {}, el('span', { textContent: name }), el('span', { className: 'mark', textContent: listed ? '✓' : '+' }));
       button.setAttribute('aria-pressed', listed);
@@ -67,7 +67,7 @@ function recentField(input) {
 /** Procura entre os itens do jogador: um clique põe na lista, outro tira. */
 function itemField(input) {
   const box = el('div', { className: 'recent' });
-  const search = el('input', { type: 'search', placeholder: 'Procurar nos seus itens' });
+  const search = el('input', { type: 'search', placeholder: t('Procurar nos seus itens') });
   search.setAttribute('aria-label', search.placeholder);
   const results = el('div', { className: 'recent' });
   const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -76,8 +76,8 @@ function itemField(input) {
     const lines = input.value.split('\n').filter((line) => line.trim());
     const wanted = search.value.trim().toLowerCase();
     const found = wanted ? names.filter((name) => name.toLowerCase().includes(wanted)) : [];
-    const text = !names.length ? 'Entre no jogo para escolher entre os seus itens.' : !wanted ? 'Os do banco aparecem depois que você o abre no jogo.'
-      : !found.length ? 'Nenhum item seu com esse nome. Se ainda não tem, escreva o nome na lista.' : found.length > 8 ? `Mostrando 8 de ${found.length}. Escreva mais do nome.` : 'Clique para marcar.';
+    const text = !names.length ? t('Entre no jogo para escolher entre os seus itens.') : !wanted ? t('Os do banco aparecem depois que você o abre no jogo.')
+      : !found.length ? t('Nenhum item seu com esse nome. Se ainda não tem, escreva o nome na lista.') : found.length > 8 ? t('Mostrando 8 de {total}. Escreva mais do nome.', { total: found.length }) : t('Clique para marcar.');
     results.replaceChildren(el('small', { textContent: text }), ...found.slice(0, 8).map((name) => {
       const listed = lines.some((line) => same(line, name));
       const button = el('button', {}, el('span', { textContent: name }), el('span', { className: 'mark', textContent: listed ? '✓' : '+' }));
@@ -104,7 +104,7 @@ const lastNotice = (plugin) => activity.find((a) => a.plugin === plugin.name);
 /** Botão do plugin; a resposta dele, um aviso, aparece embaixo. */
 function buttonField(plugin, def) {
   const button = el('button', { className: 'red', textContent: def.label, disabled: !plugin.enabled });
-  const message = el('small', { textContent: plugin.enabled ? def.help : 'Ligue o plugin para usar.' });
+  const message = el('small', { textContent: plugin.enabled ? def.help : t('Ligue o plugin para usar.') });
   let before = null; // último aviso antes do clique
   button.onclick = () => {
     before = lastNotice(plugin)?.time ?? 0;
@@ -134,40 +134,40 @@ function choiceField(plugin, def, save, help) {
     box.setAttribute('aria-label', label);
     return box;
   };
-  return el('div', { className: 'setting' }, def.label, ...help, ...(def.own ? [ownField(plugin, def, buttons), grid('Suas molduras', true)] : []), grid(def.label, false));
+  return el('div', { className: 'setting' }, def.label, ...help, ...(def.own ? [ownField(plugin, def, buttons), grid(t('Suas molduras'), true)] : []), grid(def.label, false));
 }
 
 let ownNotice = ''; // o resultado da última imagem adicionada; adicionar redesenha a tela
 
 /** Adicionar e remover molduras do próprio jogador, e o guia para criar uma. */
 function ownField(plugin, def, buttons) {
-  const message = el('small', { textContent: ownNotice || 'Quer usar a sua? Adicione a imagem parada, a animada ou as duas. O guia ensina a criar, sozinho ou com uma IA.' });
+  const message = el('small', { textContent: ownNotice || t('Quer usar a sua? Adicione a imagem parada, a animada ou as duas. O guia ensina a criar, sozinho ou com uma IA.') });
   message.setAttribute('role', 'status');
   ownNotice = '';
   const input = el('input', { type: 'file', hidden: true });
   let moving = false;
   const pick = (animated) => { moving = animated; input.accept = animated ? '.png,.apng,.webp,.gif' : 'image/png,image/webp,image/jpeg'; input.click(); };
-  const add = el('button', { className: 'red', textContent: 'Adicionar', onclick: () => pick(false) });
-  const addMoving = el('button', { className: 'red', textContent: 'Adicionar animada', onclick: () => pick(true) });
-  const remove = el('button', { className: 'red', textContent: 'Remover' });
+  const add = el('button', { className: 'red', textContent: t('Adicionar'), onclick: () => pick(false) });
+  const addMoving = el('button', { className: 'red', textContent: t('Adicionar animada'), onclick: () => pick(true) });
+  const remove = el('button', { className: 'red', textContent: t('Remover') });
   const mine = () => def.options.find((o) => o.own && o.value === def.value);
-  const reset = () => { remove.textContent = 'Remover'; remove.hidden = !mine(); };
+  const reset = () => { remove.textContent = t('Remover'); remove.hidden = !mine(); };
   for (const button of buttons) button.addEventListener('click', reset);
   reset();
   remove.onclick = () => {
-    if (remove.textContent === 'Remover') { remove.textContent = 'Remover mesmo?'; return; }
-    ownNotice = 'Removida. Ela foi para a Lixeira.';
-    launcher.removePlate(plugin.id, def.value).catch(() => { ownNotice = ''; message.textContent = 'Não deu para remover. Tente de novo.'; reset(); });
+    if (remove.textContent === t('Remover')) { remove.textContent = t('Remover mesmo?'); return; }
+    ownNotice = t('Removida. Ela foi para a Lixeira.');
+    launcher.removePlate(plugin.id, def.value).catch(() => { ownNotice = ''; message.textContent = t('Não deu para remover. Tente de novo.'); reset(); });
   };
   input.onchange = async () => {
     const [file] = input.files;
     input.value = '';
     if (!file) return;
     add.disabled = addMoving.disabled = true;
-    message.textContent = moving ? 'Preparando a animação… Pode levar alguns segundos.' : 'Preparando a imagem…';
+    message.textContent = moving ? t('Preparando a animação… Pode levar alguns segundos.') : t('Preparando a imagem…');
     try {
       const { data, cut } = await preparePlate(file, moving);
-      ownNotice = cut ? 'Pronto. Cortei as partes que cobriam o nome, as barras ou o rosto.' : 'Pronto.';
+      ownNotice = cut ? t('Pronto. Cortei as partes que cobriam o nome, as barras ou o rosto.') : t('Pronto.');
       await launcher.addPlate(plugin.id, file.name, data);
     } catch (error) {
       ownNotice = '';
@@ -175,7 +175,7 @@ function ownField(plugin, def, buttons) {
       add.disabled = addMoving.disabled = false;
     }
   };
-  return el('div', { className: 'own' }, message, el('div', {}, add, addMoving, remove, el('button', { className: 'red', textContent: 'Guia', onclick: () => launcher.plateGuide() }), input));
+  return el('div', { className: 'own' }, message, el('div', {}, add, addMoving, remove, el('button', { className: 'red', textContent: t('Guia'), onclick: () => launcher.plateGuide() }), input));
 }
 
 function settingField(plugin, def) {
@@ -227,6 +227,7 @@ let selected = null; // o plugin aberto à direita
 let engine = {}; // launcher da Artix: caminho e se está aberto
 let activity = [];
 let shown = '';
+let lastState = null; // o último estado, para redesenhar ao trocar de idioma
 
 function drawList() {
   const focused = document.activeElement.dataset?.focus; // redesenhar não pode tirar o foco de quem usa o teclado
@@ -240,7 +241,7 @@ function drawList() {
     name.dataset.focus = `abrir ${plugin.id}`;
     if (plugin.error) return el('li', { className: `error ${current}` }, name);
     const toggle = el('input', { type: 'checkbox', checked: plugin.enabled, onchange: () => launcher.setEnabled(plugin.id, toggle.checked) });
-    toggle.setAttribute('aria-label', `Ligar ${plugin.name}`);
+    toggle.setAttribute('aria-label', t('Ligar {name}', { name: plugin.name }));
     toggle.dataset.focus = `ligar ${plugin.id}`;
     return el('li', { className: current }, name, toggle);
   }));
@@ -266,9 +267,9 @@ function openTab(name) {
 function hubItem(item) {
   const mine = plugins.find((p) => p.id === item.id);
   const { name, description, version: number, icon, permissions = [] } = mine ?? item;
-  const about = [mine && 'Você já tem', number && `versão ${number}`, permissions.length && `pode: ${permissions.join(', ')}`].filter(Boolean).join(' · ');
+  const about = [mine && t('Você já tem'), number && t('versão {version}', { version: number }), permissions.length && t('pode: {list}', { list: permissions.join(', ') })].filter(Boolean).join(' · ');
   const problem = mine ? mine.error : item.problem ?? item.error;
-  const button = el('button', { className: 'red', textContent: mine ? 'Abrir' : item.working ? 'Baixando…' : 'Baixar', disabled: !mine && Boolean(item.error || item.working) || hub.step === 'working' });
+  const button = el('button', { className: 'red', textContent: mine ? t('Abrir') : item.working ? t('Baixando…') : t('Baixar'), disabled: !mine && Boolean(item.error || item.working) || hub.step === 'working' });
   button.setAttribute('aria-label', `${button.textContent} ${name}`);
   button.dataset.focus = `hub ${item.id}`;
   button.onclick = () => {
@@ -287,16 +288,16 @@ function drawHub() {
   const at = $('detail').scrollTop;
   const name = (item) => (plugins.find((p) => p.id === item.id) ?? item).name ?? item.id;
   const has = (item) => plugins.some((p) => p.id === item.id);
-  const items = [...hub.items].sort((a, b) => has(a) - has(b) || name(a).localeCompare(name(b), 'pt-BR')); // primeiro, os que faltam
+  const items = [...hub.items].sort((a, b) => has(a) - has(b) || name(a).localeCompare(name(b), Lang.locale)); // primeiro, os que faltam
   const text = {
-    idle: 'Procurando…', working: 'Procurando…', error: hub.text,
-    done: items.every(has) ? 'Você já tem todos os plugins do hub.' : 'Escolha um e clique em Baixar. Ele vem desligado; ligue na aba Plugins.',
+    idle: t('Procurando…'), working: t('Procurando…'), error: hub.text,
+    done: items.every(has) ? t('Você já tem todos os plugins do hub.') : t('Escolha um e clique em Baixar. Ele vem desligado; ligue na aba Plugins.'),
   }[hub.step];
   const message = el('small', { textContent: text });
   message.setAttribute('role', 'status');
-  const again = el('button', { className: 'red', textContent: hub.step === 'error' ? 'Tentar de novo' : 'Procurar', disabled: hub.step === 'working', onclick: () => launcher.loadHub(true) });
+  const again = el('button', { className: 'red', textContent: hub.step === 'error' ? t('Tentar de novo') : t('Procurar'), disabled: hub.step === 'working', onclick: () => launcher.loadHub(true) });
   again.dataset.focus = 'hub procurar';
-  $('detail').replaceChildren(el('div', { className: 'setting row' }, el('span', {}, 'Plugins do Doomgate, no GitHub', message), again), ...items.map(hubItem));
+  $('detail').replaceChildren(el('div', { className: 'setting row' }, el('span', {}, t('Plugins do Doomgate, no GitHub'), message), again), ...items.map(hubItem));
   $('detail').scrollTop = at;
   if (focused) $('detail').querySelector(`[data-focus="${CSS.escape(focused)}"]`)?.focus();
 }
@@ -306,37 +307,38 @@ function drawActivity() {
   const clock = (time) => {
     const date = new Date(time);
     const day = date.toDateString() === today ? {} : { day: '2-digit', month: '2-digit' };
-    return date.toLocaleString('pt-BR', { ...day, hour: '2-digit', minute: '2-digit' });
+    return date.toLocaleString(Lang.locale, { ...day, hour: '2-digit', minute: '2-digit' });
   };
   const log = el('ol', { id: 'log' }, ...activity.map(({ time, plugin, text }) => el('li', {}, el('time', { textContent: clock(time) }), `${plugin}: ${text}`)));
-  $('detail').replaceChildren(activity.length ? log : el('p', { textContent: 'Nada por enquanto. Os avisos dos plugins aparecem aqui.' }));
+  $('detail').replaceChildren(activity.length ? log : el('p', { textContent: t('Nada por enquanto. Os avisos dos plugins aparecem aqui.') }));
 }
 
 function updateField() {
   const [text, label, action] = {
-    idle: ['Procura uma versão nova no GitHub.', 'Verificar', launcher.checkUpdate],
-    checking: ['Procurando…', 'Verificar'],
-    current: ['Você já tem a versão mais recente.', 'Verificar', launcher.checkUpdate],
+    idle: [t('Procura uma versão nova no GitHub.'), t('Verificar'), launcher.checkUpdate],
+    checking: [t('Procurando…'), t('Verificar')],
+    current: [t('Você já tem a versão mais recente.'), t('Verificar'), launcher.checkUpdate],
     found: update.install
-      ? [`Versão ${update.version} disponível. ${update.light ? 'É rápida: o' : 'O'} jogo fecha, e o launcher abre de novo sozinho, já com os plugins novos.`, 'Atualizar', launcher.installUpdate]
-      : [`Versão ${update.version} disponível. Aqui não dá para instalar sozinho: baixe na página do GitHub.`, 'Abrir página', launcher.openRelease],
-    downloading: [`Baixando a versão ${update.version}: ${update.percent}%`, 'Atualizar'],
-    installing: ['Atualizando. O launcher já abre de novo.', 'Atualizar'],
-    error: [`Não deu para atualizar: ${update.text}.`, 'Tentar de novo', launcher.checkUpdate],
+      ? [update.light ? t('Versão {version} disponível. É rápida: o jogo fecha, e o launcher abre de novo sozinho, já com os plugins novos.', update)
+        : t('Versão {version} disponível. O jogo fecha, e o launcher abre de novo sozinho, já com os plugins novos.', update), t('Atualizar'), launcher.installUpdate]
+      : [t('Versão {version} disponível. Aqui não dá para instalar sozinho: baixe na página do GitHub.', update), t('Abrir página'), launcher.openRelease],
+    downloading: [t('Baixando a versão {version}: {percent}%', update), t('Atualizar')],
+    installing: [t('Atualizando. O launcher já abre de novo.'), t('Atualizar')],
+    error: [t('Não deu para atualizar: {why}.', { why: update.text }), t('Tentar de novo'), launcher.checkUpdate],
   }[update.step];
   const message = el('small', { textContent: text });
   message.setAttribute('role', 'status');
-  return el('div', { className: 'setting row' }, el('span', {}, 'Atualizar o launcher', message),
+  return el('div', { className: 'setting row' }, el('span', {}, t('Atualizar o launcher'), message),
     el('button', { className: 'red', textContent: label, disabled: !action, onclick: () => action() }));
 }
 
 function pluginsField() {
   const { step, text } = pluginUpdate;
   const working = step === 'working';
-  const message = el('small', { textContent: working ? 'Procurando e baixando…' : text ?? 'Troca os que você já tem pelos mais novos do hub. Suas opções continuam.' });
+  const message = el('small', { textContent: working ? t('Procurando e baixando…') : text ?? t('Troca os que você já tem pelos mais novos do hub. Suas opções continuam.') });
   message.setAttribute('role', 'status');
-  return el('div', { className: 'setting row' }, el('span', {}, 'Atualizar os plugins', message),
-    el('button', { className: 'red', textContent: step === 'error' ? 'Tentar de novo' : 'Atualizar', disabled: working, onclick: () => launcher.updatePlugins() }));
+  return el('div', { className: 'setting row' }, el('span', {}, t('Atualizar os plugins'), message),
+    el('button', { className: 'red', textContent: step === 'error' ? t('Tentar de novo') : t('Atualizar'), disabled: working, onclick: () => launcher.updatePlugins() }));
 }
 
 let login = { images: [], current: '' }; // imagens da pasta e a escolhida
@@ -362,8 +364,8 @@ async function loginJpeg(src) {
 
 function loginField() {
   const message = el('small', { textContent: engine.online
-    ? 'Coloque suas imagens na pasta e escolha uma. Como você está jogando, a troca aparece quando o jogo abrir de novo.'
-    : 'Coloque suas imagens na pasta e escolha uma. As deitadas e grandes ficam melhores.' });
+    ? t('Coloque suas imagens na pasta e escolha uma. Como você está jogando, a troca aparece quando o jogo abrir de novo.')
+    : t('Coloque suas imagens na pasta e escolha uma. As deitadas e grandes ficam melhores.') });
   message.setAttribute('role', 'status');
   const choice = (name, label, src, convert) => {
     const picture = src ? el('img', { src, alt: '', loading: 'lazy', decoding: 'async' }) : el('span', { className: 'none', textContent: 'AQW' });
@@ -373,13 +375,13 @@ function loginField() {
     button.onclick = async () => {
       if (grid.dataset.busy) return; // uma troca por vez
       grid.dataset.busy = 'true';
-      message.textContent = 'Trocando a imagem…';
+      message.textContent = t('Trocando a imagem…');
       let jpeg = null;
-      try { if (convert) jpeg = await loginJpeg(src); } catch { message.textContent = `Não deu para abrir ${name}. Tente outra imagem.`; delete grid.dataset.busy; return; }
+      try { if (convert) jpeg = await loginJpeg(src); } catch { message.textContent = t('Não deu para abrir {name}. Tente outra imagem.', { name }); delete grid.dataset.busy; return; }
       try {
         await launcher.chooseLogin(name, jpeg);
-        message.textContent = engine.online ? 'Pronto. A imagem aparece quando o jogo abrir de novo.' : engine.running ? 'Pronto. A imagem aparece quando você fechar esta janela.' : 'Pronto.';
-      } catch { message.textContent = 'Não deu para trocar a imagem. Tente de novo.'; }
+        message.textContent = engine.online ? t('Pronto. A imagem aparece quando o jogo abrir de novo.') : engine.running ? t('Pronto. A imagem aparece quando você fechar esta janela.') : t('Pronto.');
+      } catch { message.textContent = t('Não deu para trocar a imagem. Tente de novo.'); }
       delete grid.dataset.busy;
     };
     return button;
@@ -387,27 +389,27 @@ function loginField() {
   const grid = el('div', { className: 'pictures' });
   const draw = () => {
     const focused = grid.contains(document.activeElement) ? document.activeElement.dataset.focus : null;
-    grid.replaceChildren(choice('', 'Doomgate', 'art/login.jpg'), choice(':jogo', 'Original do jogo'),
+    grid.replaceChildren(choice('', 'Doomgate', 'art/login.jpg'), choice(':jogo', t('Original do jogo')),
       ...login.images.map(({ name, changed }) => choice(name, name.replace(/\.[^.]+$/, ''), `login-image/${encodeURIComponent(name)}?${changed}`, true)));
     if (focused) grid.querySelector(`[data-focus="${CSS.escape(focused)}"]`)?.focus();
   };
   draw();
-  const node = el('div', { className: 'setting' }, el('div', { className: 'head' }, el('span', {}, 'Imagem da tela de login', message),
-    el('button', { className: 'red', textContent: 'Abrir pasta', onclick: () => launcher.openLoginFolder() })), grid);
+  const node = el('div', { className: 'setting' }, el('div', { className: 'head' }, el('span', {}, t('Imagem da tela de login'), message),
+    el('button', { className: 'red', textContent: t('Abrir pasta'), onclick: () => launcher.openLoginFolder() })), grid);
   return { node, draw };
 }
 
 function drawLauncher() {
   loginView ??= loginField();
-  const change = el('button', { className: 'red', textContent: engine.path ? 'Trocar' : 'Escolher', onclick: () => launcher.chooseEngine() });
-  const about = 'O programa oficial da Artix, que abre o jogo. Só troque se ele mudou de pasta ou de versão.'
-    + (engine.running ? ' Ao trocar, o jogo fecha e abre de novo.' : '');
-  $('detail').replaceChildren(el('div', { className: 'setting row' }, el('span', {}, 'Launcher da Artix', el('small', { textContent: about }), el('small', { textContent: engine.path ?? 'Nenhum escolhido.' })), change),
+  const change = el('button', { className: 'red', textContent: engine.path ? t('Trocar') : t('Escolher'), onclick: () => launcher.chooseEngine() });
+  const about = t('O programa oficial da Artix, que abre o jogo. Só troque se ele mudou de pasta ou de versão.')
+    + (engine.running ? ` ${t('Ao trocar, o jogo fecha e abre de novo.')}` : '');
+  $('detail').replaceChildren(el('div', { className: 'setting row' }, el('span', {}, t('Launcher da Artix'), el('small', { textContent: about }), el('small', { textContent: engine.path ?? t('Nenhum escolhido.') })), change),
   loginView.node,
   updateField(),
   pluginsField(),
   el('div', { className: 'setting' }, `Doomgate ${version}`, el('small', {
-    textContent: 'Launcher não oficial de AdventureQuest Worlds com suporte a plugins. Ele abre o jogo pelo programa da Artix, e cada recurso extra é um plugin que você liga, configura ou cria.',
+    textContent: t('Launcher não oficial de AdventureQuest Worlds com suporte a plugins. Ele abre o jogo pelo programa da Artix, e cada recurso extra é um plugin que você liga, configura ou cria.'),
   })));
 }
 
@@ -420,24 +422,25 @@ function drawDetail() {
   if (tab === 'hub') { drawHub(); return; }
   const plugin = plugins.find((p) => p.id === selected);
   if (!plugin) {
-    $('detail').replaceChildren(el('p', { textContent: 'Nenhum plugin instalado. Baixe na aba Hub, ou coloque a pasta do plugin na pasta de plugins e clique nas duas setinhas ao lado.' }));
+    $('detail').replaceChildren(el('p', { textContent: t('Nenhum plugin instalado. Baixe na aba Hub, ou coloque a pasta do plugin na pasta de plugins e clique nas duas setinhas ao lado.') }));
     return;
   }
   const parts = [el('h2', { textContent: plugin.name })];
   if (plugin.error) parts.push(el('p', { className: 'error', textContent: plugin.error }));
   else {
-    const about = [plugin.enabled ? 'Ligado' : 'Desligado', plugin.version && `versão ${plugin.version}`, plugin.author && `por ${plugin.author}`,
-      plugin.permissions.length && `pode: ${plugin.permissions.join(', ')}`].filter(Boolean).join(' · ');
+    const about = [plugin.enabled ? t('Ligado') : t('Desligado'), plugin.version && t('versão {version}', { version: plugin.version }), plugin.author && t('por {author}', { author: plugin.author }),
+      plugin.permissions.length && t('pode: {list}', { list: plugin.permissions.join(', ') })].filter(Boolean).join(' · ');
     parts.push(el('p', { textContent: plugin.description }), el('p', { className: 'about', textContent: about }), ...plugin.settings.map((def) => settingField(plugin, def)));
   }
   $('detail').replaceChildren(...parts);
 }
 
 function render(state) {
+  lastState = state;
   const { running, online } = state;
   version = state.version;
   $('status').dataset.online = online;
-  $('status').textContent = online ? 'Conectado ao jogo' : running ? 'Jogo aberto' : 'Jogo fechado';
+  $('status').textContent = online ? t('Conectado ao jogo') : running ? t('Jogo aberto') : t('Jogo fechado');
   if (engine.path !== state.engine || engine.running !== running || engine.online !== online) {
     if (engine.online !== online) loginView = null; // o aviso muda
     engine = { path: state.engine, running, online };
@@ -474,16 +477,23 @@ function render(state) {
     return;
   }
   shown = next;
-  plugins = state.plugins.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  plugins = state.plugins.sort((a, b) => a.name.localeCompare(b.name, Lang.locale));
   if (!plugins.some((p) => p.id === selected)) selected = plugins[0]?.id ?? null;
   drawList();
   if (tab === 'plugins' || tab === 'hub') drawDetail();
 }
 
+launcher.on('language', () => { // o launcher manda em seguida o estado já traduzido
+  loginView = null;
+  shown = '';
+  if (lastState) render(lastState);
+  drawDetail();
+});
 $('search').oninput = drawList;
 for (const button of $('tabs').children) button.onclick = () => openTab(button.dataset.tab);
 $('close').onclick = () => launcher.closePlugins();
 openTab(tab);
+flags($('flags'));
 $('folder').onclick = () => launcher.openFolder();
 $('rescan').onclick = () => launcher.rescan();
 launcher.on('state', render);

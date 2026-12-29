@@ -1,3 +1,7 @@
+// O idioma do launcher, 'pt' ou 'en'. Até o Doomgate 1.0.17, só português.
+let language = await aqw.language?.() ?? 'pt';
+aqw.on('language', (next) => { language = next; });
+const say = (pt, en) => (language === 'en' ? en : pt);
 const ANSWER = 10000; // quanto esperar a resposta do servidor, em ms
 const RETRY = 5000; // quanto esperar antes de tentar de novo
 const normalize = (text) => String(text).trim().toLowerCase();
@@ -23,7 +27,7 @@ async function turnIn(quest) {
   const { id } = quest;
   if (sent.has(id) || ignored(quest)) return;
   if (quest.needsRewardChoice) {
-    aqw.notify(`${quest.name}: pronta. Escolha a recompensa para completar.`);
+    aqw.notify(`${quest.name}: ${say('pronta. Escolha a recompensa para completar.', 'ready. Choose the reward to turn it in.')}`);
     return;
   }
   sent.set(id, quest);
@@ -42,7 +46,7 @@ async function turnIn(quest) {
   after(id, ANSWER, () => {
     forget(id);
     if (settings.automatico && tries.get(id) < 3) again(id);
-    else aqw.notify(`${quest.name}: o servidor não respondeu.${settings.tecla ? ` Aperte ${settings.tecla} para tentar de novo.` : ''}`);
+    else aqw.notify(`${quest.name}: ${say('o servidor não respondeu.', 'the server did not answer.')}${settings.tecla ? say(` Aperte ${settings.tecla} para tentar de novo.`, ` Press ${settings.tecla} to try again.`) : ''}`);
   });
 }
 
@@ -52,10 +56,10 @@ async function turnInReady() {
 
 function refusal(quest, message) {
   if (message) return message;
-  if (quest?.limit) return 'essa quest tem limite por dia, semana ou mês, e talvez já tenha sido feita';
-  if (quest?.once) return 'essa quest só pode ser feita uma vez';
-  if (quest?.member) return 'essa quest é só para members';
-  return 'o jogo não aceitou';
+  if (quest?.limit) return say('essa quest tem limite por dia, semana ou mês, e talvez já tenha sido feita', 'this quest has a daily, weekly or monthly limit, and may already be done');
+  if (quest?.once) return say('essa quest só pode ser feita uma vez', 'this quest can only be done once');
+  if (quest?.member) return say('essa quest é só para members', 'this quest is for members only');
+  return say('o jogo não aceitou', 'the game did not accept it');
 }
 
 aqw.on('settings', (next) => {
@@ -67,7 +71,7 @@ aqw.on('settings', (next) => {
 aqw.on('quest:ready', async (quest) => {
   tries.delete(quest.id);
   if (!settings.automatico) {
-    if (!ignored(quest)) aqw.notify(`${quest.name}: pronta${settings.tecla ? `. Aperte ${settings.tecla} para completar` : ''}.`);
+    if (!ignored(quest)) aqw.notify(`${quest.name}: ${say('pronta', 'ready')}${settings.tecla ? say(`. Aperte ${settings.tecla} para completar`, `. Press ${settings.tecla} to turn it in`) : ''}.`);
     return;
   }
   // Dá tempo de o servidor registrar o último item.
@@ -76,7 +80,7 @@ aqw.on('quest:ready', async (quest) => {
 });
 aqw.on('key', async () => {
   const ready = (await aqw.quests.list()).filter((quest) => quest.ready && !ignored(quest));
-  if (!ready.length) aqw.notify('Nenhuma quest pronta para completar.');
+  if (!ready.length) aqw.notify(say('Nenhuma quest pronta para completar.', 'No quest is ready to turn in.'));
   for (const quest of ready) { tries.delete(quest.id); await turnIn(quest); }
 });
 aqw.on('quest:result', ({ id, name, ok, message }) => {
@@ -84,13 +88,13 @@ aqw.on('quest:result', ({ id, name, ok, message }) => {
   forget(id);
   if (ok) {
     tries.delete(id);
-    if (quest) aqw.notify(`${name}: completada${quest.times > 1 ? ` ${quest.times} vezes` : ''}.`);
+    if (quest) aqw.notify(`${name}: ${say('completada', 'turned in')}${quest.times > 1 ? say(` ${quest.times} vezes`, ` ${quest.times} times`) : ''}.`);
     return;
   }
   // Uma recusa sem motivo pode ser passageira: tenta só mais uma vez.
   const unclear = !message && !quest?.limit && !quest?.once && !quest?.member;
   if (quest && unclear && settings.automatico && tries.get(id) < 2) after(id, RETRY, () => again(id));
-  else aqw.notify(`${name}: não foi completada, ${refusal(quest, message)}.`);
+  else aqw.notify(`${name}: ${say('não foi completada', 'not turned in')}, ${refusal(quest, message)}.`);
 });
 // Se o plugin foi ligado no meio do jogo, completa o que já estava pronto.
 if (settings.automatico) await turnInReady();

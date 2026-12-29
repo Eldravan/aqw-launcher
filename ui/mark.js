@@ -4,7 +4,7 @@ $('mark').onmouseup = (event) => { if (event.button === 0) launcher.toggleItem()
 launcher.on('size', (scale) => document.body.style.setProperty('--s', scale));
 launcher.on('mark', (on) => {
   $('mark').classList.toggle('on', on);
-  $('mark').title = on ? 'Parar de acompanhar' : 'Acompanhar';
+  $('mark').title = on ? t('Parar de acompanhar') : t('Acompanhar');
   $('mark').setAttribute('aria-label', $('mark').title);
   $('mark').setAttribute('aria-pressed', on);
 });

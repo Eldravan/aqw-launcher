@@ -1,3 +1,7 @@
+// O idioma do launcher, 'pt' ou 'en'. Até o Doomgate 1.0.17, só português.
+let language = await aqw.language?.() ?? 'pt';
+aqw.on('language', (next) => { language = next; });
+const say = (pt, en) => (language === 'en' ? en : pt);
 const normalize = (text) => String(text).trim().toLowerCase();
 let settings;
 let wanted;
@@ -9,7 +13,7 @@ const refused = new Set(); // o jogo recusou: não insiste
 const told = new Set(); // itens no limite já avisados
 
 function sayFull(drop) {
-  if (!told.has(drop.id)) aqw.notify(`${drop.name}: você já tem o máximo, então não vou pegar.`);
+  if (!told.has(drop.id)) aqw.notify(`${drop.name}: ${say('você já tem o máximo, então não vou pegar.', 'you already have the maximum, so it will be skipped.')}`);
   told.add(drop.id);
 }
 
@@ -43,7 +47,7 @@ aqw.on('settings', async (next) => {
 });
 aqw.on('key', async () => {
   const waiting = (await aqw.drops.list()).filter((drop) => wanted.has(normalize(drop.name)));
-  if (!waiting.length) aqw.notify('Nenhum drop da lista esperando.');
+  if (!waiting.length) aqw.notify(say('Nenhum drop da lista esperando.', 'No drop from the list is waiting.'));
   await acceptAll(true);
 });
 aqw.on('drop:result', (drop) => {
@@ -53,6 +57,7 @@ aqw.on('drop:result', (drop) => {
   if (!wanted.has(normalize(drop.name))) return;
   if (drop.full) { sayFull(drop); return; }
   if (again && !drop.ok) return;
-  aqw.notify(drop.ok ? `${drop.name}: aceito.` : `${drop.name}: não coube, ou já está no limite no banco. Não vou insistir; a tecla tenta de novo.`);
+  aqw.notify(`${drop.name}: ${drop.ok ? say('aceito.', 'accepted.')
+    : say('não coube, ou já está no limite no banco. Não vou insistir; a tecla tenta de novo.', 'no room for it, or it is already at the limit in the bank. It will not be retried; the key tries again.')}`);
 });
 if (settings.automatico) await acceptAll();

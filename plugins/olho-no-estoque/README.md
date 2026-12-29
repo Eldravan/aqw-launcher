@@ -1,3 +1,5 @@
+**Português** | [English](README.en.md)
+
 # <img src="icon.svg" width="40" alt=""> Olho no Estoque
 
 Mostra sobre o jogo quantos você tem dos itens que marcar, ao lado do máximo de cada um. Um botão recolhe e expande o menu. Só funciona no Windows e precisa do Doomgate 1.0.16 ou mais novo.

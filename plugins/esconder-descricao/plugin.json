@@ -1,7 +1,11 @@
 {
   "name": "Esconder descrição das skills",
   "description": "Tira o quadro branco que aparece no canto quando o mouse passa pela barra de skills.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "main": "main.js",
-  "permissions": ["skills"]
+  "permissions": ["skills"],
+  "en": {
+    "name": "Hide Skill Descriptions",
+    "description": "Removes the white box that shows up in the corner when the mouse is over the skill bar."
+  }
 }

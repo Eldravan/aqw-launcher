@@ -1,3 +1,5 @@
+**Português** | [English](README.en.md)
+
 # <img src="icon.svg" width="40" alt=""> Esconder descrição das skills
 
 Tira o quadro branco que aparece no canto quando o mouse passa pela barra de skills. Só funciona no Windows e precisa do Doomgate 1.0.10 ou mais novo.

@@ -1,3 +1,5 @@
+**Português** | [English](LINUX.en.md)
+
 # Doomgate para Linux
 
 **Ainda não está disponível.** A versão para Linux está nos planos, mas ainda não foi testada. Quando sair, o download vai aparecer aqui.

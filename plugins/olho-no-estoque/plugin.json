@@ -1,7 +1,7 @@
 {
   "name": "Olho no Estoque",
   "description": "Mostra sobre o jogo quantos você tem dos itens que marcar, ao lado do máximo de cada um. Um botão recolhe e expande o menu.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "main": "main.js",
   "permissions": [
     "items",
@@ -23,6 +23,24 @@
       "type": "key",
       "label": "Tecla para recolher e expandir",
       "help": "Opcional. O botão do menu faz o mesmo."
+    }
+  },
+  "en": {
+    "name": "Stock Watch",
+    "description": "Shows over the game how many you have of the items you pick, next to the maximum of each one. A button collapses and expands the menu.",
+    "settings": {
+      "itens": {
+        "label": "Items to show",
+        "help": "One per line, with the same name as in the game. In the game inventory, click the item and then the eye, above the star."
+      },
+      "atualizar": {
+        "label": "Update from the wiki",
+        "help": "Looks up the maximum of your items on the AQW Wiki again. Use it after game updates."
+      },
+      "tecla": {
+        "label": "Collapse and expand key",
+        "help": "Optional. The menu button does the same."
+      }
     }
   }
 }

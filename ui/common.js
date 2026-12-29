@@ -1,5 +1,6 @@
 'use strict';
 const $ = (id) => document.getElementById(id);
+const { t } = Lang;
 
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -9,6 +10,20 @@ function el(tag, props = {}, ...children) {
 
 /** Moldura da placa do personagem, com o recorte das peças do jogo. */
 const plateView = (src) => el('div', { className: 'plate-box' }, el('div', { className: 'plate' }, el('img', { src, alt: '' })));
+
+/** As duas bandeiras, para trocar o idioma do launcher. */
+function flags(box) {
+  const buttons = [['pt', 'Português', 'br'], ['en', 'English', 'us']].map(([language, label, flag]) => {
+    const button = el('button', { title: label, onclick: () => launcher.setLanguage(language) }, el('img', { src: `art/${flag}.svg`, alt: '' }));
+    button.setAttribute('aria-label', label);
+    button.lang = language;
+    return button;
+  });
+  const mark = () => { for (const button of buttons) button.setAttribute('aria-pressed', button.lang === Lang.language); };
+  box.replaceChildren(...buttons);
+  launcher.on('language', mark);
+  mark();
+}
 
 /** Botão do launcher, com o mesmo desenho dos ícones em volta do retrato no jogo. */
 function badge(button) {

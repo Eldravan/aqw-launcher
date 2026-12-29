@@ -4,8 +4,10 @@ const { spawn } = require('node:child_process');
 const { EventEmitter } = require('node:events');
 const fs = require('node:fs');
 const path = require('node:path');
+const { t } = require('../ui/lang');
 
 const WAIT = 25000; // o jogo costuma começar a carregar em 2 s
+// Ficam em português: main.js traduz na hora de mostrar.
 const WRONG = 'O launcher da Artix que você escolheu não abriu o jogo. Baixe a versão mais nova no site da Artix e escolha o "Artix Games Launcher" que vem nela.';
 const SLOW = 'O jogo ainda não carregou. Confira a internet. Se continuar assim, baixe a versão mais nova do launcher da Artix e escolha-a aqui.';
 
@@ -75,7 +77,7 @@ class Engine extends EventEmitter {
       if (!this.loaded && !this.trouble && !child.stopping) this.#trouble(this.heard ? SLOW : WRONG);
     };
     child.once('error', (error) => done(error.message));
-    child.once('exit', (code) => done(code ? `O jogo fechou com o código ${code}.` : null));
+    child.once('exit', (code) => done(code ? t('O jogo fechou com o código {code}.', { code }) : null));
     this.emit('start');
   }
 

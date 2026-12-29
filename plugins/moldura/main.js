@@ -35,7 +35,9 @@ const show = async ({ moldura }) => {
   const shown = moldura.startsWith('minha:')
     ? await aqw.nameplate.show(moldura, []).catch(() => aqw.nameplate.show(name, [])) // até o Doomgate 1.0.13 não havia arquivo animado
     : await aqw.nameplate.show(`${FILMS.includes(name) ? moldura : name}.png`, name === moldura ? [] : EFFECTS[name]);
-  if (!shown) aqw.notify('A moldura só aparece no Windows, com o jogo dentro da janela do Doomgate.');
+  if (shown) return;
+  const english = await aqw.language?.() === 'en'; // até o Doomgate 1.0.17, só português
+  aqw.notify(english ? 'The frame only shows on Windows, with the game inside the Doomgate window.' : 'A moldura só aparece no Windows, com o jogo dentro da janela do Doomgate.');
 };
 
 aqw.on('settings', show);

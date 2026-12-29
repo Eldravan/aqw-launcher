@@ -5,6 +5,9 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
+const lang = require('../ui/lang');
+
+const { t } = lang;
 
 const LATEST = 'https://api.github.com/repos/Eldravan/aqw-launcher/releases/latest';
 // A mesma resposta, em um arquivo publicado com cada versão (tools/versao.js). Baixar não entra no limite de 60 buscas
@@ -37,17 +40,17 @@ async function fetchRelease(fetch) {
   const response = await fetch(LATEST, { headers: { accept: 'application/vnd.github+json', 'user-agent': 'AQW-Launcher' }, signal: AbortSignal.timeout(20000) });
   if (response.status === 403 || response.status === 429) {
     const reset = Number(response.headers.get('x-ratelimit-reset')) * 1000;
-    const when = reset > Date.now() ? `depois das ${new Date(reset + 60000).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : 'mais tarde';
-    throw new Error(`o GitHub limita quantas buscas cada internet faz por hora; tente de novo ${when}`);
+    const when = reset > Date.now() ? t('depois das {time}', { time: new Date(reset + 60000).toLocaleTimeString(lang.locale, { hour: '2-digit', minute: '2-digit' }) }) : t('mais tarde');
+    throw new Error(t('o GitHub limita quantas buscas cada internet faz por hora; tente de novo {when}', { when }));
   }
-  if (!response.ok) throw new Error(`o GitHub respondeu ${response.status}`);
+  if (!response.ok) throw new Error(t('o GitHub respondeu {status}', response));
   return response.json();
 }
 
 /** O erro em palavras simples. */
 function explain(error) {
   const offline = error.name === 'TimeoutError' || error.name === 'AbortError' || error.message === 'fetch failed' || error.message === 'terminated';
-  return offline ? 'a conexão falhou' : error.message;
+  return offline ? t('a conexão falhou') : error.message;
 }
 
 /** O arquivo publicado com esse nome, se der para conferir: { url, size, sha256 }. */
@@ -64,7 +67,7 @@ function findAsset(release, name, max) {
  */
 function readRelease(release, electron) {
   const version = numbers(release?.tag_name)?.join('.');
-  if (!version) throw new Error('o GitHub respondeu em um formato diferente');
+  if (!version) throw new Error(t('o GitHub respondeu em um formato diferente'));
   const code = electron ? findAsset(release, `AQW-Launcher-${version}-codigo-electron-${electron}.asar`, MAX_CODE) : null;
   return { version, ...findAsset(release, `AQW-Launcher-${version}-instalador.exe`, MAX_SIZE), ...(code ? { code } : {}) };
 }
@@ -137,7 +140,7 @@ class Updater extends EventEmitter {
     const out = await fs.promises.open(file, 'w');
     try {
       const response = await this.fetch(url, { signal: stop.signal });
-      if (!response.ok) throw new Error(`o GitHub respondeu ${response.status}`);
+      if (!response.ok) throw new Error(t('o GitHub respondeu {status}', response));
       const hash = crypto.createHash('sha256');
       let got = 0;
       let shown = 0;
@@ -151,7 +154,7 @@ class Updater extends EventEmitter {
         const percent = Math.floor((got / size) * 100);
         if (percent !== shown) { shown = percent; progress(percent); }
       }
-      if (got !== size || hash.digest('hex') !== sha256) throw new Error('o arquivo baixado não confere com o do GitHub, e nada foi instalado');
+      if (got !== size || hash.digest('hex') !== sha256) throw new Error(t('o arquivo baixado não confere com o do GitHub, e nada foi instalado'));
     } finally {
       clearTimeout(timer);
       await out.close();

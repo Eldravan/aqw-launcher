@@ -564,6 +564,7 @@ test('descrição das skills: esconde só com a permissão e volta ao desligar',
 test('plugins que acompanham o launcher têm README e ícone', () => {
   const root = path.join(__dirname, '..', 'plugins');
   const hub = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+  const hubEnglish = fs.readFileSync(path.join(root, 'README.en.md'), 'utf8');
   const lines = (text) => text.trim().split(/\r?\n/).slice(0, 3);
   const frame = lines(fs.readFileSync(path.join(__dirname, '..', 'AGENTS.md'), 'utf8').split('### Ícone do plugin')[1].match(/```svg\r?\n(<svg[\s\S]*?<\/svg>)/)[1]);
   for (const { name: id } of fs.readdirSync(root, { withFileTypes: true }).filter((entry) => entry.isDirectory())) {
@@ -572,13 +573,13 @@ test('plugins que acompanham o launcher têm README e ícone', () => {
     const icon = path.join(root, id, 'icon.svg');
     assert.ok(fs.existsSync(icon) && lines(fs.readFileSync(icon, 'utf8')).join() === frame.join(), `${id}: o ícone precisa ser um icon.svg feito sobre a base do AGENTS.md`);
     assert.ok(fs.existsSync(path.join(root, id, 'README.md')), `${id}: falta o README.md`);
+    if (fs.existsSync(path.join(root, id, 'README.en.md'))) assert.ok(hubEnglish.includes(`/releases/latest/download/${id}.zip`), `${id}: falta no hub em inglês (plugins/README.en.md)`);
   }
 });
 
 test('o botão de download do README baixa o instalador desta versão', () => {
   const { version } = require('../package.json');
-  const links = fs.readFileSync(path.join(__dirname, '..', 'README.md'), 'utf8').match(/https:[^\s")]+instalador\.exe/g);
-  assert.deepEqual(links, Array(2).fill(`https://github.com/Eldravan/aqw-launcher/releases/download/v${version}/AQW-Launcher-${version}-instalador.exe`));
+  for (const page of ['README.md', 'README.en.md']) assert.deepEqual(fs.readFileSync(path.join(__dirname, '..', page), 'utf8').match(/https:[^\s")]+instalador\.exe/g), Array(2).fill(`https://github.com/Eldravan/aqw-launcher/releases/download/v${version}/AQW-Launcher-${version}-instalador.exe`));
 });
 
 test('o exemplo do guia no README funciona', async (t) => {
@@ -1596,4 +1597,90 @@ test('prévia: acha o item pelo texto lido, e na dúvida não escolhe', () => {
   const numbers = new Map([['Unidentified 1', has(2, 10)], ['Unidentified 13', has(13, 13)]]);
   assert.equal(findItem(['Unidentified 1', 'Item - 13/13'], [...numbers.keys()], numbers), 'Unidentified 13');
   assert.equal(findItem(['Unidentified 1', 'Item - 2/10'], [...numbers.keys()], numbers), 'Unidentified 1');
+});
+
+const lang = require('../ui/lang');
+/** Roda em inglês e volta ao português, que é o dos outros testes. */
+const inEnglish = async (work) => { lang.language = 'en'; try { return await work(); } finally { lang.language = 'pt'; } };
+
+test('idioma: todo texto do launcher tem inglês, com os mesmos valores, e nenhum sobra', () => {
+  const root = path.join(__dirname, '..');
+  const files = ['src', 'ui'].flatMap((dir) => fs.readdirSync(path.join(root, dir)).filter((name) => /\.(js|html)$/.test(name) && name !== 'lang.js').map((name) => path.join(root, dir, name)));
+  const code = files.map((file) => fs.readFileSync(file, 'utf8')).join('\n');
+  const used = [...code.matchAll(/\b(?:t|fail|failNewer)\('([^']+)'/g)].map(([, text]) => text);
+  assert.ok(used.length > 150);
+  assert.deepEqual([...new Set(used)].filter((text) => !Object.hasOwn(lang.ENGLISH, text)), [], 'sem tradução em ui/lang.js');
+  const values = (text) => [...text.matchAll(/\{\w+\}/g)].map(String).sort();
+  for (const [text, english] of Object.entries(lang.ENGLISH)) {
+    assert.ok(code.includes(text), `sobrando em ui/lang.js: ${text}`);
+    assert.deepEqual(values(english), values(text), text);
+  }
+  assert.deepEqual(['pt-BR', 'pt-PT', 'pt', 'en-US', 'es-ES', 'pl', undefined].map(lang.detect), ['pt', 'pt', 'pt', 'en', 'en', 'en', 'en']);
+});
+
+test('idioma: os plugins do launcher têm tudo em inglês, e a lista troca na hora', async () => {
+  const root = path.join(__dirname, '..', 'plugins');
+  const saved = {};
+  const plugins = new PluginManager({ dir: root, config: { get: (id) => saved[id] ?? {}, set: (id, value) => { saved[id] = value; } }, bridge: {}, state: new EventEmitter(), createHost: () => ({ send() {}, close() {} }) });
+  plugins.scan();
+  const portuguese = plugins.list();
+  await inEnglish(() => {
+    plugins.relanguage();
+    for (const [at, plugin] of plugins.list().entries()) {
+      const before = portuguese[at];
+      assert.equal(plugin.id, before.id);
+      assert.notEqual(plugin.description, before.description, plugin.id);
+      plugin.permissions.forEach((text, i) => assert.notEqual(text, before.permissions[i]));
+      plugin.settings.forEach((def, i) => {
+        const old = before.settings[i];
+        assert.deepEqual([def.key, def.type, def.value, def.default], [old.key, old.type, old.value, old.default]);
+        assert.notEqual(def.help, old.help, `${plugin.id} ${def.key}`);
+        const texts = JSON.stringify([def.label, def.help, def.options?.map((o) => o.label)]);
+        assert.doesNotMatch(texts, /[áàâãéêíóôõúç]|animad[ao]/, `${plugin.id} ${def.key}`);
+      });
+    }
+  });
+  assert.deepEqual(plugins.list(), portuguese);
+});
+
+test('idioma: o plugin pergunta e é avisado, e um só em português continua aparecendo', async (t) => {
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'aqw-'));
+  t.after(() => fs.rmSync(dir, { recursive: true }));
+  const put = (id, info) => { fs.mkdirSync(path.join(dir, id)); fs.writeFileSync(path.join(dir, id, 'plugin.json'), JSON.stringify(info)); fs.writeFileSync(path.join(dir, id, 'main.js'), '//'); };
+  put('dois', { name: 'Dois', main: 'main.js', permissions: ['drops'], settings: { a: { type: 'text', label: 'Um', help: 'Ajuda' } }, en: { name: 'Two', settings: { a: { label: 'One' } } } });
+  put('so', { name: 'Só', main: 'main.js', en: 'errado' });
+  put('ruim', { name: 'Ruim', main: 'main.js', permissions: ['voar'] });
+  const sent = [];
+  const plugins = new PluginManager({ dir, config: { get: () => ({ enabled: true }), set() {} }, bridge: {}, state: new EventEmitter(), createHost: ({ id }) => ({ send: (name, data) => sent.push([id, name, data]), close() {} }) });
+  plugins.scan();
+  const notes = [];
+  plugins.on('notify', (one) => notes.push(one.plugin));
+  const one = (id) => plugins.list().find((p) => p.id === id);
+  assert.equal(await plugins.call('dois', 'language'), 'pt');
+  assert.match(one('ruim').error, /Permissão desconhecida: voar/);
+  await inEnglish(async () => {
+    plugins.relanguage();
+    assert.deepEqual(sent, [['dois', 'language', 'en'], ['so', 'language', 'en']]);
+    assert.equal(await plugins.call('dois', 'language'), 'en');
+    await plugins.call('dois', 'notify', 'oi');
+    assert.deepEqual(notes, ['Two']);
+    assert.deepEqual([one('dois').name, one('dois').settings[0].label, one('dois').settings[0].help, one('dois').permissions], ['Two', 'One', 'Ajuda', ['See and accept drops']]);
+    assert.equal(one('so').name, 'Só');
+    assert.match(one('ruim').error, /Unknown permission: voar/);
+    await assert.rejects(plugins.call('so', 'drops.list'), /did not ask for the "drops" permission/);
+  });
+});
+
+test('idioma: as páginas em inglês existem, e os links para arquivos daqui funcionam', () => {
+  const root = path.join(__dirname, '..');
+  const pages = ['.', 'plugins', ...fs.readdirSync(path.join(root, 'plugins'), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => `plugins/${e.name}`)]
+    .flatMap((dir) => fs.readdirSync(path.join(root, dir)).filter((name) => name.endsWith('.md')).map((name) => path.join(root, dir, name)));
+  for (const page of pages) {
+    const text = fs.readFileSync(page, 'utf8');
+    for (const [, link] of text.matchAll(/(?:\]\(|href="|src=")([^)"\s]+)/g)) {
+      if (/^(https?:|#)/.test(link)) continue;
+      assert.ok(fs.existsSync(path.join(path.dirname(page), decodeURIComponent(link.split('#')[0]))), `${path.relative(root, page)}: ${link}`);
+    }
+    if (path.basename(page) === 'README.md') assert.match(text, /README\.en\.md/, page);
+  }
 });

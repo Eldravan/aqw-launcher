@@ -23,10 +23,10 @@ launcher.on('panel', ({ title, rows, open, pinned, icon, height, right }) => {
   $('panel').classList.toggle('right', right);
   const src = icon ?? 'art/plugin.svg';
   if ($('icon').getAttribute('src') !== src) $('icon').src = src; // sem piscar
-  $('icon').title = `Mostrar ${title}${pinned ? '' : '. Arraste para mudar de lugar'}`;
+  $('icon').title = pinned ? t('Mostrar {title}', { title }) : t('Mostrar {title}. Arraste para mudar de lugar', { title });
   $('panel').classList.toggle('pinned', pinned);
-  $('pin').title = pinned ? 'Soltar' : 'Fixar no lugar';
-  $('fold').title = `Recolher${pinned ? '' : '. Arraste para mudar de lugar'}`;
+  $('pin').title = pinned ? t('Soltar') : t('Fixar no lugar');
+  $('fold').title = pinned ? t('Recolher') : t('Recolher. Arraste para mudar de lugar');
   $('fold').setAttribute('aria-expanded', open);
   const at = $('rows').scrollTop;
   $('rows').replaceChildren(...rows.map(({ text, value, full, empty }) => el('li', { className: full ? 'full' : empty ? 'empty' : '', title: text }, el('span', { textContent: text }), el('b', { textContent: value }))));

@@ -7,14 +7,14 @@ const path = require('node:path');
 const { EventEmitter } = require('node:events');
 const { explain, fetchRelease, isVersion } = require('./updater');
 const { download, unpack } = require('./plugin-updater');
-const { PERMISSIONS, readManifest } = require('./plugins');
+const { PERMISSIONS, localize, readManifest } = require('./plugins');
+const { t } = require('../ui/lang');
 
 const SOURCE = 'https://raw.githubusercontent.com/Eldravan/aqw-launcher';
 const NAME = /^([a-z0-9][a-z0-9-]{0,40})\.zip$/;
 const ALL = 'todos-os-plugins.zip'; // junta os outros
 const MAX_INFO = 200 * 1024;
 const NEWER = 'Precisa de um Doomgate mais novo. Atualize na aba Launcher.';
-const isNewerPlugin = (error) => /desconhecida|Tipo inválido/.test(error.message); // pede algo que este launcher não tem
 
 class PluginHub extends EventEmitter {
   /** plugins: o PluginManager. temp: pasta própria, onde o escolhido é conferido. */
@@ -35,13 +35,20 @@ class PluginHub extends EventEmitter {
     this.#set({ step: 'working', text: '' });
     try {
       const { assets = [], tag_name: tag } = await fetchRelease(this.fetch);
-      if (!isVersion(tag)) throw new Error('o GitHub respondeu em um formato diferente');
+      if (!isVersion(tag)) throw new Error(t('o GitHub respondeu em um formato diferente'));
       this.assets = new Map(assets.filter((a) => NAME.test(a.name) && a.name !== ALL).map((a) => [a.name.match(NAME)[1], a]));
       this.icons.clear();
       this.#set({ step: 'done', items: await Promise.all([...this.assets.keys()].map((id) => this.#describe(id, `${SOURCE}/${tag}/plugins/${id}`))) });
     } catch (error) {
-      this.#set({ step: 'error', text: `Não deu para abrir o hub: ${explain(error)}.` });
+      this.#set({ step: 'error', text: t('Não deu para abrir o hub: {why}.', { why: explain(error) }) });
     }
+  }
+
+  /** O estado no idioma em uso, para a tela. */
+  view() {
+    const items = this.state.items.map((item) => ({ ...localize(item), permissions: item.permissions.map((p) => t(p)),
+      ...(item.error && { error: t(item.error) }), ...(item.problem && { problem: t(item.problem) }) }));
+    return { ...this.state, items };
   }
 
   async #read(url) {
@@ -60,7 +67,7 @@ class PluginHub extends EventEmitter {
     const text = (value, max) => (typeof value === 'string' ? value.slice(0, max) : '');
     const asks = Array.isArray(raw.permissions) ? raw.permissions : [];
     return {
-      id, name: text(raw.name, 60) || id, description: text(raw.description, 300), version: text(raw.version, 20),
+      id, name: text(raw.name, 60) || id, description: text(raw.description, 300), en: { name: text(raw.en?.name, 60), description: text(raw.en?.description, 300) }, version: text(raw.version, 20),
       icon: this.icons.has(id) ? `hub-icon/${id}` : null, permissions: asks.map((p) => PERMISSIONS[p]).filter(Boolean),
       ...(asks.some((p) => !Object.hasOwn(PERMISSIONS, p)) ? { error: NEWER } : {}),
     };
@@ -74,12 +81,12 @@ class PluginHub extends EventEmitter {
     this.#change(id, { working: true, problem: null });
     try {
       unpack(await download(this.fetch, this.assets.get(id)), fresh);
-      const { name } = readManifest(fresh); // recusa um plugin que não abriria
+      const { name } = localize(readManifest(fresh)); // recusa um plugin que não abriria
       this.plugins.add(id, fresh);
       this.#change(id, { working: false });
       return name;
     } catch (error) {
-      this.#change(id, { working: false, problem: isNewerPlugin(error) ? NEWER : `Não deu para baixar: ${explain(error)}.` });
+      this.#change(id, { working: false, problem: error.newer ? NEWER : t('Não deu para baixar: {why}.', { why: explain(error) }) });
       return null;
     } finally { fs.rmSync(fresh, { recursive: true, force: true, maxRetries: 3 }); }
   }

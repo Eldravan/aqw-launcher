@@ -153,7 +153,7 @@ async function* readFrames(file) {
     count = decoder.tracks.selectedTrack?.frameCount ?? 1;
   }
   if (count === 1) { decoder?.close(); yield { picture: await createImageBitmap(file), time: 0, count }; return; }
-  if (count > 900) throw new Error('A animação é longa demais. Use até 4 segundos.');
+  if (count > 900) throw Object.assign(new Error(t('A animação é longa demais. Use até 4 segundos.')), { long: true });
   const jump = Math.ceil(count / MAX_FRAMES); // quadros demais pesam: usa um a cada tantos, no mesmo ritmo
   let waiting = null;
   for (let i = 0; i < count; i++) {
@@ -240,19 +240,19 @@ async function preparePlate(file, animated = false) {
   for (;;) {
     let step;
     try { step = await reader.next(); } catch (error) {
-      if (/longa demais/.test(error.message)) throw error;
-      throw new Error(animated ? 'Não deu para abrir a animação. Use APNG, WebP ou GIF.' : 'Não deu para abrir a imagem. Use um PNG.');
+      if (error.long) throw error;
+      throw new Error(animated ? t('Não deu para abrir a animação. Use APNG, WebP ou GIF.') : t('Não deu para abrir a imagem. Use um PNG.'));
     }
     if (step.done) break;
     const { picture, time, count } = step.value;
     const { width: w, height: h } = picture;
     if (!setup) {
-      if (animated && count === 1) throw new Error('Esta imagem está parada. Para ela, use o botão Adicionar.');
+      if (animated && count === 1) throw new Error(t('Esta imagem está parada. Para ela, use o botão Adicionar.'));
       const near = (ratio) => Math.abs(w / h / ratio - 1) < 0.02;
       // O molde do guia tem 1536x1024, e a placa ocupa a faixa do meio. Uma imagem de 1075x520 já é só a placa.
       const from = near(3 / 2) ? [15.5, 148, 1505, 728].map((n) => n * w / 1536) : near(215 / 104) ? [0, 0, w, h] : null;
-      if (!from) throw new Error(`A imagem tem ${w}x${h}. Use 1536x1024, como o molde, ou 1075x520.`);
-      if (w < (animated ? 600 : 700)) throw new Error(`A imagem é pequena demais (${w}x${h}). Use 1536x1024 ou 1075x520.`);
+      if (!from) throw new Error(t('A imagem tem {w}x{h}. Use 1536x1024, como o molde, ou 1075x520.', { w, h }));
+      if (w < (animated ? 600 : 700)) throw new Error(t('A imagem é pequena demais ({w}x{h}). Use 1536x1024 ou 1075x520.', { w, h }));
       setup = { from, whole: make(w, h) };
     }
     const { whole } = setup;
@@ -263,7 +263,7 @@ async function preparePlate(file, animated = false) {
     if (setup.pink === undefined) {
       const corners = [[2, 2], [w - 3, 2], [2, h - 3], [w - 3, h - 3]].map(([x, y]) => image.data.subarray((y * w + x) * 4, (y * w + x) * 4 + 4));
       setup.pink = corners.filter(([r, g, b, a]) => a > 250 && r > 200 && b > 200 && g < 90).length >= 3;
-      if (!setup.pink && corners.filter(([, , , a]) => a < 20).length < 3) throw new Error('O fundo precisa ser transparente ou rosa liso (#FF00FF), como no molde.');
+      if (!setup.pink && corners.filter(([, , , a]) => a < 20).length < 3) throw new Error(t('O fundo precisa ser transparente ou rosa liso (#FF00FF), como no molde.'));
     }
     if (setup.pink) { dropPink(image); whole.putImageData(image, 0, 0); }
 
@@ -276,7 +276,7 @@ async function preparePlate(file, animated = false) {
     clearPlate(pen, size.width / 215);
     if (setup.cut === undefined) {
       const after = solid();
-      if (after < 2000) throw new Error('Não sobrou nada da moldura. Desenhe em volta da placa, como no molde.');
+      if (after < 2000) throw new Error(t('Não sobrou nada da moldura. Desenhe em volta da placa, como no molde.'));
       setup.cut = before - after > 1500;
     }
     if (!animated) return { data: await save(pen.canvas), cut: setup.cut, frames: 1 };
@@ -289,8 +289,8 @@ async function preparePlate(file, animated = false) {
     part.drawImage(pen.canvas, -area.x, -area.y);
     frames.push({ png: await save(part.canvas), ...area, time });
   }
-  if (frames.length < 2) throw new Error('Os quadros da animação são todos iguais.');
+  if (frames.length < 2) throw new Error(t('Os quadros da animação são todos iguais.'));
   const data = joinFrames(frames);
-  if (data.length > 16 * 1024 * 1024) throw new Error('A animação ficou pesada demais. Use menos quadros.');
+  if (data.length > 16 * 1024 * 1024) throw new Error(t('A animação ficou pesada demais. Use menos quadros.'));
   return { data, cut: setup.cut, frames: frames.length };
 }

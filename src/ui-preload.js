@@ -3,6 +3,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 const call = (name) => (...args) => ipcRenderer.invoke(`ui:${name}`, ...args);
 contextBridge.exposeInMainWorld('launcher', {
+  language: ipcRenderer.sendSync('ui:language'),
+  setLanguage: call('set-language'),
   state: call('state'),
   play: call('play'),
   chooseEngine: call('choose-engine'),
@@ -32,6 +34,6 @@ contextBridge.exposeInMainWorld('launcher', {
   toggleItem: call('toggle-item'),
   itemNames: call('item-names'),
   on: (name, fn) => {
-    if (['state', 'size', 'suggest', 'hover', 'nameplate', 'bag', 'cut', 'behind', 'motion', 'panel', 'mark'].includes(name)) ipcRenderer.on(`ui:${name}`, (_e, data) => fn(data));
+    if (['state', 'language', 'size', 'suggest', 'hover', 'nameplate', 'bag', 'cut', 'behind', 'motion', 'panel', 'mark'].includes(name)) ipcRenderer.on(`ui:${name}`, (_e, data) => fn(data));
   },
 });

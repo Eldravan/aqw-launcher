@@ -1,6 +1,6 @@
 # Doomgate: guia para outro agente
 
-Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 1.0.15. A lista completa de funções e eventos fica no [README](README.md).
+Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 1.0.18. A lista completa de funções e eventos fica no [README](README.md).
 
 ## 1. O que é
 
@@ -71,6 +71,16 @@ O jogo não avisa em que tela está. `main.js` sabe se a conta está conectada (
 O palco do jogo mede 960x550 e fica centralizado. As posições usam essas medidas e a escala `min(largura / 960, altura / 550)`, para valer em qualquer tamanho e em tela cheia. O tamanho dos botões vem de `main.js` e a posição, de `embed.js`: mude os dois juntos.
 
 Na aba Plugins, o botão das duas setinhas (`rescan`) só lê a pasta de novo. Ele não baixa nada.
+
+### Idiomas
+
+O launcher funciona em português e em inglês. `ui/lang.js` vale para as telas e para `src`: os textos ficam em português no código, dentro de `t('...')`, e o inglês de cada um está no dicionário `ENGLISH`. Valores entram com chaves: `t('versão {version}', { version })`. Os textos que já vêm no HTML são trocados pelo próprio `lang.js`.
+
+- **Texto novo para o jogador:** ponha em `t('...')`, com o texto inteiro entre aspas simples, e a tradução no dicionário. Um teste avisa se faltar ou sobrar alguma. Mensagens só do console ficam em português, sem `t`.
+- **Qual idioma abre:** português se o Windows estiver em qualquer português; senão, inglês. A escolha feita nas bandeiras (`flags`, em `ui/common.js`) fica em `language`, no `config.json`, e vale mais. A troca é na hora, sem fechar o jogo.
+- **Plugins:** o inglês fica no bloco `en` do `plugin.json` (`localize`, em `plugins.js`), e `main.js` do plugin usa `aqw.language?.()`, porque até o Doomgate 1.0.17 ela não existe. Os que acompanham o launcher têm os dois idiomas.
+- **Páginas:** cada `README.md` tem um `README.en.md` ao lado, o `CRIAR-NAMEPLATE.md` tem o `CREATE-NAMEPLATE.md`, e os botões em inglês ficam em `assets/en`. Mudou uma, mude a outra. O link de download com a versão está nos dois READMEs.
+- Nomes de pasta, de arquivo publicado e de opção não são traduzidos: o atualizador e as opções guardadas dependem deles.
 
 ### Sugestões do /join
 
@@ -304,10 +314,10 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 
 ### Publicar uma versão
 
-1. Aumente a versão no `package.json`, no `package-lock.json` e nos dois links do instalador no `README.md`: o botão baixa o `.exe` direto, e o nome dele tem a versão. `npm test` confere.
+1. Aumente a versão no `package.json`, no `package-lock.json` e nos dois links do instalador no `README.md` e no `README.en.md`: o botão baixa o `.exe` direto, e o nome dele tem a versão. `npm test` confere.
 2. Copie o projeto para uma pasta de caminho curto e rode `npm run dist:win` lá.
 3. Teste o programa gerado com um perfil vazio.
-4. Envie o instalador solto, para a atualização completa. Envie também `dist/win-unpacked/resources/app.asar` com o nome `AQW-Launcher-<versão>-codigo-electron-<versão do Electron>.asar`, para a atualização leve, menos quando `boot.js` ou `light.js` tiverem mudado. Monte também o zip com o instalador, `LEIA-ME.txt` (parta do que está no zip da versão anterior) e `plugins/`. Monte também um zip por plugin, com o nome da pasta (`aceitar-drops.zip`) e os arquivos direto na raiz, para o "Extrair Tudo" do Windows criar a pasta certa. Junte as pastas de todos em `todos-os-plugins.zip`. Os botões do [hub](plugins/README.md) apontam para a versão mais recente, então toda versão precisa ter todos esses zips.
+4. Envie o instalador solto, para a atualização completa. Envie também `dist/win-unpacked/resources/app.asar` com o nome `AQW-Launcher-<versão>-codigo-electron-<versão do Electron>.asar`, para a atualização leve, menos quando `boot.js` ou `light.js` tiverem mudado. Monte também o zip com o instalador, `LEIA-ME.txt` e `READ-ME.txt`, em inglês (parta dos que estão no zip da versão anterior) e `plugins/`. Monte também um zip por plugin, com o nome da pasta (`aceitar-drops.zip`) e os arquivos direto na raiz, para o "Extrair Tudo" do Windows criar a pasta certa. Junte as pastas de todos em `todos-os-plugins.zip`. Os botões do [hub](plugins/README.md) apontam para a versão mais recente, então toda versão precisa ter todos esses zips.
 5. Acrescente a versão no histórico deste guia. Se for a correção de um bug, abra antes um issue com o que acontece, como repetir e a causa, ponha o link no histórico e escreva `Closes #<número>` no commit.
 6. Por último, com todos os arquivos em uma pasta, rode `node tools/versao.js <pasta>` e envie também o `versao.json`. É por ele que o launcher acha a versão nova sem gastar as 60 buscas por hora do GitHub. Se um arquivo mudar, rode de novo: ele guarda o SHA-256 de cada um.
 7. Envie o código, crie a versão no GitHub e baixe sem login para comparar o arquivo.
@@ -370,6 +380,12 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 - Testar o botão **Atualizar** com uma versão publicada e o jogo aberto. Ele já funcionou com um programa de teste e um servidor local.
 
 ## 8. Histórico
+
+**1.0.18**
+- O launcher, os seis plugins e o instalador em português e em inglês, com duas bandeiras para trocar. Abre no idioma do Windows: português para qualquer português, inglês para o resto.
+- As páginas do GitHub também existem em inglês, com um link no topo de cada uma.
+- Para quem cria plugins: bloco `en` no `plugin.json`, `aqw.language()` e evento `language`.
+- Testado no launcher aberto, trocando pelas bandeiras. Falta conferir dentro do jogo os avisos e o menu em inglês.
 
 **1.0.17**
 - A moldura, o botão de plugins e o painel do Olho no Estoque somem em cutscenes com cenário marrom ([issue 18](https://github.com/Eldravan/aqw-launcher/issues/18)).
