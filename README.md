@@ -19,6 +19,12 @@
 
 <p align="center">No <a href="plugins/README.md"><b>hub de plugins</b></a>, você escolhe e baixa um por um ou todos de uma vez.</p>
 
+<h2 align="center">Agradecimentos</h2>
+
+<p align="center">Obrigado a quem testou o Doomgate e ajudou a melhorar o launcher:<br><b>Proto</b>, <b>Akari</b>, <b>Aspina</b> e <b>João</b>.</p>
+
+## Sobre o Doomgate
+
 Ele abre o jogo pelo Artix Games Launcher oficial, sem alterar o programa da Artix, e acrescenta uma janela para gerenciar plugins. Cada recurso extra, como completar quests ou aceitar drops, é um plugin separado: você instala, liga e configura só os que quiser, com o jogo aberto. Também dá para [criar os seus](#como-criar-um-plugin) e compartilhar.
 
 O programa da Artix não vem junto: cada pessoa baixa no [site da Artix](https://www.artix.com/experiments/artixexperimentallauncher/).
@@ -66,10 +72,6 @@ O zip do launcher já traz todos. Para baixar só os que quiser, abra o hub:
 | <img src="plugins/esconder-descricao/icon.svg" width="40" alt=""> | [Esconder descrição das skills](plugins/esconder-descricao/README.md) | Tira o quadro branco que aparece no canto quando o mouse passa pela barra de skills. |
 
 No Windows, o jogo fica dentro da janela do launcher. No Linux, ele abre em uma janela separada; deixe o launcher aberto, porque a conexão passa por ele.
-
-## Agradecimentos
-
-Obrigado a quem testou o Doomgate e ajudou a melhorar o launcher: **Proto**, **Akari**, **Aspina** e **João**.
 
 ## Como criar um plugin
 
