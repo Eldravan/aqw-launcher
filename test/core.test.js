@@ -1209,21 +1209,23 @@ test('login: a imagem escolhida vem da pasta do jogador', (t) => {
   assert.ok(art.screen().includes(fs.readFileSync(own)));
 });
 
-test('sempre aceitar: acha a linha do drop em qualquer tamanho, com ou sem o entalhe no X', { skip: process.platform !== 'win32' }, () => {
+test('sempre aceitar: acha a linha do drop em qualquer tamanho, com ou sem o entalhe no X, e ignora o mapa', { skip: process.platform !== 'win32' }, () => {
   const { COMMAND } = require('../src/embed.js');
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'linha-')), 'linha.ps1');
-  // Desenha os botões nas medidas do jogo. entalhe: o risco preto que às vezes corta o lado do X.
+  // Desenha os botões nas medidas do jogo. entalhe: o risco preto que às vezes corta o lado do X. mapa: a seta verde ao
+  // lado de um botão vermelho, sobre o papel. sem vão: verde e vermelho encostados, em fundo escuro.
   fs.writeFileSync(file, `${COMMAND.replace(/^\[Embed\]::Run.*$/m, '')}
 Add-Type -AssemblyName System.Drawing
 $ruins = @(); $n = 0
-foreach ($caso in 'inteiro', 'entalhe', 'sem o X') { for ($s = 0.8; $s -lt 2.4; $s += 0.02) {
-  $b = New-Object Drawing.Bitmap ([int][math]::Floor(32 * $s) + 1), ([int][math]::Floor(48 * $s)); $g = [Drawing.Graphics]::FromImage($b); $g.Clear([Drawing.Color]::FromArgb(38, 38, 37))
+foreach ($caso in 'inteiro', 'entalhe', 'sem o X', 'mapa', 'sem vao') { for ($s = 0.8; $s -lt 2.4; $s += 0.02) {
+  $b = New-Object Drawing.Bitmap ([int][math]::Floor(32 * $s) + 1), ([int][math]::Floor(48 * $s)); $g = [Drawing.Graphics]::FromImage($b); $g.Clear($(if ($caso -eq 'mapa') { [Drawing.Color]::FromArgb(172, 152, 72) } else { [Drawing.Color]::FromArgb(38, 38, 37) }))
   $verde = New-Object Drawing.SolidBrush ([Drawing.Color]::FromArgb(0, 153, 0)); $vermelho = New-Object Drawing.SolidBrush ([Drawing.Color]::FromArgb(153, 0, 0))
   $g.FillRectangle($verde, [single](-1 * $s), [single](18 * $s), [single](15.5 * $s), [single](12 * $s))
   if ($caso -ne 'sem o X') { $g.FillRectangle($vermelho, [single](17.7 * $s), [single](18 * $s), [single](16 * $s), [single](12 * $s)) }
   if ($caso -eq 'entalhe') { $g.FillRectangle([Drawing.Brushes]::Black, [single](17 * $s), [single](21 * $s), [single](3.6 * $s), [single](3 * $s)) }
+  if ($caso -eq 'sem vao') { $g.FillRectangle($verde, [single](14 * $s), [single](18 * $s), [single](4 * $s), [single](12 * $s)) }
   $y = [Embed]::FindRow($b, $s); $n++
-  $certo = if ($caso -eq 'sem o X') { $y -eq -1 } else { [math]::Abs($y - 24 * $s) -lt 2 * $s }
+  $certo = if ($caso -in 'sem o X', 'mapa', 'sem vao') { $y -eq -1 } else { [math]::Abs($y - 24 * $s) -lt 2 * $s }
   if (!$certo) { $ruins += "$caso $s = $y" }
   $g.Dispose(); $b.Dispose()
 } }
@@ -1231,7 +1233,7 @@ foreach ($caso in 'inteiro', 'entalhe', 'sem o X') { for ($s = 0.8; $s -lt 2.4; 
 `, 'utf8');
   try {
     const out = require('node:child_process').execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', file], { encoding: 'utf8', windowsHide: true, timeout: 40000 });
-    assert.match(out.trim(), /^2\d\d casos, ruins:$/);
+    assert.match(out.trim(), /^40\d casos, ruins:$/);
   } finally { fs.rmSync(path.dirname(file), { recursive: true, force: true }); }
 });
 
@@ -1252,6 +1254,29 @@ foreach ($cheio in 1, 0.5, 0) { foreach ($menu in $false, $true) { for ($s = 0.9
   Caixa 91 80 107 5 255 200 60
   $n++; $viu = [Embed]::HasMenu($b, $s)
   if ($viu -ne $menu -or (!$menu -and ![Embed]::Shows('moldura', $b, 0, 0, $s))) { $ruins += "cheio $cheio menu $menu $s" }
+  $g.Dispose(); $b.Dispose()
+} } }
+"$n casos, ruins: $($ruins -join '; ')"
+`, 'utf8');
+  try {
+    const out = require('node:child_process').execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', file], { encoding: 'utf8', windowsHide: true, timeout: 40000 });
+    assert.match(out.trim(), /^4\d\d casos, ruins:$/);
+  } finally { fs.rmSync(path.dirname(file), { recursive: true, force: true }); }
+});
+
+test('moldura: o marrom do cenário não é uma janela do jogo, em qualquer tamanho', { skip: process.platform !== 'win32' }, () => {
+  const { COMMAND } = require('../src/embed.js');
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cena-')), 'cena.ps1');
+  // As mesmas bordas marrons, com a carta da placa (é uma janela do jogo) e sem ela (é uma cutscene).
+  fs.writeFileSync(file, `${COMMAND.replace(/^\[Embed\]::Run.*$/m, '')}
+Add-Type -AssemblyName System.Drawing
+$ruins = @(); $n = 0
+function Caixa($x, $y, $w, $h, $r, $v, $a) { $c = New-Object Drawing.SolidBrush ([Drawing.Color]::FromArgb($r, $v, $a)); $g.FillRectangle($c, [single]($x * $s), [single]($y * $s), [single]($w * $s), [single]($h * $s)) }
+foreach ($onde in 'direita', 'esquerda', 'baixo') { foreach ($carta in $false, $true) { for ($s = 0.9; $s -lt 2.4; $s += 0.02) {
+  $b = New-Object Drawing.Bitmap ([int](206 * $s)), ([int](114 * $s)); $g = [Drawing.Graphics]::FromImage($b); $g.Clear([Drawing.Color]::FromArgb(39, 39, 39))
+  if ($carta) { Caixa 6 48 13 9 243 228 192 }
+  if ($onde -eq 'direita') { Caixa 150 45 60 70 93 51 24 } elseif ($onde -eq 'esquerda') { Caixa 40 20 4 94 93 51 24 } else { Caixa 3 87 203 3 93 51 24 }
+  $n++; if (($null -ne [Embed]::WindowCorner($b, $s)) -ne $carta) { $ruins += "$onde carta $carta $s" }
   $g.Dispose(); $b.Dispose()
 } } }
 "$n casos, ruins: $($ruins -join '; ')"

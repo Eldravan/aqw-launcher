@@ -72,10 +72,18 @@ public static class Embed {
         if (i < 4) { if (c.G > 95 && c.R < 70 && c.B < 70) green++; } else if (c.R > 85 && c.G < 50 && c.B < 50) red++;
       }
       if (green > 1) { run++; if (red > 1) reds++; continue; }
-      if (run > 9 * s && run < 18 * s && reds * 2 > run) return y - 1 - run / 2;
+      if (run > 9 * s && run < 18 * s && reds * 2 > run && InList(b, (y - run) / s, y / s, s)) return y - 1 - run / 2;
       run = reds = 0;
     }
     return -1;
+  }
+
+  // O mapa tem uma seta verde ao lado de um botao vermelho. Na lista, o fundo em volta dos dois botoes e entre eles e
+  // cinza-escuro. O que cai fora da foto nao conta.
+  static bool InList(Bitmap b, double top, double end, double s) {
+    foreach (double x in new double[] { 2.3, 10.7, 21.5, 29.7 }) foreach (double y in new double[] { top - 2, end + 2 })
+      if (y > 0 && y * s < b.Height && Light(b, x, y, s) > 75) return false;
+    return Light(b, 16.3, (top + end) / 2, s) < 75;
   }
 
   // Mostra e esconde o icone daqui mesmo, pela opacidade: passar pelo Electron atrasa, e mostrar
@@ -239,13 +247,14 @@ public static class Embed {
   // frente dele. Ele mede 82x93 e escurece o fundo da placa, de 39 para 6. A linha logo abaixo da ultima
   // barra nunca fica escura sem ele; bastam tres pontos, porque as letras do menu cobrem alguns.
   // A carta continua visivel e separa o menu de uma cena escura.
+  static bool Card(Bitmap b, double x, double s) { return Near(b, x, 52.5, 2, s, 243, 228, 192); }
   public static bool HasMenu(Bitmap b, double s) {
     int dark = 0;
     for (int at = 94; at <= 195; at++) {
       if (at > 138 && at < 154) continue; // sombra do numero da barra
       if (Dim(b, at, 79, s)) dark++;
     }
-    return dark >= 3 && Near(b, 8.5, 52.5, 2, s, 243, 228, 192); // o outro lado da carta o menu pode cobrir
+    return dark >= 3 && Card(b, 8.5, s); // o outro lado da carta o menu pode cobrir
   }
 
   static int Light(Bitmap b, double x, double y, double s) {
@@ -347,7 +356,9 @@ public static class Embed {
 
   // Janelas do jogo com borda marrom, como a Mailbox, entram pelo canto de baixo da placa. Devolve o canto delas,
   // { x, y }, ou null. So olha pontos que nenhuma moldura cobre: elas tem o mesmo marrom, e o corte ficaria piscando.
+  // Nenhuma cobre a carta. Sem ela, o marrom e do cenario de uma cutscene.
   public static double[] WindowCorner(Bitmap b, double s) {
+    if (!Card(b, 8.5, s) || !Card(b, 15.5, s)) return null;
     double x = 91;
     while (x < 197 && !(Brown(b, x, 79, s) && Brown(b, x, 76, s))) x += 0.5;
     if (x >= 197) return LeftWindow(b, s) ?? LowWindow(b, s);
