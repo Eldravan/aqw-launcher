@@ -304,7 +304,7 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 
 ### Publicar uma versão
 
-1. Aumente a versão no `package.json` e no `package-lock.json`.
+1. Aumente a versão no `package.json`, no `package-lock.json` e nos dois links do instalador no `README.md`: o botão baixa o `.exe` direto, e o nome dele tem a versão. `npm test` confere.
 2. Copie o projeto para uma pasta de caminho curto e rode `npm run dist:win` lá.
 3. Teste o programa gerado com um perfil vazio.
 4. Envie o instalador solto, para a atualização completa. Envie também `dist/win-unpacked/resources/app.asar` com o nome `AQW-Launcher-<versão>-codigo-electron-<versão do Electron>.asar`, para a atualização leve, menos quando `boot.js` ou `light.js` tiverem mudado. Monte também o zip com o instalador, `LEIA-ME.txt` (parta do que está no zip da versão anterior) e `plugins/`. Monte também um zip por plugin, com o nome da pasta (`aceitar-drops.zip`) e os arquivos direto na raiz, para o "Extrair Tudo" do Windows criar a pasta certa. Junte as pastas de todos em `todos-os-plugins.zip`. Os botões do [hub](plugins/README.md) apontam para a versão mais recente, então toda versão precisa ter todos esses zips.

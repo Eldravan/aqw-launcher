@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 318 56" width="318" height="56" role="img" aria-label="Download para Windows">
+  <defs><linearGradient id="r" x2="0" y2="1"><stop stop-color="#4a4a50"/><stop offset="1" stop-color="#1b1b1f"/></linearGradient></defs>
+  <rect x="2" y="2" width="314" height="52" rx="11" fill="url(#r)" stroke="#d8a53a" stroke-width="4"/>
+  <path d="M20 18.500l11-1.700v10.700H20zM33 16.500l14-2.100v13.100H33zM20 29.500h11v10.700l-11-1.700zM33 29.500h14v13.100l-14-2.100z" fill="#fff"/>
+  <text x="180" y="35.500" fill="#fff" font-family="Arial,Helvetica,sans-serif" font-size="20" font-weight="bold" text-anchor="middle">Download para Windows</text>
+</svg>

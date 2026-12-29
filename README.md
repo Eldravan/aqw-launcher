@@ -2,13 +2,19 @@
   <img src="assets/icon.png" width="160" alt="Ícone do Doomgate: guerreira ruiva de capuz">
 </p>
 
-<h1 align="center">Doomgate Launcher</h1>
+<h1 align="center"><img src="assets/titulo.png" width="560" alt="Doomgate Launcher"></h1>
 
-<p align="center">Launcher não oficial de AdventureQuest Worlds com suporte a plugins, para Windows e Linux.<br>Até a versão 1.0.1, ele se chamava AQW Launcher.</p>
+<p align="center">Launcher não oficial de AdventureQuest Worlds com suporte a plugins, para Windows.<br>Até a versão 1.0.1, ele se chamava AQW Launcher.</p>
+
+<p align="center">
+  <a href="https://github.com/Eldravan/aqw-launcher/releases/download/v1.0.16/AQW-Launcher-1.0.16-instalador.exe"><img src="assets/baixar-windows.svg" width="318" alt="Download para Windows"></a>
+  <a href="LINUX.md"><img src="assets/baixar-linux.svg" width="318" alt="Download para Linux"></a>
+</p>
+
+<p align="center"><a href="https://github.com/Eldravan/aqw-launcher/releases/latest">Ver todos os arquivos</a></p>
 
 <p align="center">
   <a href="plugins/README.md"><img src="assets/hub.svg" width="248" alt="Hub de plugins"></a>
-  <a href="https://github.com/Eldravan/aqw-launcher/releases/latest"><img src="assets/baixar-launcher.svg" width="268" alt="Baixar o launcher"></a>
 </p>
 
 <p align="center">No <a href="plugins/README.md"><b>hub de plugins</b></a>, você escolhe e baixa um por um ou todos de uma vez.</p>
@@ -21,7 +27,11 @@ O programa da Artix não vem junto: cada pessoa baixa no [site da Artix](https:/
 
 ## Baixar
 
-**[Baixar para Windows](https://github.com/Eldravan/aqw-launcher/releases/latest)**. O zip tem o instalador, os plugins e um passo a passo. A versão para Linux ainda não foi testada; por enquanto, só dá para gerar pelo código.
+**[Download para Windows](https://github.com/Eldravan/aqw-launcher/releases/download/v1.0.16/AQW-Launcher-1.0.16-instalador.exe)**: baixa direto o instalador. Os plugins você baixa depois, na aba **Hub** do launcher.
+
+**[Ver todos os arquivos](https://github.com/Eldravan/aqw-launcher/releases/latest)**: a lista completa da versão, com o zip, que traz o instalador, os plugins e um passo a passo.
+
+**[Linux](LINUX.md)**: ainda não disponível. A versão para Linux ainda não foi testada; por enquanto, só dá para gerar pelo código.
 
 ## Como usar
 
@@ -56,6 +66,10 @@ O zip do launcher já traz todos. Para baixar só os que quiser, abra o hub:
 | <img src="plugins/esconder-descricao/icon.svg" width="40" alt=""> | [Esconder descrição das skills](plugins/esconder-descricao/README.md) | Tira o quadro branco que aparece no canto quando o mouse passa pela barra de skills. |
 
 No Windows, o jogo fica dentro da janela do launcher. No Linux, ele abre em uma janela separada; deixe o launcher aberto, porque a conexão passa por ele.
+
+## Agradecimentos
+
+Obrigado a quem testou o Doomgate e ajudou a melhorar o launcher: **Proto**, **Akari**, **Aspina** e **João**.
 
 ## Como criar um plugin
 

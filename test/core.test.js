@@ -575,6 +575,12 @@ test('plugins que acompanham o launcher têm README e ícone', () => {
   }
 });
 
+test('o botão de download do README baixa o instalador desta versão', () => {
+  const { version } = require('../package.json');
+  const links = fs.readFileSync(path.join(__dirname, '..', 'README.md'), 'utf8').match(/https:[^\s")]+instalador\.exe/g);
+  assert.deepEqual(links, Array(2).fill(`https://github.com/Eldravan/aqw-launcher/releases/download/v${version}/AQW-Launcher-${version}-instalador.exe`));
+});
+
 test('o exemplo do guia no README funciona', async (t) => {
   const guide = fs.readFileSync(path.join(__dirname, '..', 'README.md'), 'utf8').split('### Exemplo')[1];
   const block = (lang) => guide.match(new RegExp('```' + lang + '\\r?\\n([\\s\\S]*?)```'))[1];
