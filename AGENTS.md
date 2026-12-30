@@ -1,6 +1,6 @@
 # Doomgate: guia para outro agente
 
-Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 1.0.19. A lista completa de funções e eventos fica no [README](README.md).
+Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 1.0.20. A lista completa de funções e eventos fica no [README](README.md).
 
 ## 1. O que é
 
@@ -30,6 +30,7 @@ Motor da Artix  ⇄  Launcher (espelho + ponte)  ⇄  Servidores da Artix
 | `resume.js` | Acerta a contagem de mensagens quando a conexão é retomada |
 | `typing.js` | Windows: percebe `/join` no chat e escreve o nome escolhido com Tab |
 | `suggest.js` | Escolhe os mapas que combinam com o texto |
+| `place.js` | Onde os menus podem ficar sobre o jogo, sem cobrir a placa do personagem |
 | `wiki-items.js` | Procura na AQW Wiki quantos cabem de um item marcado que o jogo ainda não informou |
 | `wiki-maps.js` | Procura na AQW Wiki mapas novos, e raros que voltaram, quando o jogador pede |
 | `plugin-updater.js` | Atualiza pelo GitHub os plugins que o jogador já tem |
@@ -101,7 +102,7 @@ O jogo abre um quadro branco com o mouse em cima de uma skill. A opção **Disab
 
 ### Menu de um plugin sobre o jogo
 
-Um plugin com a permissão `panel` manda título e linhas de texto (`cleanPanel`, em `plugins.js`), e `main.js` mostra o menu em uma janela do tamanho exato dele, para não tirar cliques do jogo. Cada plugin tem a sua (`panels`), e as que o jogador ainda não arrastou ficam em coluna (`placePanels`). As medidas ficam em `PANEL`, em `main.js`, e em `style.css`: mude os dois juntos. Ele aparece junto do retrato. Recolhido ou não (`panelClosed`; recolhido, fica só o ícone do plugin), preso ou não (`panelPinned`) e o lugar para onde o jogador o arrastou (`panelAt`) ficam guardados no perfil, assim como o máximo de cada item (`stacks`), porque o jogo só o informa quando o item aparece. Antes disso, `wiki-items.js` lê "Stacks up to 99" na página do item na wiki; sem número, só cabe um. O do jogo sempre vale mais.
+Um plugin com a permissão `panel` manda título e linhas de texto (`cleanPanel`, em `plugins.js`), e `main.js` mostra o menu em uma janela do tamanho exato dele, para não tirar cliques do jogo. Cada plugin tem a sua (`panels`), e as que o jogador ainda não arrastou ficam em coluna (`placePanels`). As medidas ficam em `PANEL`, em `main.js`, e em `style.css`: mude os dois juntos. Nem os menus nem o botão flutuante podem ficar em cima da placa do personagem (`PLATE`, em `place.js`): arrastados para lá, param na borda, e um lugar guardado em cima dela vai para a borda mais perto. Ele aparece junto do retrato. Recolhido ou não (`panelClosed`; recolhido, fica só o ícone do plugin), preso ou não (`panelPinned`) e o lugar para onde o jogador o arrastou (`panelAt`) ficam guardados no perfil, assim como o máximo de cada item (`stacks`), porque o jogo só o informa quando o item aparece. Antes disso, `wiki-items.js` lê "Stacks up to 99" na página do item na wiki; sem número, só cabe um. O do jogo sempre vale mais.
 
 Com a permissão `window`, o plugin manda abas com cartões (`cleanPage`, em `plugins.js`). O ícone dele fica sobre o jogo, em uma janela igual à dos menus, sempre recolhida, e abre `page.html`. Ela e a janela de plugins nunca ficam abertas juntas, porque `embed.js` só conhece uma janela que pode cobrir a placa (`cover`).
 
@@ -388,6 +389,10 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 - Testar o botão **Atualizar** com uma versão publicada e o jogo aberto. Ele já funcionou com um programa de teste e um servidor local.
 
 ## 8. Histórico
+
+**1.0.20**
+- O botão flutuante e o Olho no Estoque não ficam mais em cima da placa do personagem: param na borda dela. A barrinha aberta também não a cobre.
+- Conferido no jogo.
 
 **1.0.19**
 - Dois plugins novos: Guia de Encantamentos, com o que cada encantamento Awe, Forge e da Darkness Shop faz, quando ativa e como conseguir, e Guia de Poções, com elixires, tônicos, poções e scrolls: onde comprar, o que misturar, onde achar os ingredientes e as runas do craft. Abrem pelo botão flutuante; sem ele, cada um tem o seu botão sobre o jogo.

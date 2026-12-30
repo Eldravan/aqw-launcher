@@ -13,6 +13,7 @@ const { Mirror } = require('./mirror');
 const { LoginArt } = require('./login-art');
 const { titleScreen } = require('./title');
 const { TRAY, PluginManager } = require('./plugins');
+const { PLATE, inside, offPlate, plateSide, trayPlace } = require('./place');
 const { createQuestLog } = require('./quest-log');
 const { Suggester } = require('./suggest');
 const { createTyping } = require('./typing');
@@ -636,7 +637,6 @@ app.whenReady().then(async () => {
     const scale = Math.min(width / 960, height / 550);
     return { scale, x: x + (width - 960 * scale) / 2, y: y + (height - 550 * scale) / 2 };
   };
-  const inside = (value, max) => Math.min(Math.max(value, 0), max);
   let grab = null; // enquanto o jogador arrasta um menu
   // A janela tem sempre o tamanho do menu aberto. Recolhido, só o canto do ícone existe para o mouse e para a tela (setShape):
   // assim a animação é só da página, sem mudar a janela de tamanho no meio. `skip` é onde o ícone começa, dentro dela.
@@ -646,9 +646,7 @@ app.whenReady().then(async () => {
     const { button, bar, edge, cell, end } = TRAY_BOX;
     const gap = (bar - button) / 2;
     const h = bar + (look.tray.length + 1) * cell + end; // mais um: a engrenagem
-    const up = y - gap + h > 550 && y > 275;
-    const by = up ? h - gap - button : gap;
-    const start = inside(y - by, 550 - h);
+    const { up, by, start } = trayPlace({ y, right }, { h, gap, button });
     const [seenW, seenH, side] = look.open ? [bar, h, 0] : [button, button, gap];
     return { h, seenW, seenH, small: button, skip: right ? PANEL.width - side - seenW : side, skipY: look.open ? 0 : by, by, up, right,
       left: right ? 960 - edge - side - seenW : edge + side, top: look.open ? start : start + by };
@@ -657,8 +655,9 @@ app.whenReady().then(async () => {
     if (look.tray) return trayBox(look, at);
     const h = Math.max(PANEL.closed, PANEL.head + Math.min(PANEL.rows, look.rows.length) * PANEL.row + PANEL.end);
     const [seenW, seenH] = look.open ? [PANEL.width, h] : [PANEL.closed, PANEL.closed];
+    const spot = offPlate({ left: inside(at.right ? at.x - seenW : at.x, 960 - seenW), top: inside(at.y, 550 - seenH) });
     return { h, seenW, seenH, small: PANEL.closed, skipY: 0, skip: at.right && !look.open ? PANEL.width - PANEL.closed : 0, right: at.right, // na metade direita, vale a borda direita: a setinha não sai do lugar
-      left: inside(at.right ? at.x - seenW : at.x, 960 - seenW), top: inside(at.y, 550 - seenH) };
+      ...spot };
   };
   // Os que o jogador ainda não arrastou ficam um embaixo do outro; o que não couber vai para o lado.
   const placePanels = (looks) => {
@@ -691,11 +690,12 @@ app.whenReady().then(async () => {
       one.glide = null;
       if (glide && !stillWindows()) { // solto no meio da tela, desliza até o lado
         const start = Date.now();
+        const around = box.left < PLATE.width && glide.left >= PLATE.width && glide.top < PLATE.height; // ao lado da placa: primeiro desce, para não passar por cima dela
         const step = () => {
           if (window.isDestroyed()) { clearInterval(one.gliding); return; }
           const part = Math.min(1, (Date.now() - start) / 220);
-          const rest = (1 - part) ** 3;
-          put(box.left + (glide.left - box.left) * rest, box.top + (glide.top - box.top) * rest);
+          const rest = (from, to) => (1 - Math.min(1, Math.max(0, (part - from) / (to - from)))) ** 3;
+          put(box.left + (glide.left - box.left) * rest(around ? 0.4 : 0, 1), box.top + (glide.top - box.top) * rest(0, around ? 0.4 : 1));
           if (part === 1) clearInterval(one.gliding);
         };
         one.gliding = setInterval(step, 12);
@@ -746,14 +746,15 @@ app.whenReady().then(async () => {
     clearInterval(one.gliding);
     const { window } = one;
     const [from, start, box] = [screen.getCursorScreenPoint(), window.getBounds(), placePanels(looks)[looks.indexOf(look)]];
-    grab = { one, moved: false, sticks: Boolean(look.tray), seenW: box.seenW, timer: setInterval(() => {
+    grab = { one, moved: false, side: null, sticks: Boolean(look.tray), seenW: box.seenW, timer: setInterval(() => {
       const now = screen.getCursorScreenPoint();
       if (window.isDestroyed()) { clearInterval(grab.timer); grab = null; return; }
       if (Math.hypot(now.x - from.x, now.y - from.y) > 4) grab.moved = true;
       if (!grab.moved) return;
       const { scale, x, y } = stage();
-      grab.left = inside((start.x + now.x - from.x - x) / scale + box.skip, 960 - box.seenW);
-      grab.top = inside((start.y + now.y - from.y - y) / scale + box.skipY, 550 - box.seenH);
+      const free = { left: inside((start.x + now.x - from.x - x) / scale + box.skip, 960 - box.seenW), top: inside((start.y + now.y - from.y - y) / scale + box.skipY, 550 - box.seenH) };
+      grab.side = plateSide(free, grab.side);
+      Object.assign(grab, offPlate(free, grab.side)); // para na borda da placa do personagem
       window.setBounds({ ...start, x: Math.round(x + (grab.left - box.skip) * scale), y: Math.round(y + (grab.top - box.skipY) * scale) });
     }, 12) };
   });

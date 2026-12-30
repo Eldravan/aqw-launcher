@@ -15,6 +15,7 @@ const { Mirror } = require('../src/mirror');
 const { PluginManager, readManifest } = require('../src/plugins');
 const { Suggester } = require('../src/suggest');
 const { WikiMaps } = require('../src/wiki-maps');
+const { PLATE, offPlate, plateSide, trayPlace } = require('../src/place');
 
 const zip = (files) => { // o mínimo do formato, com e sem compactação
   const [parts, index] = [[], []];
@@ -1860,5 +1861,31 @@ test('idioma: as páginas em inglês existem, e os links para arquivos daqui fun
       assert.ok(fs.existsSync(path.join(path.dirname(page), decodeURIComponent(link.split('#')[0]))), `${path.relative(root, page)}: ${link}`);
     }
     if (path.basename(page) === 'README.md') assert.match(text, /README\.en\.md/, page);
+  }
+});
+
+test('lugar dos menus: nenhum cobre a placa do personagem', () => {
+  const covers = ({ left, top }) => left < PLATE.width && top < PLATE.height;
+  for (let left = 0; left <= 928; left += 4) for (let top = 0; top <= 518; top += 4) {
+    const at = offPlate({ left, top });
+    assert.ok(!covers(at), `${left},${top}`);
+    if (!covers({ left, top })) assert.deepEqual(at, { left, top }); // fora da placa, fica onde o jogador pôs
+  }
+  // Arrastando: encosta na borda e não pula para o outro lado enquanto o mouse segue por cima da placa.
+  let side = null;
+  const drag = (left, top) => { side = plateSide({ left, top }, side); return offPlate({ left, top }, side); };
+  assert.deepEqual(drag(50, 200), { left: 50, top: 200 });
+  assert.deepEqual(drag(50, 90), { left: 50, top: 104 });
+  assert.deepEqual(drag(200, 5), { left: 200, top: 104 });
+  assert.deepEqual(drag(230, 20), { left: 230, top: 20 });
+  assert.deepEqual(drag(100, 90), { left: 216, top: 90 });
+  // O botão flutuante e a barrinha, com 1 a 9 ícones, em qualquer altura.
+  const [gap, button] = [3, 34];
+  for (let count = 1; count <= 9; count++) for (let y = 0; y <= 516; y++) for (const right of [false, true]) {
+    const h = 40 + (count + 1) * 35 + 8;
+    const { by, start, up } = trayPlace({ y, right }, { h, gap, button });
+    assert.ok(start >= (right ? 0 : PLATE.height - gap) && start + h <= 550, `${count} ícones em ${y}`);
+    assert.equal(by, up ? h - gap - button : gap);
+    if (y >= PLATE.height && y + h <= 550) assert.equal(start + by, y); // com espaço, não sai do lugar
   }
 });
