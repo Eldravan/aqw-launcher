@@ -13,7 +13,7 @@ const { Mirror } = require('./mirror');
 const { LoginArt } = require('./login-art');
 const { titleScreen } = require('./title');
 const { TRAY, PluginManager } = require('./plugins');
-const { PLATE, inside, offPlate, plateSide, trayPlace } = require('./place');
+const { PLATE, inside, offPlate, plateSide, trayPlace, menuSize, gameSize } = require('./place');
 const { createQuestLog } = require('./quest-log');
 const { Suggester } = require('./suggest');
 const { createTyping } = require('./typing');
@@ -499,9 +499,20 @@ app.whenReady().then(async () => {
     sandbox: true, contextIsolation: true, nodeIntegration: false,
   };
   win = new BrowserWindow({
-    width: 1138, height: 652, minWidth: 560, minHeight: 380, // a proporção do jogo
+    ...gameSize(screen.getPrimaryDisplay().workArea), minWidth: 560, minHeight: 380, // a proporção do jogo
     useContentSize: true, backgroundColor: '#000000', title: 'Doomgate', icon: ICON, show: false,
     webPreferences: uiPreferences,
+  });
+  // Solto em um monitor menor do que ele, o launcher encolhe para caber.
+  win.on('moved', () => {
+    if (win.isMaximized() || win.isFullScreen()) return;
+    const { width, height } = win.getBounds();
+    const { workArea } = screen.getDisplayMatching(win.getBounds());
+    if (width <= workArea.width && height <= workArea.height) return;
+    const size = gameSize(workArea);
+    win.setContentSize(size.width, size.height);
+    const now = win.getBounds();
+    win.setPosition(inside(now.x - workArea.x, workArea.width - now.width) + workArea.x, inside(now.y - workArea.y, workArea.height - now.height) + workArea.y);
   });
   lockDown(win.webContents);
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -515,9 +526,10 @@ app.whenReady().then(async () => {
   /** Janela com a moldura dourada, no meio do launcher. Nasce escondida: quem a abre é showWindow. */
   const openWindow = (file, wide, tall, title) => {
     const middle = () => {
-      const near = win.getBounds();
-      const { workArea } = screen.getDisplayMatching(near);
-      const [width, height] = [Math.min(wide, workArea.width), Math.min(tall, workArea.height)];
+      const { workArea } = screen.getDisplayMatching(win.getBounds());
+      const { scale, x, y } = stage();
+      const near = { x, y, width: 960 * scale, height: 550 * scale }; // o jogo, sem as faixas pretas
+      const { width, height } = menuSize({ wide, tall }, workArea, near);
       const inside = (at, size, start, room) => Math.round(Math.max(start, Math.min(at, start + room - size)));
       return { width, height, x: inside(near.x + (near.width - width) / 2, width, workArea.x, workArea.width), y: inside(near.y + (near.height - height) / 2, height, workArea.y, workArea.height) };
     };
@@ -528,7 +540,15 @@ app.whenReady().then(async () => {
     });
     window.ready = false; // já desenhada
     window.wanted = false; // pedida antes de ficar pronta
-    window.place = () => { window.place = null; window.setBounds(middle()); }; // feita antes do uso: o launcher pode ter mudado de lugar
+    // Feita antes do uso: o launcher pode ter mudado de lugar. Depois, só sai de onde o jogador a deixou se o monitor ou o tamanho do jogo mudar.
+    let placed = '';
+    window.place = () => {
+      const { x, y, width, height } = screen.getDisplayMatching(win.getBounds()).workArea;
+      const area = [x, y, width, height, stage().scale.toFixed(3)].join();
+      if (area === placed) return;
+      placed = area;
+      window.setBounds(middle());
+    };
     lockDown(window.webContents);
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     window.fade = new Fade(window, { still: stillWindows });
@@ -540,10 +560,17 @@ app.whenReady().then(async () => {
     window.loadURL(`launcher://app/${file}`);
     return window;
   };
+  let fitting = 0;
+  const fitMenus = () => { // mudou o tamanho do launcher, a resolução ou a escala do Windows
+    clearTimeout(fitting);
+    fitting = setTimeout(() => { if (win && !win.isDestroyed() && !win.isMinimized()) for (const window of [manager, page]) if (window?.fade.open) window.place(); }, 150);
+  };
+  screen.on('display-metrics-changed', fitMenus);
+  for (const event of ['resize', 'moved']) win.on(event, fitMenus);
   const showWindow = (window) => {
     window.wanted = !window.ready;
     if (window.wanted) return;
-    window.place?.();
+    window.place();
     window.fade.show();
     window.focus();
   };

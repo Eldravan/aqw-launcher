@@ -8,6 +8,13 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
+/** Em uma tela pequena, main.js abre o menu menor que data-size, e o conteúdo encolhe junto, até 80%. */
+function fit() {
+  const [wide, tall] = document.body.dataset.size.split(' ');
+  document.body.style.setProperty('--z', Math.max(0.8, Math.min(1, innerWidth / wide, innerHeight / tall)));
+}
+if (document.body.dataset.size) { addEventListener('resize', fit); fit(); }
+
 /** Moldura da placa do personagem, com o recorte das peças do jogo. */
 const plateView = (src) => el('div', { className: 'plate-box' }, el('div', { className: 'plate' }, el('img', { src, alt: '' })));
 

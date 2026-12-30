@@ -1889,3 +1889,27 @@ test('lugar dos menus: nenhum cobre a placa do personagem', () => {
     if (y >= PLATE.height && y + h <= 550) assert.equal(start + by, y); // com espaço, não sai do lugar
   }
 });
+
+test('menus em telas menores: cabem com folga, e o conteúdo não encolhe além de 80%', () => {
+  const { menuSize, gameSize } = require('../src/place');
+  for (const base of [{ wide: 780, tall: 580 }, { wide: 1020, tall: 620 }]) {
+    assert.deepEqual(menuSize(base, { width: 1920, height: 1032 }), { width: base.wide, height: base.tall });
+    assert.deepEqual(menuSize(base, { width: 1280, height: 672 }), { width: base.wide, height: base.tall }); // 1080p com o Windows em 150%
+    for (const [width, height] of [[1366, 720], [1093, 566], [1024, 720], [911, 464], [853, 432], [800, 552]]) {
+      const size = menuSize(base, { width, height });
+      assert.ok(size.width <= width * 0.94 + 1 && size.height <= height * 0.94 + 1, `${base.wide} em ${width}x${height}`);
+      assert.ok(size.width >= Math.min(base.wide * 0.8, width * 0.94) - 1);
+    }
+  }
+  const old = { width: 819, height: 614 }; // monitor 4:3, com faixas pretas em cima e embaixo do jogo
+  const game = { width: 819, height: 469 };
+  for (const base of [{ wide: 780, tall: 580 }, { wide: 1020, tall: 620 }]) {
+    const size = menuSize(base, old, game);
+    assert.ok(size.width <= game.width && size.height <= game.height);
+    assert.deepEqual(menuSize(base, { width: 1920, height: 1032 }, { width: 560, height: 321 }), { width: 620, height: 400 }); // launcher pequeno em um monitor grande
+  }
+  assert.deepEqual(gameSize({ width: 1920, height: 1032 }), { width: 1138, height: 652 });
+  const small = gameSize({ width: 1093, height: 566 });
+  assert.ok(small.width + 16 <= 1093 && small.height + 39 <= 566);
+  assert.ok(Math.abs(small.width / small.height - 1138 / 652) < 0.01);
+});

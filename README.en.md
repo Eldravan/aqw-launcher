@@ -9,7 +9,7 @@
 <p align="center">Unofficial AdventureQuest Worlds launcher with plugin support, for Windows.<br>Up to version 1.0.1, it was called AQW Launcher.</p>
 
 <p align="center">
-  <a href="https://github.com/Eldravan/aqw-launcher/releases/download/v1.0.21/AQW-Launcher-1.0.21-instalador.exe"><img src="assets/en/download-windows.svg" width="318" alt="Download for Windows"></a>
+  <a href="https://github.com/Eldravan/aqw-launcher/releases/download/v1.0.22/AQW-Launcher-1.0.22-instalador.exe"><img src="assets/en/download-windows.svg" width="318" alt="Download for Windows"></a>
   <a href="LINUX.en.md"><img src="assets/en/download-linux.svg" width="318" alt="Download for Linux"></a>
 </p>
 
@@ -35,7 +35,7 @@ The Artix program is not included: each person downloads it from the [Artix webs
 
 ## Download
 
-**[Download for Windows](https://github.com/Eldravan/aqw-launcher/releases/download/v1.0.21/AQW-Launcher-1.0.21-instalador.exe)**: downloads the installer directly. You get the plugins later, in the launcher's **Hub** tab.
+**[Download for Windows](https://github.com/Eldravan/aqw-launcher/releases/download/v1.0.22/AQW-Launcher-1.0.22-instalador.exe)**: downloads the installer directly. You get the plugins later, in the launcher's **Hub** tab.
 
 **[See all files](https://github.com/Eldravan/aqw-launcher/releases/latest)**: the full list for this version, with the zip that has the installer, the plugins and a step-by-step guide.
 

@@ -26,4 +26,19 @@ function trayPlace({ y, right }, { h, gap, button }) {
   return { up, by, start: Math.max(Math.min(at - by, floor), 0, Math.min(least, floor)) }; // só com ícones demais para a tela ela passa da placa
 }
 
-module.exports = { PLATE, inside, plateSide, offPlate, trayPlace };
+/** O tamanho de um menu com janela própria: cabe no palco do jogo, com folga e sem tocar nas faixas pretas em volta. O conteúdo
+ *  encolhe junto (fit, em ui/common.js) até 80%, para dar para ler; daí em diante, só a janela diminui, e ela rola. Com o launcher
+ *  pequeno demais para um menu, ele passa do palco, mas nunca do monitor (`area`). */
+function menuSize({ wide, tall }, area, stage = area) {
+  const [w, h] = [Math.min(Math.max(stage.width * 0.94, 620), area.width * 0.94), Math.min(Math.max(stage.height * 0.94, 400), area.height * 0.94)];
+  const scale = Math.max(0.8, Math.min(1, w / wide, h / tall));
+  return { width: Math.round(Math.min(wide * scale, w)), height: Math.round(Math.min(tall * scale, h)) };
+}
+
+/** O tamanho do palco em que o launcher abre: 1138x652, ou o que couber na tela com a barra de título e as bordas. */
+function gameSize(area) {
+  const scale = Math.min(1, (area.width - 16) / 1138, (area.height - 39) / 652);
+  return { width: Math.floor(1138 * scale), height: Math.floor(652 * scale) };
+}
+
+module.exports = { PLATE, menuSize, gameSize, inside, plateSide, offPlate, trayPlace };

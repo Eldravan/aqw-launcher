@@ -48,7 +48,7 @@ textarea, input[type=text], input[type=number], input[type=search] { border:1px 
 
 /* Janela de plugins */
 .manager { background:none; padding:8px 8px 0 0; }
-.window { height:calc(100vh - 8px); display:flex; flex-direction:column; padding:16px 26px 20px; }
+.window { zoom:var(--z, 1); height:calc((100vh - 8px) / var(--z, 1)); display:flex; flex-direction:column; padding:16px 26px 20px; }
 .window header { margin:-12px -20px 0; padding:14px 0 10px; -webkit-app-region:drag; }
 #close { position:absolute; z-index:2; top:-8px; right:-8px; width:42px; height:42px; padding:0; border:0; border-radius:50%; background:url(art/close.svg) center / contain; -webkit-app-region:no-drag; }
 #close:hover { filter:brightness(1.2); }

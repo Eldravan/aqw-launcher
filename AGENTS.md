@@ -1,6 +1,6 @@
 # Doomgate: guia para outro agente
 
-Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 1.0.21. A lista completa de funções e eventos fica no [README](README.md).
+Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 1.0.22. A lista completa de funções e eventos fica no [README](README.md).
 
 ## 1. O que é
 
@@ -71,6 +71,8 @@ Os dois botões abrem a mesma janela de plugins. Quando cada um aparece:
 O jogo não avisa em que tela está. `main.js` sabe se a conta está conectada (`view` é `login` ou `jogo`), e `embed.js` procura na tela as cores fixas do painel de login (`Login`) ou do retrato (`Portrait`), algumas vezes por segundo. Só olha com o jogo ou o launcher na frente. Se a Artix mudar uma dessas telas, ajuste os pontos ali.
 
 O palco do jogo mede 960x550 e fica centralizado. As posições usam essas medidas e a escala `min(largura / 960, altura / 550)`, para valer em qualquer tamanho e em tela cheia. O tamanho dos botões vem de `main.js` e a posição, de `embed.js`: mude os dois juntos.
+
+**Telas menores:** os menus com janela própria (plugins e guias) têm uma medida base em `openWindow`, a mesma de `data-size` no HTML. `menuSize`, em `src/place.js`, reduz a janela para caber no palco do jogo com folga, sem tocar nas faixas pretas de um monitor 4:3, e `fit`, em `ui/common.js`, encolhe o conteúdo junto, até 80%. O zoom é só por CSS: o do Electron vale para todas as janelas do mesmo endereço e mudaria os menus sobre o jogo. Para testar sem outro monitor, abra com `--force-device-scale-factor`: em uma tela 1080p, 1.4 imita 1366x768, e 1.757, a mesma com o Windows em 125%.
 
 Na aba Plugins, o botão das duas setinhas (`rescan`) só lê a pasta de novo. Ele não baixa nada.
 
@@ -389,6 +391,12 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 - Testar o botão **Atualizar** com uma versão publicada e o jogo aberto. Ele já funcionou com um programa de teste e um servidor local.
 
 ## 8. Histórico
+
+**1.0.22**
+
+- Menus em monitores menores: a janela de plugins e os guias cabem no palco do jogo, sem tocar nas faixas pretas (`menuSize`), e o conteúdo encolhe até 80% (`fit`).
+- O launcher abre em um tamanho que cabe no monitor e encolhe ao ser solto em um menor (`gameSize`). Com um menu aberto, mudar o tamanho do launcher ajusta o menu junto (`fitMenus`).
+- **Ao testar:** um menu coberto por outra janela conta à página o tamanho antigo (`outerWidth`). Meça pela janela do Windows.
 
 **1.0.21**
 
