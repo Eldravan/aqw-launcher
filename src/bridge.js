@@ -20,10 +20,11 @@ const JITTER = { min: 100, max: 1000 };
 const jitter = () => JITTER.min + Math.floor(Math.random() ** 2 * (JITTER.max - JITTER.min + 1));
 
 class Bridge extends EventEmitter {
-  constructor(state, { allowHost = (host) => ALLOWED_HOST.test(host) } = {}) {
+  constructor(state, { allowHost = (host) => ALLOWED_HOST.test(host), text = null } = {}) {
     super();
     this.state = state;
     this.allowHost = allowHost;
+    this.text = text; // Translation: troca o texto das quests antes de entregar ao jogo
     this.ledger = new ResumeLedger();
     this.current = null; // conexão ativa com o jogo
     this.nextAt = {};
@@ -87,7 +88,7 @@ class Bridge extends EventEmitter {
         const text = raw.toString('utf8');
         const control = text[0] === '~';
         // O jogo recebe primeiro; só depois os plugins ficam sabendo.
-        if (!game.destroyed) game.write(control ? frame(this.ledger.fromServer(text)) : Buffer.concat([raw, Buffer.from([0])]));
+        if (!game.destroyed) game.write(control ? frame(this.ledger.fromServer(text)) : this.#translate(text) ?? Buffer.concat([raw, Buffer.from([0])]));
         if (control && text[1] === 'R') this.#observe(() => this.state.remind()); // conexão retomada
         if (!control) this.#observe(() => { const msg = parseServer(text); if (msg) this.#server(msg); });
       }
@@ -101,6 +102,15 @@ class Bridge extends EventEmitter {
     game.on('error', () => {});
     tcp.on('close', drop);
     game.on('close', drop);
+  }
+
+  /** A mensagem com a tradução, ou null para entregar a original. Os plugins continuam vendo a original. */
+  #translate(text) {
+    if (!this.text?.on || !/^(Z|\{.*"cmd":"[^"]*(apop|getQuests))/is.test(text)) return null;
+    try {
+      const msg = parseServer(text);
+      return this.text.wants(msg) ? frame(this.text.message(text, msg)) : null;
+    } catch (error) { this.emit('problem', `Tradução: ${error.message}`); return null; }
   }
 
   /** Pedido feito pelo jogador, no jogo. */

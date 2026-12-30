@@ -11,9 +11,9 @@ const MAX_BODY = 5 * 1024 * 1024;
 const LOCAL_HEADERS = /^(host|connection|keep-alive|proxy-.*|te|trailer|transfer-encoding|upgrade|expect|content-length|accept-encoding|origin|referer|cookie|sec-.*|if-.*|range)$/;
 
 class Mirror extends EventEmitter {
-  constructor({ bridge, fetch, title }) {
+  constructor({ bridge, fetch, title, text = null }) {
     super();
-    Object.assign(this, { bridge, fetch, title });
+    Object.assign(this, { bridge, fetch, title, text });
   }
 
   listen() {
@@ -60,8 +60,10 @@ class Mirror extends EventEmitter {
       method: req.method, headers, body: size ? Buffer.concat(chunks) : undefined, credentials: 'include',
     });
     let body = Buffer.from(await upstream.arrayBuffer());
+    const original = body;
     if (upstream.ok) body = await this.#rewrite(url.pathname, body);
     const out = { 'content-length': body.length };
+    if (this.text?.on && body !== original) out['cache-control'] = 'no-store'; // com o plugin desligado, volta o original
     for (const name of ['content-type', 'last-modified']) if (upstream.headers.get(name)) out[name] = upstream.headers.get(name);
     res.writeHead(upstream.status, out);
     res.end(req.method === 'HEAD' ? undefined : body);
@@ -70,11 +72,15 @@ class Mirror extends EventEmitter {
   async #rewrite(pathname, body) {
     if (/^\/game\/gamefiles\/game[^/]*\.swf$/i.test(pathname)) {
       this.emit('game-loading');
+      if (this.text?.wanted()) try { this.text.learnFonts(body); } catch (error) { this.emit('problem', `Fontes do jogo: ${error.message}`); }
       return body;
     }
     // O fundo do login é nosso. O pedido à Artix continua o mesmo; só o que chega ao jogo muda.
     if (this.title && /^\/game\/gamefiles\/title\/[^/]+\.swf$/i.test(pathname)) {
       try { return this.title() ?? body; } catch (error) { this.emit('problem', `Fundo do login: ${error.message}`); return body; }
+    }
+    if (this.text?.on && /^\/game\/gamefiles\/maps\/.+\.swf$/i.test(pathname)) {
+      try { return this.text.file(pathname, body) ?? body; } catch (error) { this.emit('problem', `Tradução de ${pathname.split('/').pop()}: ${error.message}`); return body; }
     }
     if (pathname === '/game/api/char/bank') {
       // Só anota no PC o que há no banco. Não faz pedido nenhum, e a resposta segue igual para o jogo.

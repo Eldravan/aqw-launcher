@@ -9,7 +9,7 @@
 <p align="center">Unofficial AdventureQuest Worlds launcher with plugin support, for Windows.<br>Up to version 1.0.1, it was called AQW Launcher.</p>
 
 <p align="center">
-  <a href="https://github.com/Eldravan/aqw-launcher/releases/download/v1.0.22/AQW-Launcher-1.0.22-instalador.exe"><img src="assets/en/download-windows.svg" width="318" alt="Download for Windows"></a>
+  <a href="https://github.com/Eldravan/aqw-launcher/releases/download/v1.0.23/AQW-Launcher-1.0.23-instalador.exe"><img src="assets/en/download-windows.svg" width="318" alt="Download for Windows"></a>
   <a href="LINUX.en.md"><img src="assets/en/download-linux.svg" width="318" alt="Download for Linux"></a>
 </p>
 
@@ -35,7 +35,7 @@ The Artix program is not included: each person downloads it from the [Artix webs
 
 ## Download
 
-**[Download for Windows](https://github.com/Eldravan/aqw-launcher/releases/download/v1.0.22/AQW-Launcher-1.0.22-instalador.exe)**: downloads the installer directly. You get the plugins later, in the launcher's **Hub** tab.
+**[Download for Windows](https://github.com/Eldravan/aqw-launcher/releases/download/v1.0.23/AQW-Launcher-1.0.23-instalador.exe)**: downloads the installer directly. You get the plugins later, in the launcher's **Hub** tab.
 
 **[See all files](https://github.com/Eldravan/aqw-launcher/releases/latest)**: the full list for this version, with the zip that has the installer, the plugins and a step-by-step guide.
 
@@ -79,6 +79,7 @@ The launcher zip already has all of them. To download only the ones you want, op
 | <img src="plugins/encantamentos/icon.svg" width="40" alt=""> | [Enhancement Guide](plugins/encantamentos/README.en.md) | A button over the game that opens a window with what each Awe, Forge and Darkness enhancement does, its stats and how to get it. |
 | <img src="plugins/pocoes/icon.svg" width="40" alt=""> | [Potion Guide](plugins/pocoes/README.en.md) | A button over the game that opens a window with what the best elixirs, tonics, potions and scrolls do, where to buy them and what to mix to make them. |
 | <img src="plugins/esconder-descricao/icon.svg" width="40" alt=""> | [Hide Skill Descriptions](plugins/esconder-descricao/README.en.md) | Removes the white box that shows up in the corner when the mouse is over the skill bar. |
+| <img src="plugins/traducao-beta/icon.svg" width="40" alt=""> | [BETA - PT-BR Translation](plugins/traducao-beta/README.en.md) | **Test version. RISK OF BAN.** Shows only the tutorial (`/join oaklore`) in Brazilian Portuguese. |
 
 On Windows, the game runs inside the launcher window. On Linux, it opens in a separate window; keep the launcher open, because the connection goes through it.
 
@@ -167,7 +168,7 @@ Check the result in the game before sharing: the AI can make mistakes.
 | `main` | Code file (required). It is a JavaScript module and can use `await` directly |
 | `description` | What it does, in one or two sentences |
 | `author`, `version` | Who made it and the version |
-| `permissions` | What it can use: `drops`, `quests`, `chat`, `maps`, `nameplate`, `skills`, `items`, `panel` and `window`. Ask only for what you need; the player sees the list |
+| `permissions` | What it can use: `drops`, `quests`, `chat`, `maps`, `nameplate`, `skills`, `items`, `panel`, `window` and `translate`. Ask only for what you need; the player sees the list |
 | `settings` | The settings the player can change |
 | `en` | Optional: the same texts in English, for a plugin written in Portuguese. See [Two languages](#two-languages) |
 
@@ -220,6 +221,7 @@ The launcher runs in Portuguese and English, and your plugin can too. It is opti
 | `aqw.nameplate.show(image, effects)` | `nameplate` | Puts a frame on the character's nameplate: a transparent SVG or PNG from the plugin's folder, up to 1 MB. It takes the 215x104 corner of the game stage, which is 960x550; use the same proportion. Returns `false` if it cannot be shown on this computer. `effects` is optional: a list of up to 12, like `{ type: 'pulse', x, y, size, color }`. The types are `pulse` (a point that lights up and fades), `shine` (a reflection that runs across the frame, without `x` and `y`), `embers` (embers that rise, only above the nameplate), `glow` (the parts of the drawing that already have the given color, such as runes, light up one after another; only uses `color`) and `flame` (a flame that starts at the point and rises `size`, leaning to the side given by `lean`, from -1 to 1). Colors are written like `#ff8a1e`. Needs Doomgate 1.0.8, and `glow` and `flame` need 1.0.14: before that, they are ignored. An animated PNG (APNG) with a name ending in `-animada.png` plays its own frames from Doomgate 1.0.15; before that, it stays on the first one |
 | `aqw.nameplate.hide()` | `nameplate` | Removes the frame |
 | `aqw.skills.hideTips(hide)` | `skills` | With `true`, or nothing, the description does not open when the mouse is over the skill bar; with `false`, it comes back. Returns `false` if it cannot be done on this computer. Needs Doomgate 1.0.10 |
+| `aqw.translate.start({ quests, scenes })` | `translate` | Replaces game texts with the ones in `textos.json`, in the plugin folder: `{ maps, texts: { original: translation }, figures }`. Only one plugin at a time; returns `false` if another one is already translating. Still a test, it may change. Needs Doomgate 1.0.23 |
 | `aqw.items.count([names])` | `items` | How many the player has of each item: `[{ name, qty, max, banked }]`, in the same order. `qty` already includes the bank, which is only known after the player opens it; `banked` is the bank part. `max` is what the game said; before that, the one from the AQW Wiki, or `null`. Temporary items do not count. Needs Doomgate 1.0.16 |
 | `aqw.items.update([names])` | `items` | Looks up the maximum of these items on the AQW Wiki again. Returns `{ missing, failed }`: the names it does not have and how many could not be asked. Needs Doomgate 1.0.16 |
 | `aqw.panel.show({ title, rows })` | `panel` | Shows a menu over the game, which the player can collapse, expand, drag and pin. Collapsed, only the plugin's icon stays. Each row is `{ text, value, full, empty }`: `full` makes the value green, and `empty`, red. Call it again to change it. Returns `false` if it cannot be done on this computer. Needs Doomgate 1.0.16. From 1.0.19, each plugin has its own menu; before that, only one showed at a time |

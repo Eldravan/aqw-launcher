@@ -18,6 +18,7 @@ const PERMISSIONS = {
   items: 'Ver quantos itens você tem',
   panel: 'Mostrar um menu sobre o jogo',
   window: 'Abrir uma janela de texto com um botão sobre o jogo',
+  translate: 'Trocar os textos do jogo pela tradução',
 };
 const EVENT_PERMISSION = {
   drop: 'drops', 'drop:result': 'drops', 'drop:free': 'drops',
@@ -211,6 +212,8 @@ class PluginManager extends EventEmitter {
     this.suggested = new Map(); // id do plugin -> mapas para sugerir no /join
     this.skillTips = false; // main.js liga quando dá para esconder a descrição das skills
     this.tipless = new Set(); // plugins que a escondem
+    this.text = null; // main.js põe a Translation aqui
+    this.translating = null; // o plugin que está traduzindo
     this.plates = new Map(); // id do plugin -> { image, effects } da moldura da placa
     this.panels = new Map(); // id do plugin -> { title, rows } do menu sobre o jogo
     this.pages = new Map(); // id do plugin -> { title, tabs } da janela dele, com um botão sobre o jogo
@@ -256,6 +259,9 @@ class PluginManager extends EventEmitter {
     this.#read(id);
     this.emit('change');
   }
+
+  /** Qual tradução está ligada, como "id@versão"; vazio se nenhuma. */
+  get translation() { const one = [...this.plugins.values()].find((plugin) => plugin.permissions?.includes('translate') && this.isEnabled(plugin.id)); return one ? `${one.id}@${one.version}` : ''; }
 
   /** O jogador trocou o idioma: avisa os plugins ligados e lê de novo os que têm erro, para o texto dele mudar. */
   relanguage() {
@@ -597,6 +603,12 @@ class PluginManager extends EventEmitter {
         if (arg) this.tipless.add(id); else this.tipless.delete(id);
         this.emit('skills');
         return this.skillTips; // false: este computador não consegue
+      case 'translate.start':
+        need('translate');
+        if (!this.text || this.translating && this.translating !== id) return false; // um por vez
+        this.text.start(path.join(this.dir, id), { quests: arg?.quests !== false, scenes: arg?.scenes !== false });
+        this.translating = id;
+        return true;
       case 'items.count': need('items'); return this.#count(id, (Array.isArray(arg) ? arg : []).slice(0, 200).map((name) => String(name).slice(0, 200)));
       case 'items.update': {
         need('items');
@@ -645,6 +657,7 @@ class PluginManager extends EventEmitter {
     if (this.suggested.delete(id)) this.emit('maps');
     if (this.plates.delete(id)) this.emit('nameplate');
     if (this.tipless.delete(id)) this.emit('skills');
+    if (this.translating === id) { this.translating = null; this.text?.stop(); }
     if (this.panels.delete(id)) this.emit('panel');
     if (this.pages.delete(id)) { this.emit('panel'); this.emit('page', id); }
   }

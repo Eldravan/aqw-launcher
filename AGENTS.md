@@ -1,6 +1,6 @@
 # Doomgate: guia para outro agente
 
-Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 1.0.22. A lista completa de funções e eventos fica no [README](README.md).
+Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 1.0.23. A lista completa de funções e eventos fica no [README](README.md).
 
 ## 1. O que é
 
@@ -28,6 +28,8 @@ Motor da Artix  ⇄  Launcher (espelho + ponte)  ⇄  Servidores da Artix
 | `engine.js` | Abre e fecha o motor da Artix |
 | `protocol.js` | Separa e interpreta as mensagens |
 | `resume.js` | Acerta a contagem de mensagens quando a conexão é retomada |
+| `translation.js` | Troca os textos do jogo pelos do `textos.json` de um plugin com a permissão `translate` |
+| `swf-text.js`, `swf-places.js`, `glossary.js` | Leem e trocam os textos dentro dos arquivos SWF dos mapas e das cutscenes |
 | `typing.js` | Windows: percebe `/join` no chat e escreve o nome escolhido com Tab |
 | `suggest.js` | Escolhe os mapas que combinam com o texto |
 | `place.js` | Onde os menus podem ficar sobre o jogo, sem cobrir a placa do personagem |
@@ -271,7 +273,7 @@ Modelos: [aceitar-drops](plugins/aceitar-drops/icon.svg) (saco e ✓), [entregar
 
 ### Cuidados
 
-- Peça só as permissões que usar: `drops`, `quests`, `chat`, `maps`, `nameplate`, `skills`, `items`, `panel` ou `window`.
+- Peça só as permissões que usar: `drops`, `quests`, `chat`, `maps`, `nameplate`, `skills`, `items`, `panel`, `window` ou `translate`.
 - Uma opção `key` só funciona com o jogo conectado e na frente.
 - Se o plugin age sozinho, dê a opção de desligar o automático e usar só a tecla, como fazem `entregar-quest` e `aceitar-drops`.
 - Escute `settings` para aplicar mudanças na hora.
@@ -391,6 +393,13 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 - Testar o botão **Atualizar** com uma versão publicada e o jogo aberto. Ele já funcionou com um programa de teste e um servidor local.
 
 ## 8. Histórico
+
+**1.0.23**
+
+- Plugin **BETA - Tradução PT-BR** (`traducao-beta`), desligado de fábrica: só `/join oaklore`. Para quem cria plugins: permissão `translate`.
+- A troca acontece em `mirror.js` (arquivos de mapas) e `bridge.js` (quests), só com o plugin ligado. Uma falha entrega o original.
+- Ao ligar, desligar ou atualizar a tradução, `motor-cache` é apagado na próxima abertura, para o mapa passar de novo pelo espelho. A escolha fica em `traducao.txt`, no perfil.
+- **Falta:** ver o plugin dentro do jogo, com uma conta.
 
 **1.0.22**
 

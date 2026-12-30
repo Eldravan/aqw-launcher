@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 230" width="900" height="230" role="img" aria-label="Risk of ban: this plugin modifies what reaches the game and raises the risk of detection. Use an account you can afford to lose.">
+  <rect x="4" y="4" width="892" height="222" rx="14" fill="#c8100c" stroke="#5a0000" stroke-width="8"/>
+  <path d="M95 50l58 118H37z" fill="#ffd21f" stroke="#2a0000" stroke-width="7" stroke-linejoin="round"/><path d="M95 88v40" stroke="#2a0000" stroke-width="12" stroke-linecap="round"/><circle cx="95" cy="149" r="7" fill="#2a0000"/>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#ffffff"><text x="180" y="95" font-size="66" font-weight="900">RISK OF BAN</text><text x="182" y="146" font-size="25" font-weight="bold">This plugin modifies what reaches the game and raises</text><text x="182" y="184" font-size="25" font-weight="bold">the risk. Use an account you can afford to lose.</text></g>
+</svg>

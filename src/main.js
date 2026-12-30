@@ -10,6 +10,7 @@ const { COLUMN, createPreview, findItem } = require('./preview');
 const { Engine } = require('./engine');
 const { GameState } = require('./game-state');
 const { Mirror } = require('./mirror');
+const { Translation } = require('./translation');
 const { LoginArt } = require('./login-art');
 const { titleScreen } = require('./title');
 const { TRAY, PluginManager } = require('./plugins');
@@ -159,7 +160,8 @@ app.whenReady().then(async () => {
 
   const game = session.fromPartition('persist:game');
   const state = new GameState();
-  const bridge = new Bridge(state);
+  const text = new Translation();
+  const bridge = new Bridge(state, { text });
   const plugins = new PluginManager({ dir: pluginsDir, ownDir: path.join(userData, 'minhas-nameplates'), config, bridge, state, createHost: createPluginHost,
     wiki: new WikiMaps(path.join(userData, 'mapas-da-wiki.json'), (url, init) => fetch(url, init)),
     wikiItems: new WikiItems(path.join(userData, 'itens-da-wiki.json'), (url, init) => fetch(url, init)),
@@ -168,8 +170,10 @@ app.whenReady().then(async () => {
     dir: path.join(userData, 'imagens-do-login'), ready: path.join(userData, 'login.jpg'), own: path.join(UI_DIR, 'art', 'login.jpg'), config, build: loginScreen,
   });
   const mirror = new Mirror({
-    bridge, fetch: (url, init) => game.fetch(url, init), title: () => loginArt.screen(),
+    bridge, fetch: (url, init) => game.fetch(url, init), title: () => loginArt.screen(), text,
   });
+  plugins.text = text;
+  text.wanted = () => Boolean(plugins.translation); // o plugin pode ainda estar abrindo
   const engine = new Engine(userData);
   const updater = new Updater({
     version, light: { dir: path.join(userData, 'codigo'), electron: process.versions.electron }, dir: path.join(userData, 'atualizacao'), fetch: (url, init) => fetch(url, init),
@@ -396,6 +400,12 @@ app.whenReady().then(async () => {
 
   const play = () => {
     if (!config.engine) return;
+    // Um mapa já guardado pelo motor não passaria de novo por aqui: ao ligar, desligar ou atualizar a tradução, ele baixa outra vez.
+    const mark = path.join(userData, 'traducao.txt');
+    let before = ''; try { before = fs.readFileSync(mark, 'utf8'); } catch { /* nunca houve tradução */ }
+    if (before !== plugins.translation) {
+      try { fs.rmSync(path.join(userData, 'motor-cache'), { recursive: true, force: true }); fs.writeFileSync(mark, plugins.translation); } catch (error) { console.warn('[tradução]', error.message); }
+    }
     engine.start(config.engine, mirror.gameUrl);
   };
 

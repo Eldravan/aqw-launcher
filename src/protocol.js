@@ -27,6 +27,14 @@ function unpack(text) {
   return zlib.inflateSync(Buffer.from(text.slice(1), 'base64')).toString('utf8');
 }
 
+/** Muda os dados de uma mensagem JSON e a monta de novo, no mesmo formato em que veio. */
+function repack(raw, data) {
+  const msg = JSON.parse(unpack(raw));
+  msg.b.o = data;
+  const text = JSON.stringify(msg);
+  return raw[0] === 'Z' ? `Z${zlib.deflateSync(Buffer.from(text, 'utf8')).toString('base64')}` : text;
+}
+
 /** Servidor -> { cmd, data } (JSON) ou { cmd, args } (texto). null se não interessa. */
 function parseServer(raw) {
   const text = unpack(raw);
@@ -51,4 +59,4 @@ function parseClient(text) {
 
 const command = (cmd, room, args) => `%xt%zm%${[cmd, room, ...args].join('%')}%`;
 
-module.exports = { Framer, frame, unpack, parseServer, parseClient, command };
+module.exports = { Framer, frame, unpack, repack, parseServer, parseClient, command };

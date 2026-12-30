@@ -9,7 +9,7 @@
 <p align="center">Launcher não oficial de AdventureQuest Worlds com suporte a plugins, para Windows.<br>Até a versão 1.0.1, ele se chamava AQW Launcher.</p>
 
 <p align="center">
-  <a href="https://github.com/Eldravan/aqw-launcher/releases/download/v1.0.22/AQW-Launcher-1.0.22-instalador.exe"><img src="assets/baixar-windows.svg" width="318" alt="Download para Windows"></a>
+  <a href="https://github.com/Eldravan/aqw-launcher/releases/download/v1.0.23/AQW-Launcher-1.0.23-instalador.exe"><img src="assets/baixar-windows.svg" width="318" alt="Download para Windows"></a>
   <a href="LINUX.md"><img src="assets/baixar-linux.svg" width="318" alt="Download para Linux"></a>
 </p>
 
@@ -35,7 +35,7 @@ O programa da Artix não vem junto: cada pessoa baixa no [site da Artix](https:/
 
 ## Baixar
 
-**[Download para Windows](https://github.com/Eldravan/aqw-launcher/releases/download/v1.0.22/AQW-Launcher-1.0.22-instalador.exe)**: baixa direto o instalador. Os plugins você baixa depois, na aba **Hub** do launcher.
+**[Download para Windows](https://github.com/Eldravan/aqw-launcher/releases/download/v1.0.23/AQW-Launcher-1.0.23-instalador.exe)**: baixa direto o instalador. Os plugins você baixa depois, na aba **Hub** do launcher.
 
 **[Ver todos os arquivos](https://github.com/Eldravan/aqw-launcher/releases/latest)**: a lista completa da versão, com o zip, que traz o instalador, os plugins e um passo a passo.
 
@@ -79,6 +79,7 @@ O zip do launcher já traz todos. Para baixar só os que quiser, abra o hub:
 | <img src="plugins/encantamentos/icon.svg" width="40" alt=""> | [Guia de Encantamentos](plugins/encantamentos/README.md) | Um botão sobre o jogo que abre uma janela com o que cada encantamento Awe, Forge e Darkness faz, os status e como conseguir. |
 | <img src="plugins/pocoes/icon.svg" width="40" alt=""> | [Guia de Poções](plugins/pocoes/README.md) | Um botão sobre o jogo que abre uma janela com o que os melhores elixires, tônicos, poções e scrolls fazem, onde comprar e o que misturar para fazer. |
 | <img src="plugins/esconder-descricao/icon.svg" width="40" alt=""> | [Esconder descrição das skills](plugins/esconder-descricao/README.md) | Tira o quadro branco que aparece no canto quando o mouse passa pela barra de skills. |
+| <img src="plugins/traducao-beta/icon.svg" width="40" alt=""> | [BETA - Tradução PT-BR](plugins/traducao-beta/README.md) | **Versão de teste. RISCO DE BAN.** Mostra só o tutorial (`/join oaklore`) em português do Brasil. |
 
 No Windows, o jogo fica dentro da janela do launcher. No Linux, ele abre em uma janela separada; deixe o launcher aberto, porque a conexão passa por ele.
 
@@ -167,7 +168,7 @@ Confira o resultado no jogo antes de compartilhar: a IA pode errar.
 | `main` | Arquivo do código (obrigatório). É um módulo JavaScript e pode usar `await` direto |
 | `description` | O que ele faz, em uma ou duas frases |
 | `author`, `version` | Quem fez e a versão |
-| `permissions` | O que ele pode usar: `drops`, `quests`, `chat`, `maps`, `nameplate`, `skills`, `items`, `panel` e `window`. Peça só o necessário; o jogador vê a lista |
+| `permissions` | O que ele pode usar: `drops`, `quests`, `chat`, `maps`, `nameplate`, `skills`, `items`, `panel`, `window` e `translate`. Peça só o necessário; o jogador vê a lista |
 | `settings` | As opções que o jogador pode mudar |
 | `en` | Opcional: os mesmos textos em inglês. Veja [Dois idiomas](#dois-idiomas) |
 
@@ -220,6 +221,7 @@ O launcher funciona em português e em inglês, e o seu plugin também pode. É 
 | `aqw.nameplate.show(imagem, efeitos)` | `nameplate` | Põe uma moldura na placa do personagem: um SVG ou PNG transparente da pasta do plugin, de até 1 MB. Ela ocupa o canto de 215x104 do palco do jogo, que mede 960x550; use a mesma proporção. Devolve `false` se não der para mostrar neste computador. `efeitos` é opcional: uma lista de até 12, como `{ type: 'pulse', x, y, size, color }`. Os tipos são `pulse` (um ponto que acende e apaga), `shine` (um reflexo que corre pela moldura, sem `x` e `y`), `embers` (brasas que sobem, só acima da placa), `glow` (as partes do desenho que já têm a cor pedida, como runas, acendem uma depois da outra; só usa `color`) e `flame` (uma chama que nasce no ponto e sobe `size`, pendendo para o lado de `lean`, de -1 a 1). A cor vai como `#ff8a1e`. Precisa do Doomgate 1.0.8, e `glow` e `flame`, do 1.0.14: antes disso, eles são ignorados. Um PNG animado (APNG) com o nome terminado em `-animada.png` mostra os próprios quadros a partir do Doomgate 1.0.15; antes disso, fica parado no primeiro |
 | `aqw.nameplate.hide()` | `nameplate` | Tira a moldura |
 | `aqw.skills.hideTips(esconder)` | `skills` | Com `true`, ou sem nada, a descrição não abre com o mouse na barra de skills; com `false`, volta. Devolve `false` se não der neste computador. Precisa do Doomgate 1.0.10 |
+| `aqw.translate.start({ quests, scenes })` | `translate` | Troca textos do jogo pelos do `textos.json` da pasta do plugin: `{ maps, texts: { original: tradução }, figures }`. Só um plugin por vez; devolve `false` se outro já estiver traduzindo. Ainda em teste, pode mudar. Precisa do Doomgate 1.0.23 |
 | `aqw.items.count([nomes])` | `items` | Quantos o jogador tem de cada item: `[{ name, qty, max, banked }]`, na mesma ordem. `qty` já soma o banco, que só é conhecido depois que o jogador o abre; `banked` é a parte do banco. `max` é o que o jogo disse; antes disso, o da AQW Wiki, ou `null`. Itens temporários não contam. Precisa do Doomgate 1.0.16 |
 | `aqw.items.update([nomes])` | `items` | Procura de novo na AQW Wiki o máximo destes itens. Devolve `{ missing, failed }`: os nomes que ela não tem e quantos não deu para perguntar. Precisa do Doomgate 1.0.16 |
 | `aqw.panel.show({ title, rows })` | `panel` | Mostra um menu sobre o jogo, que o jogador recolhe, expande, arrasta e prende. Recolhido, fica só o ícone do plugin. Cada linha é `{ text, value, full, empty }`: `full` deixa o valor verde, e `empty`, vermelho. Chame de novo para mudar. Devolve `false` se não der neste computador. Precisa do Doomgate 1.0.16. A partir do 1.0.19, cada plugin tem o seu menu; antes, só um aparecia por vez |

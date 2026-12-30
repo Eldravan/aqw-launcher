@@ -167,6 +167,7 @@ const Lang = (() => {
     'Ver quantos itens você tem': 'See how many items you have',
     'Mostrar um menu sobre o jogo': 'Show a menu over the game',
     'Abrir uma janela de texto com um botão sobre o jogo': 'Open a text window with a button over the game',
+    'Trocar os textos do jogo pela tradução': 'Replace the game texts with the translation',
     // Problemas em um plugin
     'A opção "{key}" precisa de "options", cada uma com "value".': 'The setting "{key}" needs "options", each with a "value".',
     'O nome da pasta só pode ter letras minúsculas, números e hífen.': 'The folder name can only have lowercase letters, numbers and hyphens.',

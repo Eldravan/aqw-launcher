@@ -1,0 +1,19 @@
+{
+  "name": "BETA - Tradução PT-BR",
+  "description": "RISCO DE BAN: modifica o que chega ao jogo; use uma conta que você aceite perder. BETA, versão de teste: só o tutorial (/join oaklore) está traduzido e pode ter erros. Mostra falas, botões, quests e as 6 cutscenes em português do Brasil. O resto do jogo continua em inglês.",
+  "version": "0.1.0",
+  "main": "main.js",
+  "permissions": ["translate"],
+  "settings": {
+    "quests": { "type": "boolean", "label": "Quests", "help": "Descrição e texto final. O nome continua em inglês, para achar na wiki.", "default": true },
+    "scenes": { "type": "boolean", "label": "Mapa e cutscenes", "help": "Falas, botões e avisos. Muda na próxima vez que você abrir o Doomgate.", "default": true }
+  },
+  "en": {
+    "name": "BETA - PT-BR Translation",
+    "description": "RISK OF BAN: it modifies what reaches the game; use an account you can afford to lose. BETA, test version: only the tutorial (/join oaklore) is translated, and it may have mistakes. Shows dialogue, buttons, quests and the 6 cutscenes in Brazilian Portuguese. The rest of the game stays in English.",
+    "settings": {
+      "quests": { "label": "Quests", "help": "Description and ending text. The name stays in English, to find it on the wiki." },
+      "scenes": { "label": "Map and cutscenes", "help": "Dialogue, buttons and notices. Changes the next time you open Doomgate." }
+    }
+  }
+}
