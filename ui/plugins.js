@@ -506,6 +506,7 @@ launcher.on('language', () => { // o launcher manda em seguida o estado já trad
   drawDetail();
 });
 $('search').oninput = drawList;
+launcher.on('tab', openTab);
 for (const button of $('tabs').children) button.onclick = () => openTab(button.dataset.tab);
 $('close').onclick = () => launcher.closePlugins();
 openTab(tab);

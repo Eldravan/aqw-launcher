@@ -9,7 +9,7 @@
 <p align="center">Unofficial AdventureQuest Worlds launcher with plugin support, for Windows.<br>Up to version 1.0.1, it was called AQW Launcher.</p>
 
 <p align="center">
-  <a href="https://github.com/Eldravan/aqw-launcher/releases/download/v1.0.23/AQW-Launcher-1.0.23-instalador.exe"><img src="assets/en/download-windows.svg" width="318" alt="Download for Windows"></a>
+  <a href="https://github.com/Eldravan/aqw-launcher/releases/download/v1.0.24/AQW-Launcher-1.0.24-instalador.exe"><img src="assets/en/download-windows.svg" width="318" alt="Download for Windows"></a>
   <a href="LINUX.en.md"><img src="assets/en/download-linux.svg" width="318" alt="Download for Linux"></a>
 </p>
 
@@ -35,7 +35,7 @@ The Artix program is not included: each person downloads it from the [Artix webs
 
 ## Download
 
-**[Download for Windows](https://github.com/Eldravan/aqw-launcher/releases/download/v1.0.23/AQW-Launcher-1.0.23-instalador.exe)**: downloads the installer directly. You get the plugins later, in the launcher's **Hub** tab.
+**[Download for Windows](https://github.com/Eldravan/aqw-launcher/releases/download/v1.0.24/AQW-Launcher-1.0.24-instalador.exe)**: downloads the installer directly. You get the plugins later, in the launcher's **Hub** tab.
 
 **[See all files](https://github.com/Eldravan/aqw-launcher/releases/latest)**: the full list for this version, with the zip that has the installer, the plugins and a step-by-step guide.
 
@@ -46,7 +46,7 @@ The Artix program is not included: each person downloads it from the [Artix webs
 1. Download and extract the Artix Games Launcher (tested with version 9.3.0).
 2. Install and open Doomgate. Windows may say it does not recognize the program, because it has no digital signature.
 3. Click **Choose the Artix launcher** and select the executable (on Linux, the AppImage). You only do this once: AQW opens right after and, from then on, opens directly.
-4. To use plugins, click **Settings** on the login screen or, in the game, the round button with the puzzle piece, next to your character's portrait. In the window that opens, go to the **Hub** tab and click **Download** on the ones you want (version 1.0.10 or later). If you prefer, click **Open folder** in the **Plugins** tab and put each plugin's folder there.
+4. To use plugins, click the gear (**Settings**) in the bottom corner of the login screen or, in the game, the round button with the puzzle piece, next to your character's portrait. In the window that opens, go to the **Hub** tab and click **Download** on the ones you want (version 1.0.10 or later). If you prefer, click **Open folder** in the **Plugins** tab and put each plugin's folder there.
 5. Turn on the ones you want in the **Plugins** tab. If you added a folder by hand, first click the button with **two arrows**, next to **Open folder**. Click a plugin's name to see its settings. The game stays open the whole time.
 6. In the game, the round floating button opens a small bar with the plugins that are on, and the arrow closes it. Hover to see the names. One click opens or closes the guides, and shows or hides Stock Watch; on the ones with a light, like Auto Turn In, it turns the automatic mode on or off. To change the order, drag an icon up or down. Drag the button anywhere: when you let go, it sticks to the nearest side. An option in the **Launcher** tab hides it.
 7. On Windows, Alt+Enter turns full screen on and off.
@@ -57,7 +57,7 @@ From version 1.0.18, the launcher opens in Portuguese if your Windows is in Port
 
 ### Updating
 
-On Windows, open the plugins window, go to the **Launcher** tab and click **Check**. If there is a new version, click **Update**: the launcher downloads it from GitHub, checks the file and reopens. The game closes at that moment. From version 1.0.5, it almost always downloads less than 1 MB and reopens in a few seconds; when the base of the program changes, it downloads about 120 MB and installs over the old one. Your settings and plugins are kept.
+On Windows, open the plugins window, go to the **Launcher** tab and click **Check**. If there is a new version, click **Update**: the launcher downloads it from GitHub, checks the file and reopens. The game closes at that moment. From version 1.0.24, the button with the two arrows, in the bottom corner of the login screen, does the same, and the megaphone shows the news. From version 1.0.5, it almost always downloads less than 1 MB and reopens in a few seconds; when the base of the program changes, it downloads about 120 MB and installs over the old one. Your settings and plugins are kept.
 
 This exists from version 1.0.1. If you have an older one, you need to download and install the new one by hand once.
 

@@ -663,19 +663,19 @@ public static class Embed {
   }
 
   // A moldura comeca no canto de cima do palco, a esquerda. O tamanho vem de main.js.
-  static void PlaceFrame(Rect g) {
+  static void PlaceFrame(IntPtr h, Rect g) {
     double s = Math.Min(g.R / 960.0, g.B / 550.0);
-    SetWindowPos(frame, IntPtr.Zero, (int)Math.Round(g.L + (g.R - 960 * s) / 2), (int)Math.Round(g.T + (g.B - 550 * s) / 2), 0, 0, 0x4015);
+    SetWindowPos(h, IntPtr.Zero, (int)Math.Round(g.L + (g.R - 960 * s) / 2), (int)Math.Round(g.T + (g.B - 550 * s) / 2), 0, 0, 0x4015);
   }
 
-  // Na tela de login, no canto de baixo, a direita. Mede 150x34, como em main.js.
+  // Os botoes da tela de login, no canto de baixo, a direita. Medem 190x64 com o nome em cima, como ENTRY em main.js.
   static void PlaceConfig(IntPtr config, Rect g) {
     double s = Math.Min(g.R / 960.0, g.B / 550.0);
-    double x = g.L + (g.R + 960 * s) / 2 - 164 * s, y = g.T + (g.B + 550 * s) / 2 - 48 * s;
+    double x = g.L + (g.R + 960 * s) / 2 - 204 * s, y = g.T + (g.B + 550 * s) / 2 - 78 * s;
     SetWindowPos(config, IntPtr.Zero, (int)Math.Round(x), (int)Math.Round(y), 0, 0, 0x4015);
   }
 
-  static IntPtr button, config; static IntPtr[] panels = new IntPtr[0]; // menus dos plugins sobre o jogo; main.js cuida do lugar e do tamanho
+  static IntPtr button, config, scene; static IntPtr[] panels = new IntPtr[0]; // menus dos plugins sobre o jogo; main.js cuida do lugar e do tamanho
   static IntPtr Owner(IntPtr h) { return GetWindow(h, 4); }
 
   // Tudo que fica sobre o jogo tem a janela dele como dona: o Windows nunca poe a dona na frente. Com o launcher como
@@ -685,7 +685,7 @@ public static class Embed {
     if (Owner(h) != low) SetLong(h, -8, low);
     Above(h, low);
   }
-  static void OwnAll(IntPtr low) { foreach (var h in new[] { frame, button, config, drop, skills, cover }) Own(h, low); foreach (var h in panels) Own(h, low); }
+  static void OwnAll(IntPtr low) { foreach (var h in new[] { scene, frame, button, config, drop, skills, cover }) Own(h, low); foreach (var h in panels) Own(h, low); }
 
   // Em tela cheia, o Chromium encolhe a janela em 1 pixel quando ela perde o foco, para a
   // barra de tarefas aparecer. Aqui o foco costuma estar no jogo ou nos plugins: desfaz.
@@ -728,6 +728,7 @@ public static class Embed {
         else if (part[0] == "focus") wantFocus = true;
         else if (part[0] == "cover") { Own(cover, parent); cover = (IntPtr)long.Parse(part[1]); } // so a que esta aberta fica presa ao jogo
         else if (part[0] == "config") { config = (IntPtr)long.Parse(part[1]); last = new Rect(); }
+        else if (part[0] == "scene") { scene = (IntPtr)long.Parse(part[1]); last = new Rect(); }
         else if (part[0] == "frame") {
           var next = (IntPtr)long.Parse(part[1]); if (next == frame) continue;
           if (next != IntPtr.Zero) SetWindowRgn(next, IntPtr.Zero, true);
@@ -765,11 +766,12 @@ public static class Embed {
           SetWindowPos(game, IntPtr.Zero, now.L, now.T, now.R, now.B, 0x4014); last = now;
           if (button != IntPtr.Zero) PlaceButton(button, now);
           if (config != IntPtr.Zero) PlaceConfig(config, now);
-          if (frame != IntPtr.Zero) PlaceFrame(now);
+          if (frame != IntPtr.Zero) PlaceFrame(frame, now); if (scene != IntPtr.Zero) PlaceFrame(scene, now);
         } else if (!IsIconic(parent) && IsWindowVisible(game) && Loose(parent, game, now)) last = new Rect();
         if (pinMoved) { pinMoved = false; if (button != IntPtr.Zero) PlaceButton(button, now); }
         if (IsWindowVisible(frame)) Above(button, frame); // o botao do launcher fica sempre por cima da moldura
         OwnAll(game);
+        if (IsWindowVisible(scene)) { Above(config, scene); Above(cover, scene); } // o fundo do login fica por baixo de tudo que e nosso
         // Minimizar so esconde o jogo, que e do launcher, e nao o que e do jogo.
         if (IsIconic(parent) != away) { away = !away; ShowOwnedPopups(game, !away); foreach (var h in panels) ShowOwnedPopups(h, !away); }
         if (now.R > 0 && now.B > 0 && !IsIconic(parent)) {
@@ -838,6 +840,7 @@ function createEmbedder(handle, { onEmbedded, onActive, onFull, onDrop, onView, 
     cover: (window) => send(`cover ${window ? handleNumber(window) : 0}`), // janela de plugins, que pode ficar em cima da placa
     panel: (window) => send(`panel ${handleNumber(window)}`), // mais um menu de plugin sobre o jogo
     config: (window) => send(`config ${handleNumber(window)}`),
+    scene: (window) => send(`scene ${window ? handleNumber(window) : 0}`), // o fundo do login se mexendo; null tira
     look: (view) => send(`look ${view}`), // 'jogo' ou 'login': avisa em onView quando essa tela aparece ou some
     focus: () => send('focus'),
     close: () => { closing = true; child.stdin.end(); },

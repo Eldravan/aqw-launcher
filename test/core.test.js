@@ -1913,3 +1913,10 @@ test('menus em telas menores: cabem com folga, e o conteúdo não encolhe além 
   assert.ok(small.width + 16 <= 1093 && small.height + 39 <= 566);
   assert.ok(Math.abs(small.width / small.height - 1138 / 652) < 0.01);
 });
+
+test('as novidades são as desta versão, e cada desenho existe', () => {
+  const root = path.join(__dirname, '..');
+  const code = fs.readFileSync(path.join(root, 'ui', 'news.js'), 'utf8');
+  assert.equal(code.match(/CURRENT = '([\d.]+)'/)[1], require('../package.json').version, 'versão nova: atualize ui/news.js');
+  for (const [, image] of code.matchAll(/^  \['([a-z]+)', t\(/gm)) assert.ok(fs.existsSync(path.join(root, 'ui', 'art', `news-${image}.svg`)), image);
+});

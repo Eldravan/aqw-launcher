@@ -9,7 +9,7 @@
 <p align="center">Launcher não oficial de AdventureQuest Worlds com suporte a plugins, para Windows.<br>Até a versão 1.0.1, ele se chamava AQW Launcher.</p>
 
 <p align="center">
-  <a href="https://github.com/Eldravan/aqw-launcher/releases/download/v1.0.23/AQW-Launcher-1.0.23-instalador.exe"><img src="assets/baixar-windows.svg" width="318" alt="Download para Windows"></a>
+  <a href="https://github.com/Eldravan/aqw-launcher/releases/download/v1.0.24/AQW-Launcher-1.0.24-instalador.exe"><img src="assets/baixar-windows.svg" width="318" alt="Download para Windows"></a>
   <a href="LINUX.md"><img src="assets/baixar-linux.svg" width="318" alt="Download para Linux"></a>
 </p>
 
@@ -35,7 +35,7 @@ O programa da Artix não vem junto: cada pessoa baixa no [site da Artix](https:/
 
 ## Baixar
 
-**[Download para Windows](https://github.com/Eldravan/aqw-launcher/releases/download/v1.0.23/AQW-Launcher-1.0.23-instalador.exe)**: baixa direto o instalador. Os plugins você baixa depois, na aba **Hub** do launcher.
+**[Download para Windows](https://github.com/Eldravan/aqw-launcher/releases/download/v1.0.24/AQW-Launcher-1.0.24-instalador.exe)**: baixa direto o instalador. Os plugins você baixa depois, na aba **Hub** do launcher.
 
 **[Ver todos os arquivos](https://github.com/Eldravan/aqw-launcher/releases/latest)**: a lista completa da versão, com o zip, que traz o instalador, os plugins e um passo a passo.
 
@@ -46,7 +46,7 @@ O programa da Artix não vem junto: cada pessoa baixa no [site da Artix](https:/
 1. Baixe e extraia o Artix Games Launcher (testado com a versão 9.3.0).
 2. Instale e abra o Doomgate. O Windows pode avisar que não conhece o programa, porque ele não tem assinatura digital.
 3. Clique em **Escolher o launcher da Artix** e selecione o executável (no Linux, o AppImage). Só precisa fazer isso uma vez: o AQW abre em seguida e, nas próximas vezes, abre direto.
-4. Para usar plugins, clique em **Configurações**, na tela de login, ou, já no jogo, no botão redondo com a peça de quebra-cabeça, junto do retrato do personagem. Na janela que abre, vá na aba **Hub** e clique em **Baixar** nos que quiser (a partir da versão 1.0.10). Se preferir, clique em **Abrir pasta**, na aba **Plugins**, e coloque lá a pasta de cada plugin.
+4. Para usar plugins, clique na engrenagem (**Configurações**), no canto de baixo da tela de login, ou, já no jogo, no botão redondo com a peça de quebra-cabeça, junto do retrato do personagem. Na janela que abre, vá na aba **Hub** e clique em **Baixar** nos que quiser (a partir da versão 1.0.10). Se preferir, clique em **Abrir pasta**, na aba **Plugins**, e coloque lá a pasta de cada plugin.
 5. Ligue os que for usar, na aba **Plugins**. Se colocou alguma pasta à mão, clique antes no botão das **duas setinhas**, ao lado de **Abrir pasta**. Clique no nome de um plugin para ver as opções dele. O jogo continua aberto enquanto isso.
 6. No jogo, o botão redondo flutuante abre uma barrinha com os plugins ligados, e a setinha a recolhe. Passe o mouse para ver os nomes. Um clique abre ou fecha os guias, e mostra ou esconde o Olho no Estoque; nos que têm uma luz, como o Auto Turn In, liga ou desliga o automático. Para mudar a ordem, arraste um ícone para cima ou para baixo. Arraste o botão para onde quiser: ao soltar, ele gruda no lado mais perto. Para escondê-lo, há uma opção na aba **Launcher**.
 7. No Windows, Alt+Enter liga e desliga a tela cheia.
@@ -57,7 +57,7 @@ A partir da versão 1.0.18, o launcher abre em português se o seu Windows estiv
 
 ### Atualizar
 
-No Windows, abra a janela de plugins, vá na aba **Launcher** e clique em **Verificar**. Se houver uma versão nova, clique em **Atualizar**: o launcher baixa do GitHub, confere o arquivo e abre de novo. O jogo fecha nessa hora. A partir da versão 1.0.5, quase sempre ele baixa menos de 1 MB e reabre em poucos segundos; quando a base do programa muda, ele baixa cerca de 120 MB e instala por cima. Suas opções e seus plugins continuam.
+No Windows, abra a janela de plugins, vá na aba **Launcher** e clique em **Verificar**. Se houver uma versão nova, clique em **Atualizar**: o launcher baixa do GitHub, confere o arquivo e abre de novo. O jogo fecha nessa hora. A partir da versão 1.0.24, o botão das duas setas, no canto de baixo da tela de login, faz o mesmo, e o do megafone mostra as novidades. A partir da versão 1.0.5, quase sempre ele baixa menos de 1 MB e reabre em poucos segundos; quando a base do programa muda, ele baixa cerca de 120 MB e instala por cima. Suas opções e seus plugins continuam.
 
 Isso existe a partir da versão 1.0.1. Quem usa uma anterior precisa baixar e instalar essa uma vez.
 

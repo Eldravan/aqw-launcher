@@ -18,6 +18,17 @@ if (document.body.dataset.size) { addEventListener('resize', fit); fit(); }
 /** Moldura da placa do personagem, com o recorte das peças do jogo. */
 const plateView = (src) => el('div', { className: 'plate-box' }, el('div', { className: 'plate' }, el('img', { src, alt: '' })));
 
+/** Atualizar o launcher sem abrir as configurações: o texto do botão e o que ele faz agora. */
+const quickUpdate = (update) => ({
+  idle: [t('Checar atualizações'), launcher.checkUpdate],
+  checking: [t('Procurando…')],
+  current: [t('Está atualizado'), launcher.checkUpdate],
+  found: [t('Atualizar: {version}', update), update.install ? launcher.installUpdate : launcher.openRelease],
+  downloading: [t('Baixando: {percent}%', update)],
+  installing: [t('Reabrindo…')],
+  error: [t('Tentar de novo'), launcher.checkUpdate],
+}[update.step]);
+
 /** As duas bandeiras, para trocar o idioma do launcher. */
 function flags(box) {
   const buttons = [['pt', 'Português', 'br'], ['en', 'English', 'us']].map(([language, label, flag]) => {

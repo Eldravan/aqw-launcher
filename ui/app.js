@@ -1,6 +1,10 @@
 'use strict';
 
-function render({ engine, running, embedded, trouble }) {
+function render({ engine, running, embedded, trouble, update }) {
+  const [label, action] = quickUpdate(update);
+  $('update').textContent = label;
+  $('update').disabled = !action;
+  $('update').onclick = () => action();
   $('play').textContent = engine ? (trouble ? t('Tentar de novo') : t('Jogar')) : t('Escolher o launcher da Artix');
   $('play').hidden = running;
   $('play').onclick = () => (engine ? launcher.play() : launcher.chooseEngine());

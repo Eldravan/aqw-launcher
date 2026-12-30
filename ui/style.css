@@ -160,9 +160,24 @@ h2::after { content:""; flex:1; min-width:20px; height:1px; background:linear-gr
 #tip { position:absolute; left:50%; bottom:calc(100% + 5px); transform:translateX(-50%); padding:2px 8px; border:1px solid #b98127; border-radius:5px; background:#0d0e10f2; font-size:12px; white-space:nowrap; visibility:hidden; }
 #always.over #tip { visibility:visible; }
 
-/* "Configurações" na tela de login; --s é a escala do palco, e o tamanho é o mesmo de main.js */
-#config { position:absolute; inset:0 auto auto 0; display:flex; align-items:center; justify-content:center; gap:calc(var(--s, 1) * 6px); width:calc(var(--s, 1) * 150px); height:calc(var(--s, 1) * 34px); padding:0; border-image-width:calc(var(--s, 1) * 9px) calc(var(--s, 1) * 10px); font-size:calc(var(--s, 1) * 13.500px); line-height:1; }
-#config img { width:calc(var(--s, 1) * 20px); height:calc(var(--s, 1) * 20px); }
+/* Botões da tela de login; --s é a escala do palco, e as medidas são as de ENTRY, em main.js */
+#entry { --u:calc(var(--s, 1) * 1px); position:absolute; top:0; left:0; display:flex; justify-content:flex-end; align-items:flex-end; gap:calc(5*var(--u)); width:calc(190*var(--u)); height:calc(64*var(--u)); }
+#entry button { display:grid; place-items:center; width:calc(34*var(--u)); min-width:0; height:calc(34*var(--u)); min-height:0; padding:0; border-image-width:calc(9*var(--u)) calc(10*var(--u)); }
+#entry img { width:calc(20*var(--u)); height:calc(20*var(--u)); }
+#entry .checking img, #entry .downloading img, #entry .installing img { animation:spin 1s linear infinite; }
+#entry .found { filter:brightness(1.35); }
+@keyframes spin { to { transform:rotate(360deg); } }
+#entry-tip { position:absolute; top:0; right:0; max-width:100%; margin:0; padding:calc(4*var(--u)) calc(9*var(--u)); overflow:hidden; border-radius:calc(9*var(--u)); background:#100f11f5; box-shadow:inset 0 0 0 1px #c08a2c; font-size:calc(11.500*var(--u)); line-height:1.300; text-overflow:ellipsis; white-space:nowrap; opacity:0; }
+#entry-tip.seen { opacity:1; }
+
+/* O fundo do login se mexendo, nas medidas do palco. O recorte deixa de fora o painel de login, o logo e os botões do jogo. */
+#scene { --u:calc(var(--s, 1) * 1px); position:absolute; top:0; left:0; width:calc(960*var(--u)); height:calc(550*var(--u)); overflow:hidden;
+  clip-path:polygon(0 0, 28.6% 0, 28.6% 18%, 23.2% 19.6%, 23.2% 33.500%, 24.6% 35%, 24.7% 73.500%, 26% 78%, 36% 81%, 36% 91%, 32.500% 92%, 30.500% 100%, 70.500% 100%, 69% 92%, 64.500% 91%, 64.500% 81%, 74% 78%, 75.500% 73.500%, 75.500% 35%, 77.200% 33.500%, 77.200% 19.6%, 71% 18%, 71% 0, 100% 0, 100% 100%, 0 100%); }
+.giant { position:absolute; top:0; left:calc(-9*var(--u)); width:calc(978*var(--u)); height:calc(550*var(--u)); background:url(art/login.jpg) 0 0 / 100% 100%; mask:url(art/login-body.png) 0 0 / 100% 100%; transform-origin:0 100%; animation:breathe 5s infinite; will-change:transform; }
+#scene i { position:absolute; left:calc(var(--x)*var(--u)); top:calc(var(--y)*var(--u)); width:calc(var(--d)*var(--u)); height:calc(var(--d)*var(--u)); border-radius:50%; background:radial-gradient(#ffdba6 10%,#ff4a26 32%,#ff201400 70%); opacity:0; animation:rise linear infinite; }
+@keyframes breathe { 0%, 100% { transform:none; animation-timing-function:ease-in-out; } 42% { transform:scale(1.006,1.010); animation-timing-function:ease-in-out; } }
+@keyframes rise { 14% { opacity:var(--light); } 55% { opacity:calc(var(--light)*.75); } 100% { opacity:0; transform:translate(calc(var(--dx)*var(--u)), calc(var(--dy)*var(--u))) scale(.5); } }
+#scene.still * { animation-play-state:paused; }
 
 /* Menu de um plugin sobre o jogo; as medidas são as de PANEL, em main.js, e --s é a escala do palco */
 #panel { --u:calc(var(--s, 1) * 1px); position:absolute; top:0; left:0; width:calc(200*var(--u)); height:calc(var(--h, 45)*var(--u)); clip-path:inset(0 calc(168*var(--u)) calc(100% - 32*var(--u)) 0); transition:clip-path .22s cubic-bezier(.3,.7,.2,1); }
@@ -253,3 +268,44 @@ h2::after { content:""; flex:1; min-width:20px; height:1px; background:linear-gr
 .card dd { margin:0; color:#e6e6e6; font-size:13px; line-height:19px; }
 .card .named { white-space:nowrap; }
 .card .named img, .card .named canvas { width:22px; height:22px; margin:-3px 4px -3px 0; vertical-align:middle; }
+
+/* Novidades */
+#stories { flex:1; min-height:0; margin-top:12px; padding-right:8px; overflow-y:auto; display:grid; grid-template-columns:1fr 1fr; grid-auto-rows:max-content; gap:10px; }
+.hero { position:relative; grid-column:1 / -1; height:252px; overflow:hidden; border:1px solid #8a5820; border-radius:10px; background:linear-gradient(90deg,#0000 38%,#000a 62%), url(art/login.jpg) 0 22% / cover; }
+.body { position:absolute; inset:0; background:url(art/login.jpg) 0 22% / cover; mask:url(art/login-body.png) 0 22% / cover; transform-origin:0 100%; animation:breath 5s infinite; }
+@keyframes breath { 0%, 100% { transform:none; animation-timing-function:ease-in-out; } 42% { transform:scale(1.009,1.016); animation-timing-function:ease-in-out; } }
+.hero i { position:absolute; left:var(--x); top:var(--y); width:var(--d); height:var(--d); border-radius:50%; background:radial-gradient(#ffd9a0 12%,#ff5a30 34%,#ff2a1800 70%); opacity:0; animation:ember var(--t) var(--w) infinite linear; }
+@keyframes ember { 15% { opacity:.95; } 60% { opacity:.7; } 100% { opacity:0; transform:translate(46px,-150px) scale(.5); } }
+.hero i:nth-of-type(1) { --x:76%; --y:93%; --d:14px; --t:8.1s; --w:-6.0s; }
+.hero i:nth-of-type(2) { --x:26%; --y:73%; --d:14px; --t:9.6s; --w:-6.2s; }
+.hero i:nth-of-type(3) { --x:32%; --y:73%; --d:7px; --t:9.5s; --w:-5.2s; }
+.hero i:nth-of-type(4) { --x:25%; --y:58%; --d:7px; --t:7.9s; --w:-7.2s; }
+.hero i:nth-of-type(5) { --x:35%; --y:93%; --d:6px; --t:8.8s; --w:-5.5s; }
+.hero i:nth-of-type(6) { --x:24%; --y:97%; --d:6px; --t:5.6s; --w:-1.2s; }
+.hero i:nth-of-type(7) { --x:85%; --y:62%; --d:14px; --t:9.9s; --w:-5.3s; }
+.hero i:nth-of-type(8) { --x:38%; --y:101%; --d:10px; --t:8.4s; --w:-8.1s; }
+.hero i:nth-of-type(9) { --x:45%; --y:67%; --d:6px; --t:9.5s; --w:-1.4s; }
+.hero i:nth-of-type(10) { --x:45%; --y:81%; --d:6px; --t:5.3s; --w:-3.6s; }
+.hero i:nth-of-type(11) { --x:46%; --y:94%; --d:8px; --t:6.7s; --w:-2.1s; }
+.hero i:nth-of-type(12) { --x:73%; --y:48%; --d:15px; --t:7.4s; --w:-0.2s; }
+.pitch { position:absolute; inset:0 26px 0 auto; width:350px; display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:9px; }
+.pitch h2 { display:block; margin:0; color:#fff; font:400 35px/1.1 "Black Chancery",serif; letter-spacing:0; text-transform:none; text-shadow:0 2px 4px #000; }
+.pitch h2::after { display:none; }
+.pitch p { margin:0 0 4px; color:#f0e6e6; line-height:1.45; text-shadow:0 1px 2px #000; }
+.beta { padding:3px 10px; border:1px solid #ffd860; border-radius:4px; background:#8e0000; color:#ffe9a8; font-size:12px; font-weight:700; }
+.balloon { position:absolute; left:206px; top:30px; width:196px; padding:9px 13px 11px; border:2px solid #2a1508; border-radius:12px; background:#ecdcb4; color:#2a1508; text-align:left; box-shadow:0 4px 14px #000a; }
+.balloon::before, .balloon::after { content:""; position:absolute; left:-29px; top:27px; border:solid #0000; border-width:11px 29px 11px 0; border-right-color:#2a1508; }
+.balloon::after { left:-22px; top:29.500px; border-width:8.500px 24px 8.500px 0; border-right-color:#ecdcb4; }
+.balloon:hover { filter:brightness(1.08); }
+.balloon small { display:block; margin-bottom:2px; color:#7a5320; font-size:11px; font-weight:700; }
+.balloon b { font-size:14px; line-height:1.3; }
+.balloon.turn { animation:turn .32s; }
+@keyframes turn { from { transform:rotateX(80deg); } to { transform:none; } }
+@media (prefers-reduced-motion:reduce) { .balloon.turn, .body, .hero i { animation:none; } }
+.steps { grid-column:1 / -1; display:grid; grid-template-columns:auto auto 1fr; gap:8px 22px; margin:2px 4px 0; padding:0; list-style:none; counter-reset:step; }
+.steps li { display:flex; align-items:center; gap:9px; counter-increment:step; }
+.steps li::before { content:counter(step); flex:none; display:grid; place-items:center; width:24px; height:24px; border:1px solid #c08a2c; border-radius:50%; background:#5b0000; color:#ffe27a; font-weight:700; }
+.risk { grid-column:1 / -1; margin:0 4px; color:#cfcfcf; font-size:13px; }
+.risk b { color:var(--red); }
+.news .card p { margin:3px 0 0; color:#dcdcdc; font-size:13px; }
+.news .card .tag { margin:0; color:#b9b2a0; }

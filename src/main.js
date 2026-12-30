@@ -40,6 +40,7 @@ protocol.registerSchemesAsPrivileged([
 
 const PANEL = { width: 200, closed: 32, head: 24, row: 18, end: 3, rows: 14 };
 const TRAY_BOX = { button: 34, bar: 40, edge: 3, cell: 35, end: 8 }; // o botão flutuante e a barrinha dele, idem
+const ENTRY = { width: 190, height: 64, buttons: 112, size: 34, tip: 26 }; // os três botões da tela de login e o nome em cima deles, idem, e em embed.js
 const option = (name) => app.commandLine.getSwitchValue(name);
 if (option('profile')) app.setPath('userData', path.resolve(option('profile')));
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -47,8 +48,10 @@ if (!app.requestSingleInstanceLock()) app.quit();
 let win;
 let manager; // janela de plugins, criada no primeiro uso
 let page = null; // janela de um plugin, com abas e cartões, criada no primeiro uso
+let news = null; // janela de novidades, criada no primeiro uso
 let pageOf = null; // o plugin que está nela
 let badge = null; // botão redondo sobre o jogo; sem foco, para não tirar o teclado dele
+let scene = null; // o fundo do login se mexendo; só existe na tela de login, sem foco e sem mouse
 let configButton = null; // "Configurações", na tela de login; sem foco
 let dropIcon = null; // "sempre aceitar" na lista de drops do jogo; sem foco
 let skillCover = null; // recebe o mouse no lugar da barra de skills do jogo, para a descrição não abrir; sem foco
@@ -56,7 +59,7 @@ let plate = null; // moldura na placa do personagem, de um plugin; sem foco e se
 let mark = null; // "Acompanhar", na prévia do inventário do jogo; sem foco
 const panels = []; // menus dos plugins sobre o jogo, { window, id }, que o jogador recolhe; sem foco
 let popup = null; // sugestões de mapas em cima do chat; sem foco
-const uiWindows = () => [win, manager, page, badge, configButton, popup, dropIcon, plate, skillCover, ...panels.map((one) => one.window), mark].filter((w) => w && !w.isDestroyed());
+const uiWindows = () => [win, manager, page, news, scene, badge, configButton, popup, dropIcon, plate, skillCover, ...panels.map((one) => one.window), mark].filter((w) => w && !w.isDestroyed());
 const toUi = (name, data) => { for (const w of uiWindows()) w.webContents.send(`ui:${name}`, data); };
 
 function createConfig(file) {
@@ -67,8 +70,9 @@ function createConfig(file) {
   let login = typeof data.login === 'string' ? data.login : ''; // imagem do login; veja login-art.js
   let language = ['pt', 'en'].includes(data.language) ? data.language : ''; // vazio: o do Windows
   let updatePlugins = data.updatePlugins === true; // o launcher foi atualizado: faltam os plugins
+  let newsSeen = typeof data.newsSeen === 'string' ? data.newsSeen : ''; // a versão em que as novidades já abriram
   const save = () => {
-    fs.writeFileSync(`${file}.tmp`, JSON.stringify({ engine, ...(language ? { language } : {}), ...(login ? { login } : {}), ...(updatePlugins ? { updatePlugins } : {}), plugins: Object.fromEntries(plugins) }, null, 2));
+    fs.writeFileSync(`${file}.tmp`, JSON.stringify({ engine, ...(language ? { language } : {}), ...(login ? { login } : {}), ...(updatePlugins ? { updatePlugins } : {}), ...(newsSeen ? { newsSeen } : {}), plugins: Object.fromEntries(plugins) }, null, 2));
     fs.renameSync(`${file}.tmp`, file);
   };
   return {
@@ -82,6 +86,8 @@ function createConfig(file) {
     set language(value) { language = value; save(); },
     get updatePlugins() { return updatePlugins; },
     set updatePlugins(value) { updatePlugins = value; save(); },
+    get newsSeen() { return newsSeen; },
+    set newsSeen(value) { newsSeen = value; save(); },
   };
 }
 
@@ -95,6 +101,7 @@ function serveFile(root, name, headers = {}) {
   });
 }
 
+const stillWindows = () => systemPreferences.getAnimationSettings().prefersReducedMotion; // o Windows sem animações
 // O motor encolhe imagens pulando pontos, e as linhas ficam serrilhadas. Por isso a do login
 // vai do tamanho que o jogo tem em tela cheia neste monitor.
 function loginScreen(jpeg) {
@@ -285,6 +292,7 @@ app.whenReady().then(async () => {
     view = next;
     badge?.hide();
     configButton?.hide();
+    if (online) endScene(); else scene?.hide();
     plateSeen = false; // até a tela nova aparecer
     for (const { fade } of panels) fade.cut();
     mark?.hide();
@@ -292,11 +300,38 @@ app.whenReady().then(async () => {
   };
   // A animação da moldura para quando ela não está à vista ou o jogador está em outra janela.
   let plateSeen = false;
-  const syncMotion = () => plate?.webContents.send('ui:motion', plateSeen && (active || Boolean(manager?.isFocused() || page?.isFocused())));
+  const syncMotion = () => {
+    const watched = active || Boolean(manager?.isFocused() || page?.isFocused() || news?.isFocused());
+    plate?.webContents.send('ui:motion', plateSeen && watched);
+    scene?.webContents.send('ui:motion', watched);
+  };
+  // O fundo do login do Doomgate respira. Na tela do jogo ele não existe mais, para não gastar nada.
+  const endScene = () => { embedder?.scene(null); scene?.destroy(); scene = null; };
+  const syncScene = (visible) => {
+    if (!visible || !embedder || !engine.running || loginArt.current() !== '' || stillWindows()) { scene?.hide(); return; }
+    if (scene) { scene.showInactive(); syncMotion(); return; }
+    const window = new BrowserWindow({
+      parent: win, width: 960, height: 550, minWidth: 1, minHeight: 1, show: false, frame: false, transparent: true, hasShadow: false, thickFrame: false,
+      focusable: false, skipTaskbar: true, webPreferences: uiPreferences,
+    });
+    scene = window;
+    lockDown(window.webContents);
+    window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    window.setIgnoreMouseEvents(true); // os cliques vão para o jogo
+    window.on('closed', () => { if (scene === window) scene = null; });
+    embedder.scene(window.getNativeWindowHandle());
+    window.once('ready-to-show', () => { if (scene !== window || view !== 'login' || !sceneSeen) return; sizeBadge(); window.showInactive(); syncMotion(); });
+    window.loadURL('launcher://app/scene.html').catch(() => { /* fechado antes */ });
+  };
+  let sceneSeen = false; // o login está à vista
+  let welcome = () => {}; // as novidades, na primeira vez que esta versão abre
   let prepare = () => {}; // deixa prontas as janelas de plugins e dos guias
   const onView = (name, visible) => {
     if (name !== view) return; // resposta de antes da troca
     if (visible) prepare();
+    if (visible && view === 'login') welcome();
+    sceneSeen = view === 'login' && visible;
+    syncScene(sceneSeen);
     plateSeen = view === 'jogo' && visible;
     syncMotion();
     syncPanels();
@@ -441,6 +476,7 @@ app.whenReady().then(async () => {
     config.language = lang.language;
     toUi('language', lang.language);
     manager?.setTitle(t('Plugins do Doomgate'));
+    news?.setTitle(t('Novidades do Doomgate'));
     plugins.relanguage(); // também manda o estado novo às telas
     syncPanels();
     syncMark();
@@ -488,6 +524,9 @@ app.whenReady().then(async () => {
   fromUi('item-names', () => state.itemNames());
   fromUi('close-plugins', () => hideWindow(manager));
   fromUi('close-page', () => hideWindow(page));
+  fromUi('open-news', () => openNews());
+  fromUi('close-news', () => hideWindow(news));
+  fromUi('open-hub', () => openHub());
   fromUi('check-update', () => updater.check());
   fromUi('install-update', () => updater.install());
   fromUi('update-plugins', updatePlugins);
@@ -528,7 +567,6 @@ app.whenReady().then(async () => {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   // O jogo cobre a janela do launcher, então os plugins ficam em uma janela própria.
   // Fechar só esconde: guarda a posição, o plugin aberto e o que ainda está sendo salvo.
-  const stillWindows = () => systemPreferences.getAnimationSettings().prefersReducedMotion; // o Windows sem animações
   const hideWindow = (window) => {
     if (window.isFocused()) win.focus(); // senão o Windows passa a vez para outro programa
     window.fade.hide();
@@ -573,7 +611,7 @@ app.whenReady().then(async () => {
   let fitting = 0;
   const fitMenus = () => { // mudou o tamanho do launcher, a resolução ou a escala do Windows
     clearTimeout(fitting);
-    fitting = setTimeout(() => { if (win && !win.isDestroyed() && !win.isMinimized()) for (const window of [manager, page]) if (window?.fade.open) window.place(); }, 150);
+    fitting = setTimeout(() => { if (win && !win.isDestroyed() && !win.isMinimized()) for (const window of [manager, page, news]) if (window?.fade.open) window.place(); }, 150);
   };
   screen.on('display-metrics-changed', fitMenus);
   for (const event of ['resize', 'moved']) win.on(event, fitMenus);
@@ -587,17 +625,44 @@ app.whenReady().then(async () => {
   const createManager = () => {
     manager = openWindow('plugins.html', 780, 580, t('Plugins do Doomgate'));
     manager.on('closed', () => { manager = null; embedder?.cover(null); });
-    manager.on('hide', () => { capturing = false; syncKeys(); if (!page?.fade.open) embedder?.focus(); newLogin(); });
+    manager.on('hide', () => { capturing = false; syncKeys(); if (!page?.fade.open && !news?.fade.open) embedder?.focus(); newLogin(); });
   };
   const toggleManager = () => {
     if (manager?.fade.open && manager.isFocused()) { hideWindow(manager); return; }
     page?.fade.hide();
+    leaveNews();
     clearTimeout(drawing?.timer); // um guia pedido há pouco dá lugar a esta
     drawing = null;
     if (page) page.wanted = false;
     if (!manager) createManager();
     if (manager.isMinimized()) manager.restore();
     showWindow(manager);
+  };
+  // Novidades: abre sozinha uma vez em cada versão, no login, e pelo botão de lá. Só uma das três janelas fica aberta por vez.
+  const leaveNews = () => { news?.fade.hide(); if (news) news.wanted = false; };
+  const openNews = () => {
+    config.newsSeen = version;
+    if (news?.fade.open && news.isFocused()) { hideWindow(news); return; }
+    for (const window of [manager, page]) if (window) { window.fade.hide(); window.wanted = false; }
+    if (!news) {
+      news = openWindow('news.html', 860, 600, t('Novidades do Doomgate'));
+      news.on('closed', () => { news = null; });
+      news.on('hide', () => { if (!manager?.fade.open && !page?.fade.open) embedder?.focus(); });
+    }
+    showWindow(news);
+  };
+  let greeting = null;
+  welcome = () => {
+    if (greeting || config.newsSeen === version) return;
+    greeting = setTimeout(() => {
+      greeting = null;
+      if (win && !online && ![manager, page].some((window) => window?.fade.open)) openNews();
+    }, 900);
+  };
+  const openHub = () => {
+    if (!manager?.fade.open) toggleManager();
+    const tell = () => manager?.webContents.send('ui:tab', 'hub');
+    if (manager.webContents.isLoading()) manager.webContents.once('did-finish-load', tell); else tell();
   };
   // A janela de um plugin (aqw.window). O botão dela sobre o jogo, ou a tecla, abre e fecha.
   const syncPage = () => {
@@ -609,7 +674,7 @@ app.whenReady().then(async () => {
     page.webContents.on('did-finish-load', () => { warmPages(); syncPage(); });
     page.on('closed', () => { page = null; plugins.showPage(null); });
     page.on('show', () => plugins.showPage(pageOf));
-    page.on('hide', () => { plugins.showPage(null); if (!manager?.fade.open) embedder?.focus(); }); // a outra pode ter aberto no lugar
+    page.on('hide', () => { plugins.showPage(null); if (!manager?.fade.open && !news?.fade.open) embedder?.focus(); }); // a outra pode ter aberto no lugar
   };
   // As imagens dos guias já ficam carregadas: senão, na primeira vez, o fade começa com eles pela metade.
   const warmPages = () => page?.webContents.send('ui:warm', [...plugins.pages.values()].flatMap(({ tabs }) => tabs.flatMap(({ cards }) => cards.flatMap(({ image, picture }) => [{ src: image, wide: 50 }, { src: picture, tall: 180 }]))).filter(({ src }) => src));
@@ -637,6 +702,7 @@ app.whenReady().then(async () => {
     plugins.showPage(id);
     manager?.fade.hide();
     if (manager) manager.wanted = false;
+    leaveNews();
     if (!page) createPage();
     clearTimeout(drawing?.timer);
     drawing = { id, timer: setTimeout(pageDrawn, 400) };
@@ -653,12 +719,22 @@ app.whenReady().then(async () => {
     badge.webContents.send('ui:size', size);
     const scale = size / 21;
     dropIcon?.webContents.send('ui:size', scale);
-    configButton?.setShape([{ x: 0, y: 0, width: Math.ceil(150 * scale), height: Math.ceil(34 * scale) }]);
+    shapeEntry();
     configButton?.webContents.send('ui:size', scale);
     plate?.webContents.send('ui:size', scale);
+    scene?.webContents.send('ui:size', scale);
+    scene?.setSize(Math.ceil(960 * scale), Math.ceil(550 * scale));
     plate?.setSize(Math.ceil(215 * scale), Math.ceil(104 * scale)); // o canto do palco que a moldura pode usar
     skillCover?.setSize(Math.ceil(270 * scale), Math.ceil(43 * scale));
   };
+  let entryTip = false;
+  const shapeEntry = () => { // sem o nome à vista, o que está em cima dos botões é do jogo
+    if (!configButton || configButton.isDestroyed()) return;
+    const { scale } = stage();
+    const box = (x, y, width, height) => ({ x: Math.floor(x * scale), y: Math.floor(y * scale), width: Math.ceil(width * scale) + 1, height: Math.ceil(height * scale) + 1 });
+    configButton.setShape([box(ENTRY.width - ENTRY.buttons, ENTRY.height - ENTRY.size, ENTRY.buttons, ENTRY.size), ...(entryTip ? [box(0, 0, ENTRY.width, ENTRY.tip)] : [])]);
+  };
+  fromUi('entry-tip', (on) => { entryTip = on === true; shapeEntry(); });
   win.on('resize', sizeBadge);
   // Logo acima da caixa do chat, nas medidas do palco do jogo (960x550, centralizado).
   const placePopup = () => {
@@ -771,7 +847,7 @@ app.whenReady().then(async () => {
     if (!one?.reshape || !plugins.openPanels.some((look) => look.tray && look.open)) return;
     const part = (key) => Math.round(inside(Number(at?.[key]) || 0, 2000));
     one.hint = at ? { x: part('x'), y: part('y'), width: part('width'), height: part('height') } : null;
-    if (one.hint && !page?.fade.open && !manager?.fade.open) one.window.moveTop(); // o nome passa por cima dos outros menus
+    if (one.hint && !page?.fade.open && !manager?.fade.open && !news?.fade.open) one.window.moveTop(); // o nome passa por cima dos outros menus
     one.reshape();
   });
   fromUi('pin-panel', (id) => plugins.pinPanel(String(id)));
@@ -902,7 +978,7 @@ app.whenReady().then(async () => {
     badge.loadURL('launcher://app/button.html').then(sizeBadge);
     badge.on('closed', () => { badge = null; });
     configButton = new BrowserWindow({
-      parent: win, width: 620, height: 150, show: false, frame: false, transparent: true, hasShadow: false, thickFrame: false,
+      parent: win, width: 800, height: 480, show: false, frame: false, transparent: true, hasShadow: false, thickFrame: false,
       resizable: false, focusable: false, skipTaskbar: true, webPreferences: { ...uiPreferences, backgroundThrottling: false },
     });
     lockDown(configButton.webContents);
@@ -923,6 +999,7 @@ app.whenReady().then(async () => {
         embedder = null;
         badge?.hide();
         configButton?.hide();
+        scene?.destroy();
         plugins.nameplates = false;
         plugins.skillTips = false;
         plugins.canPanel = false;
@@ -939,7 +1016,7 @@ app.whenReady().then(async () => {
       },
     });
   }
-  win.on('closed', () => { win = null; manager?.destroy(); page?.destroy(); app.quit(); });
+  win.on('closed', () => { win = null; manager?.destroy(); page?.destroy(); news?.destroy(); app.quit(); });
   app.on('second-instance', () => { if (win) { win.restore(); win.focus(); } });
   app.on('will-quit', () => { globalShortcut.unregisterAll(); typing?.close(); preview?.close(); embedder?.close(); plugins.stopAll(); engine.stop(); mirror.close(); bridge.close(); });
 
@@ -958,6 +1035,7 @@ app.whenReady().then(async () => {
   if (config.updatePlugins) { config.updatePlugins = false; updatePlugins(); }
   await win.loadURL('launcher://app/');
   app.emit('launcher-opened'); // src/boot.js espera por isto
+  if (!embedder && config.engine) welcome();
   play();
 });
 

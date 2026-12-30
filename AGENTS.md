@@ -1,6 +1,6 @@
 # Doomgate: guia para outro agente
 
-Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 1.0.23. A lista completa de funções e eventos fica no [README](README.md).
+Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 1.0.24. A lista completa de funções e eventos fica no [README](README.md).
 
 ## 1. O que é
 
@@ -51,7 +51,9 @@ O jogo cobre a janela do launcher inteira. Por isso, tudo que aparece sobre ele 
 | `index.html`, `app.js` | Abertura: escolher o launcher da Artix na primeira vez |
 | `plugins.html`, `plugins.js` | Janela de plugins, com as abas Plugins, Hub, Atividade e Launcher |
 | `button.html`, `button.js` | Botão redondo, junto do retrato do personagem |
-| `config.html`, `config.js` | Botão **Configurações**, no canto de baixo do login |
+| `config.html`, `config.js` | Os três símbolos no canto de baixo do login: **Novidades**, **Checar atualizações** e **Configurações**. O nome aparece ao passar o mouse |
+| `news.html`, `news.js` | Janela de novidades |
+| `scene.html`, `scene.js` | Animação do fundo do login |
 | `drop.html`, `drop.js` | Ícone "sempre aceitar" nos drops |
 | `suggest.html`, `suggest.js` | Lista de mapas do `/join` |
 | `nameplate.html`, `nameplate.js` | Moldura na placa do personagem |
@@ -61,11 +63,11 @@ O jogo cobre a janela do launcher inteira. Por isso, tudo que aparece sobre ele 
 | `mark.html`, `mark.js` | Olho "Acompanhar" na prévia do inventário |
 | `skills.html`, `skills.js` | Camada invisível sobre a barra de skills |
 
-Os dois botões abrem a mesma janela de plugins. Quando cada um aparece:
+A engrenagem do login e o botão redondo abrem a mesma janela de plugins. Quando cada um aparece:
 
 | Tela do jogo | Botão |
 | --- | --- |
-| Login | Configurações |
+| Login | Os três símbolos |
 | Escolha do servidor | Nenhum |
 | Jogando | Redondo |
 | Cutscene | Nenhum |
@@ -143,6 +145,12 @@ Um plugin com a permissão `nameplate` escolhe uma imagem da pasta dele, e o lau
 O jogo pergunta à Artix qual é o fundo (`sBG`, em `gameversion`) e baixa o arquivo de `gamefiles/title/`. `mirror.js` faz o mesmo pedido de sempre, mas entrega ao jogo o nosso: `title.js` monta um SWF com `ui/art/login.jpg` (3840x2160) e uma classe `TitleScreen`, igual em formato ao da Artix e sem nada copiado dele. O motor encolhe imagens pulando pontos e serrilha as linhas, então `loginScreen`, em `main.js`, entrega a imagem do tamanho que o jogo tem em tela cheia naquele monitor, sem compressão. A peça precisa estar também na linha do tempo principal, senão o fundo fica preto. Nada é enviado à Artix sobre isso, e o arquivo deles no PC não muda. Se algo falhar, fica o fundo original.
 
 O jogador escolhe a imagem na aba Launcher: a do Doomgate, a original do jogo ou uma da pasta `imagens-do-login`, dentro do perfil (`login-art.js`). A lista acompanha a pasta sozinha. A janela de plugins converte a escolhida para JPEG, corta no formato 960x550 e grava em `login.jpg`, no perfil; a imagem da pasta não muda. O jogo só lê o fundo ao abrir: na tela de login ele reabre sozinho, e com a conta conectada a troca espera a próxima vez, para não derrubar ninguém. Se a imagem sair da pasta, volta a do Doomgate. As imagens do jogador nunca saem do PC.
+
+**Animação:** a imagem do Doomgate respira e solta brasas. Quem desenha é `scene`, uma janela transparente do launcher sobre o jogo, que não recebe cliques. `ui/art/login-body.png` é a máscara do corpo: se trocar `login.jpg`, refaça a máscara. Ela só existe na tela de login, só com a imagem do Doomgate e só com as animações do Windows ligadas. **Não anime dentro do SWF:** o motor redesenha a tela inteira e gasta mais de um núcleo do processador.
+
+### Novidades
+
+`ui/news.js` guarda o que entrou na versão. A janela abre sozinha uma vez por versão, no login (`welcome`, em `main.js`; a versão já vista fica em `newsSeen`), e de novo pelo megafone. **A cada versão, mude `CURRENT` e os textos ali**, com o inglês em `ui/lang.js`: `npm test` falha se `CURRENT` for diferente do `package.json`.
 
 ### Atualização
 
@@ -326,7 +334,7 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 
 ### Publicar uma versão
 
-1. Aumente a versão no `package.json`, no `package-lock.json` e nos dois links do instalador no `README.md` e no `README.en.md`: o botão baixa o `.exe` direto, e o nome dele tem a versão. `npm test` confere.
+1. Aumente a versão no `package.json`, no `package-lock.json`, em `ui/news.js` (com as novidades) e nos dois links do instalador no `README.md` e no `README.en.md`: o botão baixa o `.exe` direto, e o nome dele tem a versão. `npm test` confere.
 2. Copie o projeto para uma pasta de caminho curto e rode `npm run dist:win` lá.
 3. Teste o programa gerado com um perfil vazio.
 4. Envie o instalador solto, para a atualização completa. Envie também `dist/win-unpacked/resources/app.asar` com o nome `AQW-Launcher-<versão>-codigo-electron-<versão do Electron>.asar`, para a atualização leve, menos quando `boot.js` ou `light.js` tiverem mudado. Monte também o zip com o instalador, `LEIA-ME.txt` e `READ-ME.txt`, em inglês (parta dos que estão no zip da versão anterior) e `plugins/`. Monte também um zip por plugin, com o nome da pasta (`aceitar-drops.zip`) e os arquivos direto na raiz, para o "Extrair Tudo" do Windows criar a pasta certa. Junte as pastas de todos em `todos-os-plugins.zip`. Os botões do [hub](plugins/README.md) apontam para a versão mais recente, então toda versão precisa ter todos esses zips.
@@ -393,6 +401,14 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 - Testar o botão **Atualizar** com uma versão publicada e o jogo aberto. Ele já funcionou com um programa de teste e um servidor local.
 
 ## 8. Histórico
+
+**1.0.24**
+
+- Janela de novidades (`news`), que abre uma vez depois de cada atualização e leva ao Hub.
+- O botão Configurações do login virou três símbolos: Novidades, Checar atualizações e Configurações.
+- O fundo do login respira e solta brasas (`scene`).
+- `style.css` vale para todas as telas: antes de criar um `id`, procure se ele já existe. Um `#news` repetido cortou os botões do login.
+- **Falta:** ver a animação ao entrar com uma conta e em tela cheia.
 
 **1.0.23**
 
