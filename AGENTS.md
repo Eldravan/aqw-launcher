@@ -1,6 +1,6 @@
 # Doomgate: guia para outro agente
 
-Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 1.0.20. A lista completa de funções e eventos fica no [README](README.md).
+Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 1.0.21. A lista completa de funções e eventos fica no [README](README.md).
 
 ## 1. O que é
 
@@ -112,7 +112,7 @@ As janelas abrem e fecham com `fade.js`, que muda a opacidade aos poucos. Pergun
 
 ### Olho na prévia do inventário
 
-Clicar em um item do inventário não avisa o servidor. Com um plugin que tenha uma lista `"suggest": "items"`, `preview.js` abre um processo que olha a tela a cada 120 ms: `Count` acha a coluna de botões da prévia pelo contorno preto, e o leitor de texto do Windows lê o nome ao lado, em uns 10 ms, só quando a imagem muda. `findItem` aceita o nome só se ele bater com um item do jogador. O leitor come pedaços de alguns nomes, por isso a quantidade escrita embaixo também conta. A coluna tem três ou quatro botões e cresce para cima; o olho fica no topo dela, com contorno marrom para não ser contado.
+Clicar em um item do inventário não avisa o servidor. Com um plugin que tenha uma lista `"suggest": "items"`, `preview.js` abre um processo que olha a tela depressa depois de um clique e pouco no resto do tempo (`Rest`): `Count` acha a coluna de botões da prévia pelo contorno preto, e o leitor de texto do Windows lê o nome ao lado, em uns 10 ms, só quando a imagem muda. `findItem` aceita o nome só se ele bater com um item do jogador. O leitor come pedaços de alguns nomes, por isso a quantidade escrita embaixo também conta. A coluna tem três ou quatro botões e cresce para cima; o olho fica no topo dela, com contorno marrom para não ser contado.
 
 ### Moldura na placa do personagem
 
@@ -132,7 +132,7 @@ Um plugin com a permissão `nameplate` escolhe uma imagem da pasta dele, e o lau
 - **Menu do personagem:** o de Char Page abre embaixo do mouse, dentro do jogo, e a moldura ficaria na frente dele. `HasMenu` percebe que ele escureceu a linha logo abaixo da última barra, e `MenuCorner` mede onde ele está pela mancha escura na placa; o clique só completa o que não dá para medir (em janela pequena, tudo). O canto do menu fica 5 pontos acima e à esquerda do mouse. As letras do menu também separam trechos escuros: só vale como borda o que vem logo depois do fundo limpo da placa. Com o clique na borda da placa não há fundo para medir, e `EdgeMenu` confere se o lugar do menu escureceu. `Cut` tira só o pedaço atrás do menu. Se não der para saber o lugar, a moldura some inteira até ele fechar.
 - **Clique na placa:** `OnPlate` é o contorno da placa, sem a sombra em volta, que não recebe cliques, e sem os botões. Foi medido no jogo com 2572 cliques e acerta 98% deles; os outros ficam a menos de 1 ponto da borda. Um clique ali abre o espaço antes de o menu aparecer. Um toque muito rápido (touchpad) não aparece em `GetAsyncKeyState`: quando o menu acaba de abrir sem clique visto, vale a posição do mouse naquele instante. Nunca use a posição do mouse fora desse momento, senão passar o mouse esconde a moldura.
 - **Janela de plugins por cima:** ela sai na foto que o detector tira da tela, e o fundo escuro dela parecia o menu do jogo. `main.js` avisa qual é (`cover`), e `Look` pinta o que ela cobre com uma cor que o jogo não usa. Com ela na frente, o detector continua olhando: se parar, o aviso "Mailbox" fica atrás da moldura.
-- **Tamanho do código:** ele vai na linha de comando do PowerShell, que aceita 32767 letras. `COMMAND` tira os comentários e os recuos, e um teste avisa antes do limite.
+- **Tamanho do código:** ele vai em duas variáveis de ambiente (`AQW_CODE1` e `AQW_CODE2`), e o Windows aceita 32767 letras em cada uma. `COMMAND` tira os comentários e os recuos, e um teste avisa antes do limite.
 
 ### Fundo do login
 
@@ -389,6 +389,13 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 - Testar o botão **Atualizar** com uma versão publicada e o jogo aberto. Ele já funcionou com um programa de teste e um servidor local.
 
 ## 8. Histórico
+
+**1.0.21**
+
+- O jogo ficou mais liso: cada foto da tela segura o Windows por até dois quadros, e o launcher tirava umas 15 por segundo só da placa. Agora `Pace`, em `src/embed.js`, olha depressa depois de um clique ou no meio de uma mudança, menos depois de uma tecla e a cada 400 ms sem nada. São umas 6 por segundo.
+- A lista de drops e a prévia do inventário (`Rest`, em `src/preview.js`) seguem a mesma ideia.
+- **Regra:** antes de olhar a tela mais vezes, meça com o jogo na frente. O tamanho da foto quase não muda o custo; o que pesa é a quantidade.
+- Uma cutscene que começa sozinha pode levar até uns 0,5 segundo para esconder a moldura.
 
 **1.0.20**
 - O botão flutuante e o Olho no Estoque não ficam mais em cima da placa do personagem: param na borda dela. A barrinha aberta também não a cobre.

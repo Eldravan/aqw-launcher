@@ -20,7 +20,25 @@ public static class Preview {
   [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
   [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
   [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
-  static double s, left, top; static int last;
+  public struct Input { public int Size, Time; }
+  [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref Input i);
+  [DllImport("user32.dll")] static extern bool GetCursorPos(out Pos p);
+  [DllImport("user32.dll")] static extern short GetAsyncKeyState(int k);
+  static double s, left, top; static int last, inputAt, clickAt; static Pos at;
+  // Cada foto da tela atrasa o jogo, e a previa so muda com um clique ou uma tecla: olha depressa depois do clique
+  // e pouco no resto do tempo. Nao usa o bit baixo de GetAsyncKeyState, que apagaria o clique para o embed.js.
+  public static void Rest(bool open) {
+    int start = Environment.TickCount, rest = open ? 250 : 700;
+    while (true) {
+      int time = Environment.TickCount; var i = new Input { Size = 8 }; GetLastInputInfo(ref i); Pos p; GetCursorPos(out p);
+      if ((GetAsyncKeyState(1) & 0x8000) != 0) clickAt = time;
+      else if (i.Time != inputAt && p.X == at.X && p.Y == at.Y) rest = Math.Min(rest, open ? 120 : 300);
+      inputAt = i.Time; at = p;
+      if (clickAt != 0 && time - clickAt < 1000) rest = 120;
+      if (time - start >= rest) return;
+      System.Threading.Thread.Sleep(15);
+    }
+  }
   public static bool Place(IntPtr h) {
     SetThreadDpiAwarenessContext((IntPtr)(-4));
     Rect r; if (IsIconic(h) || !GetClientRect(h, out r) || r.R == 0 || r.B == 0) return false;
@@ -101,7 +119,7 @@ while ([Preview]::IsWindow($window) -and (Get-Process -Id $owner -ErrorAction Si
     $before = $count
     if ($say -ne $told) { $told = $say; [Console]::WriteLine($say) }
   } catch [System.ComponentModel.Win32Exception] { } # tela bloqueada
-  Start-Sleep -Milliseconds 120
+  [Preview]::Rest($before -gt 0)
 }
 `;
 

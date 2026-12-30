@@ -47,6 +47,8 @@ public static class Embed {
   [DllImport(User)] static extern bool GetCursorPos(out Pos p);
   [DllImport(User)] static extern bool ScreenToClient(IntPtr h, ref Pos p);
   [DllImport(User)] static extern short GetAsyncKeyState(int k);
+  public struct Input { public int Size, Time; }
+  [DllImport(User)] static extern bool GetLastInputInfo(ref Input i);
   [DllImport(User)] static extern int SetWindowRgn(IntPtr h, IntPtr region, bool redraw);
   [DllImport("gdi32.dll")] static extern IntPtr CreateRectRgn(int l, int t, int r, int b);
   [DllImport("gdi32.dll")] static extern IntPtr CreateRoundRectRgn(int l, int t, int r, int b, int w, int h);
@@ -60,7 +62,7 @@ public static class Embed {
   // O jogo desenha o certo verde e o X vermelho so na linha com o mouse. Achar os dois diz
   // que a lista esta aberta e em que altura fica a linha. Medidas do palco, 960x550.
   const double Yes = 552.9, YesEdge = 546.5, Always = 533.2;
-  static IntPtr drop; static bool dropOn, dropHover, dropDown, dropFast, dropSure, dropPress; static int dropY, dropTick, dropLook, dropSeen, guessEnd, rowTop, rowEnd; static double rowStep, rowScale; static Pos dropMouse;
+  static IntPtr drop; static bool dropOn, dropHover, dropDown, dropFast, dropSure, dropPress; static int dropY, dropTick, dropLook, dropSeen, guessEnd, rowTop, rowEnd, dropAt; static double rowStep, rowScale; static Pos dropMouse;
 
   // Meio da linha, contando do comeco da foto, ou -1. Olha quatro colunas de cada botao, longe do desenho do meio, e bastam
   // duas: um defeito em uma coluna, como o entalhe preto que o X as vezes tem, nao esconde a linha.
@@ -109,6 +111,13 @@ public static class Embed {
     // vistas, mostra na hora e confere depois; se em 150 ms nao confirmar, esquece as linhas.
     int guess = GuessRow(m.Y, s);
     if (guess >= 0 && (!dropOn || Math.Abs(guess - dropY) > 2 * s)) { dropSure = false; guessEnd = time + 150; ShowDrop(guess, left, s, game); }
+
+    // Sem a lista aberta, o mouse passa por aqui o tempo todo: olha pouco ate achar uma linha.
+    if (!dropOn && (rowTop == 0 || time - dropSeen > 1500)) {
+      int rest = dropFast ? 100 : 250; dropFast = false;
+      if (time - dropAt < rest) return;
+      dropAt = time; dropSure = false;
+    }
 
     bool over = dropOn && Math.Abs(x - Always) < 8.5 && Math.Abs(m.Y - dropY) < 8 * s;
     if (!over) dropPress = false; else if (pressed) dropPress = true;
@@ -225,6 +234,18 @@ public static class Embed {
   // O bit baixo diz que houve um clique desde a ultima pergunta, mesmo que ja tenha acabado.
   static bool tapped; static int taps;
   static bool MouseDown() { int k = GetAsyncKeyState(1); if ((k & 1) != 0) { tapped = true; taps++; } return (k & 0x8000) != 0; }
+
+  // Cada foto da tela segura o Windows por ate dois quadros, e muitas por segundo travam o jogo. So olha depressa
+  // depois de um clique, ou no meio de uma mudanca; uma tecla conta menos, porque as skills nao param. Sem nada, de vez em quando.
+  static int clickEnd, keyEnd, inputAt; static Pos inputPos;
+  static int Pace(Pos m, bool click) {
+    var i = new Input { Size = 8 }; GetLastInputInfo(ref i); int time = Now;
+    if (click) clickEnd = time + 600;
+    else if (i.Time != inputAt && m.X == inputPos.X && m.Y == inputPos.Y) keyEnd = time + 300; // sem o mouse andar: uma tecla
+    inputAt = i.Time; inputPos = m;
+    if (clickEnd - time > 0 || !seen || seenRun > 0 || pinCount > 0 || menu || over != null || tipFirm || edgeX != None) return pin != "" ? 25 : 50;
+    return keyEnd - time > 0 ? 120 : 400; // o jogo tambem muda sozinho, como em uma cutscene
+  }
 
   static string look = ""; static bool seen; static int seenRun, seenAt;
   static IntPtr frame; static bool frameOn, bag, menu, menuOn, menuLost, plateDown; static int plateEnd, menuAt; static double clickX, clickY, mouseX, mouseY, menuX, menuY;
@@ -571,6 +592,7 @@ public static class Embed {
     Pos p; GetCursorPos(out p); if (p.X >= l.L && p.X < l.R && p.Y >= l.T && p.Y < l.B) p.X = -99999;
     Mail((p.X - left) / s, (p.Y - top) / s); zoom = s;
     if (onMail && (MouseDown() || tapped)) tipOff = true; // com um clique na carta, o jogo desiste do aviso
+    int pace = Pace(p, MouseDown() || tapped);
     if (frame != IntPtr.Zero) { // um clique na placa pode abrir o menu: olha sem parar por um instante
       Pos m = p; bool down = MouseDown(), click = (down || tapped) && !plateDown; tapped = false;
       if ((click || down != plateDown) && (menu || (m.X - left < 215 * s && m.Y - top < 104 * s))) plateEnd = Now + 300;
@@ -583,7 +605,7 @@ public static class Embed {
       if (down && nextX != None) nextAt = Now; // o jogo abre o menu ao soltar
       plateDown = down; mouseX = px; mouseY = py;
     }
-    int wait = plateEnd - Now > 0 ? 0 : pin != "" ? 25 : frame == IntPtr.Zero ? 120 : 50; // a moldura e grande: some mais depressa
+    int wait = plateEnd - Now > 0 ? 0 : frame == IntPtr.Zero ? Math.Max(pace, 120) : pace; // a moldura e grande: some mais depressa
     if (Now - seenAt < wait) return;
     seenAt = Now;
     bool login = look == "login", framed = !login && frame != IntPtr.Zero; int ox = login ? 365 : 0, oy = login ? 205 : 0;
@@ -770,10 +792,13 @@ public static class Embed {
 [Embed]::Run([long]$env:AQW_WINDOW)
 `;
 
-// O Windows recusa uma linha de comando com mais de 32767 letras: vai sem os comentários, os recuos e os espaços em
-// volta de sinais, menos dentro de aspas.
+// O código vai em duas variáveis de ambiente, porque o Windows recusa uma com mais de 32767 letras. Vai sem os
+// comentários, os recuos e os espaços em volta de sinais, menos dentro de aspas.
 const tight = (line) => line.replace(/"[^"]*"|'[^']*'|\s*([,;{}()=<>*+/?:]|!=|&&|\|\|)\s*/g, (all, sign) => sign || all);
 const COMMAND = SCRIPT.split(/\r?\n/).map((line) => line.replace(/\s\/\/ .*$/, '').trim()).filter((line) => line && !line.startsWith('//')).map(tight).join('\n');
+
+const HALF = 30000;
+const LOADER = '. ([ScriptBlock]::Create($env:AQW_CODE1 + $env:AQW_CODE2))';
 
 const handleNumber = (handle) => String(handle.length === 8 ? handle.readBigInt64LE() : handle.readInt32LE());
 
@@ -782,9 +807,9 @@ const handleNumber = (handle) => String(handle.length === 8 ? handle.readBigInt6
  * com o jogo já rodando: se a janela mudar antes disso, o motor trava.
  */
 function createEmbedder(handle, { onEmbedded, onActive, onFull, onDrop, onView, onBag, onCut, onTip, onProblem }) {
-  const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-InputFormat', 'None', '-Command', COMMAND], {
+  const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-InputFormat', 'None', '-Command', LOADER], {
     windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
-    env: { ...process.env, AQW_WINDOW: handleNumber(handle) },
+    env: { ...process.env, AQW_WINDOW: handleNumber(handle), AQW_CODE1: COMMAND.slice(0, HALF), AQW_CODE2: COMMAND.slice(HALF) },
   });
   let errors = '';
   let closing = false;
@@ -819,4 +844,4 @@ function createEmbedder(handle, { onEmbedded, onActive, onFull, onDrop, onView, 
   };
 }
 
-module.exports = { COMMAND, createEmbedder };
+module.exports = { COMMAND, HALF, createEmbedder };

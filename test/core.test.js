@@ -475,9 +475,9 @@ test('drops: "sempre aceitar" entra só na lista de plugins ligados, sem repetir
   assert.deepEqual(sent.map(([name, data]) => [name, data.itens]), [['settings', ['Iron Hammer']]]);
 });
 
-test('o código da janela cabe na linha de comando do Windows', () => {
-  const { COMMAND } = require('../src/embed.js');
-  assert.ok(COMMAND.length < 32000, `${COMMAND.length} letras; o Windows aceita 32767 com o resto do comando`);
+test('o código da janela cabe nas duas variáveis de ambiente', () => {
+  const { COMMAND, HALF } = require('../src/embed.js');
+  assert.ok(HALF < 32767 && COMMAND.length - HALF < 32000, `${COMMAND.length} letras; o Windows aceita 32767 em cada variável`);
   assert.match(COMMAND, /^'@$/m);
 });
 
