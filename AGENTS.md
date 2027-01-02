@@ -1,6 +1,6 @@
 # Doomgate: guia para outro agente
 
-Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 1.0.24. A lista completa de funções e eventos fica no [README](README.md).
+Resumo de como o projeto funciona, como foi feito e como criar plugins. Vale para a versão 1.0.25. A lista completa de funções e eventos fica no [README](README.md).
 
 ## 1. O que é
 
@@ -401,6 +401,14 @@ O perfil guarda opções, plugins instalados e login salvo. Nunca publique o con
 - Testar o botão **Atualizar** com uma versão publicada e o jogo aberto. Ele já funcionou com um programa de teste e um servidor local.
 
 ## 8. Histórico
+
+**1.0.25**
+
+- Plugin BETA - Tradução PT-BR 0.2.0: também `/join battleon`.
+- `swf-places.js` mede o botão no quadro em que o texto aparece, e o texto traduzido começa depois da moeda, se houver uma.
+- `tables`, em `glossary.js`: telas em colunas, como o guia de comandos do Twilly, com lugar, distância e negrito de cada coluna.
+- A etiqueta amarela embaixo de um botão ("New Additions", "Open the Website") acompanha o meio dele (`labelOf`, em `swf-places.js`).
+- Battleon traduzido já foi visto no jogo, com uma conta. **Falta:** ver lá as etiquetas no lugar novo; até agora, só no motor, fora do jogo.
 
 **1.0.24**
 

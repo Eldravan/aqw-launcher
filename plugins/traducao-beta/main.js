@@ -3,5 +3,5 @@ const start = async () => { const { quests, scenes } = await aqw.settings(); ret
 aqw.on('settings', start);
 const ok = await start();
 const english = await aqw.language?.() === 'en';
-if (ok) aqw.notify(english ? 'BETA (test version): only /join oaklore is translated. If you just turned it on, reopen Doomgate.' : 'BETA (versão de teste): só o /join oaklore está traduzido. Se acabou de ligar, reabra o Doomgate.');
+if (ok) aqw.notify(english ? 'BETA (test version): only /join oaklore and /join battleon are translated. If you just turned it on, reopen Doomgate.' : 'BETA (versão de teste): só /join oaklore e /join battleon estão traduzidos. Se acabou de ligar, reabra o Doomgate.');
 else aqw.notify(english ? 'Another translation is on. Turn it off first.' : 'Outra tradução está ligada. Desligue a outra antes.');

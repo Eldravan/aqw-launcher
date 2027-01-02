@@ -9,7 +9,7 @@
 <p align="center">Launcher não oficial de AdventureQuest Worlds com suporte a plugins, para Windows.<br>Até a versão 1.0.1, ele se chamava AQW Launcher.</p>
 
 <p align="center">
-  <a href="https://github.com/Eldravan/aqw-launcher/releases/download/v1.0.24/AQW-Launcher-1.0.24-instalador.exe"><img src="assets/baixar-windows.svg" width="318" alt="Download para Windows"></a>
+  <a href="https://github.com/Eldravan/aqw-launcher/releases/download/v1.0.25/AQW-Launcher-1.0.25-instalador.exe"><img src="assets/baixar-windows.svg" width="318" alt="Download para Windows"></a>
   <a href="LINUX.md"><img src="assets/baixar-linux.svg" width="318" alt="Download para Linux"></a>
 </p>
 
@@ -35,7 +35,7 @@ O programa da Artix não vem junto: cada pessoa baixa no [site da Artix](https:/
 
 ## Baixar
 
-**[Download para Windows](https://github.com/Eldravan/aqw-launcher/releases/download/v1.0.24/AQW-Launcher-1.0.24-instalador.exe)**: baixa direto o instalador. Os plugins você baixa depois, na aba **Hub** do launcher.
+**[Download para Windows](https://github.com/Eldravan/aqw-launcher/releases/download/v1.0.25/AQW-Launcher-1.0.25-instalador.exe)**: baixa direto o instalador. Os plugins você baixa depois, na aba **Hub** do launcher.
 
 **[Ver todos os arquivos](https://github.com/Eldravan/aqw-launcher/releases/latest)**: a lista completa da versão, com o zip, que traz o instalador, os plugins e um passo a passo.
 
@@ -79,7 +79,7 @@ O zip do launcher já traz todos. Para baixar só os que quiser, abra o hub:
 | <img src="plugins/encantamentos/icon.svg" width="40" alt=""> | [Guia de Encantamentos](plugins/encantamentos/README.md) | Um botão sobre o jogo que abre uma janela com o que cada encantamento Awe, Forge e Darkness faz, os status e como conseguir. |
 | <img src="plugins/pocoes/icon.svg" width="40" alt=""> | [Guia de Poções](plugins/pocoes/README.md) | Um botão sobre o jogo que abre uma janela com o que os melhores elixires, tônicos, poções e scrolls fazem, onde comprar e o que misturar para fazer. |
 | <img src="plugins/esconder-descricao/icon.svg" width="40" alt=""> | [Esconder descrição das skills](plugins/esconder-descricao/README.md) | Tira o quadro branco que aparece no canto quando o mouse passa pela barra de skills. |
-| <img src="plugins/traducao-beta/icon.svg" width="40" alt=""> | [BETA - Tradução PT-BR](plugins/traducao-beta/README.md) | **Versão de teste. RISCO DE BAN.** Mostra só o tutorial (`/join oaklore`) em português do Brasil. |
+| <img src="plugins/traducao-beta/icon.svg" width="40" alt=""> | [BETA - Tradução PT-BR](plugins/traducao-beta/README.md) | **Versão de teste. RISCO DE BAN.** Mostra só o tutorial (`/join oaklore`) e a cidade (`/join battleon`) em português do Brasil. |
 
 No Windows, o jogo fica dentro da janela do launcher. No Linux, ele abre em uma janela separada; deixe o launcher aberto, porque a conexão passa por ele.
 

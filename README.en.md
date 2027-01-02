@@ -9,7 +9,7 @@
 <p align="center">Unofficial AdventureQuest Worlds launcher with plugin support, for Windows.<br>Up to version 1.0.1, it was called AQW Launcher.</p>
 
 <p align="center">
-  <a href="https://github.com/Eldravan/aqw-launcher/releases/download/v1.0.24/AQW-Launcher-1.0.24-instalador.exe"><img src="assets/en/download-windows.svg" width="318" alt="Download for Windows"></a>
+  <a href="https://github.com/Eldravan/aqw-launcher/releases/download/v1.0.25/AQW-Launcher-1.0.25-instalador.exe"><img src="assets/en/download-windows.svg" width="318" alt="Download for Windows"></a>
   <a href="LINUX.en.md"><img src="assets/en/download-linux.svg" width="318" alt="Download for Linux"></a>
 </p>
 
@@ -35,7 +35,7 @@ The Artix program is not included: each person downloads it from the [Artix webs
 
 ## Download
 
-**[Download for Windows](https://github.com/Eldravan/aqw-launcher/releases/download/v1.0.24/AQW-Launcher-1.0.24-instalador.exe)**: downloads the installer directly. You get the plugins later, in the launcher's **Hub** tab.
+**[Download for Windows](https://github.com/Eldravan/aqw-launcher/releases/download/v1.0.25/AQW-Launcher-1.0.25-instalador.exe)**: downloads the installer directly. You get the plugins later, in the launcher's **Hub** tab.
 
 **[See all files](https://github.com/Eldravan/aqw-launcher/releases/latest)**: the full list for this version, with the zip that has the installer, the plugins and a step-by-step guide.
 
@@ -79,7 +79,7 @@ The launcher zip already has all of them. To download only the ones you want, op
 | <img src="plugins/encantamentos/icon.svg" width="40" alt=""> | [Enhancement Guide](plugins/encantamentos/README.en.md) | A button over the game that opens a window with what each Awe, Forge and Darkness enhancement does, its stats and how to get it. |
 | <img src="plugins/pocoes/icon.svg" width="40" alt=""> | [Potion Guide](plugins/pocoes/README.en.md) | A button over the game that opens a window with what the best elixirs, tonics, potions and scrolls do, where to buy them and what to mix to make them. |
 | <img src="plugins/esconder-descricao/icon.svg" width="40" alt=""> | [Hide Skill Descriptions](plugins/esconder-descricao/README.en.md) | Removes the white box that shows up in the corner when the mouse is over the skill bar. |
-| <img src="plugins/traducao-beta/icon.svg" width="40" alt=""> | [BETA - PT-BR Translation](plugins/traducao-beta/README.en.md) | **Test version. RISK OF BAN.** Shows only the tutorial (`/join oaklore`) in Brazilian Portuguese. |
+| <img src="plugins/traducao-beta/icon.svg" width="40" alt=""> | [BETA - PT-BR Translation](plugins/traducao-beta/README.en.md) | **Test version. RISK OF BAN.** Shows only the tutorial (`/join oaklore`) and the town (`/join battleon`) in Brazilian Portuguese. |
 
 On Windows, the game runs inside the launcher window. On Linux, it opens in a separate window; keep the launcher open, because the connection goes through it.
 

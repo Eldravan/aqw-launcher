@@ -6,7 +6,7 @@
 // é o último recurso, porque as cenas trocam uma fala por outra no mesmo lugar, e o motor não
 // faz essa troca com campos.
 const zlib = require('node:zlib');
-const { HERO, greetings, speakers, stacks } = require('./glossary');
+const { HERO, greetings, speakers, stacks, tables } = require('./glossary');
 const { places } = require('./swf-places');
 
 const [END, TEXT, TEXT2, EDIT, FONT2, FONT3, CODE] = [0, 11, 33, 37, 48, 75, 82];
@@ -158,7 +158,7 @@ function readText(tag, b, fonts) {
   let mark = null;
   for (const one of lines) { const found = one.text.match(MARK); if (found && !mark) mark = { x: (one.at[found.index] + (one.at[found.index + found[0].length] ?? one.at.at(-1))) / 2, y: one.y }; }
   const gaps = lines.slice(1).map((one, i) => one.y - lines[i].y).filter((gap) => gap > size * Math.abs(matrix.sy) * 0.8); // o menor: entre parágrafos há uma linha vazia
-  return { text, mark, middle: (lines[0].x + lines[0].end) / 2, lines: lines.length, bounds, font, size: size * Math.abs(matrix.sy), color, centered: lines.some((one) => Math.abs(one.x - lines[0].x) > 60), x: lines[0].x, top: lines[0].y, step: gaps.length ? Math.min(...gaps) : 0 };
+  return { text, rows: lines.map((one) => one.text.trim()), mark, middle: (lines[0].x + lines[0].end) / 2, lines: lines.length, bounds, font, size: size * Math.abs(matrix.sy), color, centered: lines.some((one) => Math.abs(one.x - lines[0].x) > 60), x: lines[0].x, top: lines[0].y, step: gaps.length ? Math.min(...gaps) : 0 };
 }
 
 // Largura média das letras da Arial, em partes do tamanho dela.
@@ -181,7 +181,8 @@ function drawTag(id, old, text, full, common, bubble, place) {
   const single = old.lines === 1;
   const speaker = Object.hasOwn(speakers, old.text.toLowerCase()) || single && Boolean(place?.left) && bubble > 0 && !/[.!?…,:]$/.test(old.text); // à esquerda, e a letra diminui se passar do balão
   const button = single && !speaker && place?.button ? place.button * 0.88 : 0; // o fundo do botão, com uma folga nas bordas
-  const short = Boolean(button) || single && !speaker && !place?.left && old.text.split(' ').length < 3 && !/[.!?…,]$/.test(old.text);
+  const label = single && !button && place?.center !== undefined; // etiqueta que acompanha um botão
+  const short = Boolean(button) || label || single && !speaker && !place?.left && old.text.split(' ').length < 3 && !/[.!?…,]$/.test(old.text);
   const caption = single && !/^arial/i.test(old.name ?? ''); // narração, no meio da tela
   const middle = short || !speaker && (caption || old.centered); // o nome de quem fala começa sempre na margem do balão
   const narrow = !single && !old.centered && common > 10000 && common > own * 1.15; // mapas com janelas largas: ao lado da fala mais estreita há botões
@@ -198,19 +199,21 @@ function drawTag(id, old, text, full, common, bubble, place) {
   let size = old.size; let lines = wrap(size);
   while (lines.length > most && size > old.size * 0.72) { size *= 0.97; lines = wrap(size); }
   if (speaker) size = Math.min(old.size, room / wide(text));
-  if (button) size = Math.max(old.size * 0.6, Math.min(old.size, button / longest));
+  const edge = button && place.icon ? place.icon + 60 : -Infinity; // ícone à esquerda do botão: a tradução começa depois dele
+  const space = place?.icon ? place.center + place.button * 0.47 - edge : button;
+  if (button) size = Math.max(old.size * 0.6, Math.min(old.size, Math.min(space, button) / longest));
   if (short && !button) size = Math.max(old.size * 0.65, Math.min(old.size, Math.max(own * 1.22, 400) / longest)); // rótulo solto: não invade o que está ao lado
   if (short && !button && rows > 1) size = Math.min(size, old.size * 0.82); // título dividido em duas linhas: folga na moldura
   if (speaker) lines = [text];
   size = Math.round(size);
   const step = (old.step || old.size * (short ? 1 : 1.2)) * (size / old.size);
   const start = old.top - (old.size - size) * 0.75 - (short ? step * (rows - 1) / 2 : 0); // o alto das letras fica onde estava
-  const center = button ? place.center : old.centered && !single ? old.middle : (old.bounds[0] + old.bounds[1]) / 2;
+  const center = button || label ? place.center : old.centered && !single ? old.middle : (old.bounds[0] + old.bounds[1]) / 2;
   const parts = [];
   let [l, r] = [old.bounds[0], old.bounds[1]];
   lines.forEach((line, i) => {
     const length = wide(line) * size;
-    const x = Math.round(middle ? center - length / 2 : old.x);
+    const x = Math.round(middle ? Math.max(edge, center - length / 2) : old.x);
     const mark = old.mark && line.match(MARK);
     if (mark && !old.moved) old.moved = { x: x + (wide(line.slice(0, mark.index)) + wide(mark[0]) / 2) * size - old.mark.x, y: start + i * step - old.mark.y };
     [l, r] = [Math.min(l, x), Math.max(r, x + length)];
@@ -243,6 +246,26 @@ function drawTag(id, old, text, full, common, bubble, place) {
   const number = Buffer.alloc(2); number.writeUInt16LE(id);
   const box = writeRect([l - 40, r + 40, Math.min(old.bounds[2], start - size), Math.max(old.bounds[3], start + (lines.length - 1) * step + size * 0.35)].map(Math.round));
   return Buffer.concat([number, box, Buffer.from([0, 16, 16]), ...parts, Buffer.from([0])]);
+}
+
+/** Uma coluna de `tables`: título em negrito vermelho e as linhas embaixo, com a mesma distância. null se as linhas não baterem com as do original. */
+function tableTag(id, old, text, table, pick) {
+  const rows = text.split('\n').map((one) => one.trim());
+  const [strong, plain] = [pick('Arial Bold', text), pick('Arial', text)];
+  if (rows.length !== old.rows.length || !strong || !plain) return null;
+  const parts = []; let right = 0; let bottom = 0;
+  rows.forEach((row, i) => {
+    const head = table.head !== undefined && !i; const full = head || table.bold ? strong : plain;
+    const size = head ? 320 : old.size; const y = head ? table.head : table.first + (i - (table.head === undefined ? 0 : 1)) * table.step;
+    const start = Buffer.alloc(14); start[0] = 0b10001111; start.writeUInt16LE(full.id, 1);
+    Buffer.from(head ? [153, 0, 0, 255] : old.color).copy(start, 3);
+    start.writeInt16LE(table.x, 7); start.writeInt16LE(y, 9); start.writeUInt16LE(size, 11); start[13] = row.length;
+    const body = Buffer.alloc(row.length * 4); let wide = 0;
+    [...row].forEach((c, j) => { const step = Math.round(full.widths.get(c) * size); wide += step; body.writeUInt16BE(full.index.get(c), j * 4); body.writeInt16BE(step, j * 4 + 2); });
+    parts.push(start, body); right = Math.max(right, table.x + wide); bottom = y + 90;
+  });
+  const number = Buffer.alloc(2); number.writeUInt16LE(id);
+  return Buffer.concat([number, writeRect([table.x, right + 40, 0, bottom]), Buffer.from([0, 16, 16]), ...parts, Buffer.from([0])]);
 }
 
 /** Letras desenhadas à mão: polígonos cheios de uma cor só, em um DefineShape. */
@@ -674,6 +697,14 @@ function openSwf(file, library = new Map(), figures = {}) {
       }
       const from = one?.old?.text ?? one?.edit?.text;
       const to = one && ((one.old && paired.get(body.readUInt16LE(0))) ?? translate(from));
+      const table = one?.old && Object.hasOwn(tables, from) && tables[from]; // coluna só de comandos fica em inglês, mas alinhada com as outras
+      if (table) {
+        const next = tableTag(body.readUInt16LE(0), one.old, to && to !== from ? to : one.old.rows.join('\n'), table, (name, text) => fontFor(name, text.replace(/\n/g, ' ')));
+        if (next) {
+          const head = Buffer.alloc(6); head.writeUInt16LE(TEXT2 << 6 | 63, 0); head.writeUInt32LE(next.length, 2);
+          parts.push(head, next); changed++; continue;
+        }
+      }
       if (!to || to === from) { parts.push(content.subarray(start, end)); continue; }
       let next; let kind = EDIT;
       const face = fonts.get(one.old?.font); // a Arial em negrito às vezes vem só como "Arial", com uma marca à parte
